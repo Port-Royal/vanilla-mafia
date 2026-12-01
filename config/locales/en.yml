@@ -201,6 +201,8 @@ en:
         no_candidates: "Nobody yet"
         next: "Next player"
         to_vote: "To the vote"
+        actor: "Move by"
+        actor_hint: "The next move is recorded for this player, Esc cancels"
       vote:
         main: "Vote"
         repeat: "Repeat vote"
@@ -265,6 +267,9 @@ en:
         red: "Red"
         team: "Team"
         check_request: "Check request"
+        actor: "Another player's move"
+        claim: "Role claim"
+        shown_check: "Shown check"
         nominate: "Nominate"
         note: "Note"
         best_move: "Best move"
@@ -275,6 +280,9 @@ en:
         red: "Red"
         team: "Team"
         check_request: "Check request"
+        actor: "Whose move"
+        claim: "Role claim"
+        shown_check: "Shown check"
         nominate: "Nominate"
         cancel_nomination: "Cancel nomination"
         note: "Note"
@@ -285,6 +293,9 @@ en:
         cancel_tech: "Cancel technical foul"
         best_move: "Best move"
         multi_hint: "Seats (0 = 10), Enter saves, Esc cancels"
+        actor_hint: "The player's seat, Esc cancels"
+        role_hint: "S sheriff, D don. Esc cancels"
+        checks_hint: "A seat, then R red, M black, S sheriff, N not sheriff. Enter saves, Esc cancels"
         one_hint: "A seat saves at once. Esc cancels"
         three_hint: "The third seat saves. Esc cancels"
         will_sheriff: "Sheriff in the will"
@@ -303,6 +314,11 @@ en:
         kind_red: "calls red"
         kind_team: "names a team"
         kind_check_request: "asks to check"
+        kind_claim: "claims"
+        kind_shown_check: "shows a check"
+        claim_sheriff: "the sheriff"
+        claim_don: "the don"
+        on_speech: "(on the speech of %{seat})"
         kind_nominate: "nominates"
         kind_nomination_cancelled: "nomination cancelled"
         kind_note: "note"
@@ -340,6 +356,11 @@ en:
         already_voted: "The player has already voted"
         no_sanction: "Nothing to cancel"
         result_required: "A result is needed"
+        role_required: "A role is needed: sheriff or don"
+        checks_required: "At least one check is needed"
+        own_check: "A player cannot show a check of themselves"
+        check_twice: "This seat is already among the checks"
+        choose_seat: "A seat first, then the result"
         unknown_action: "Unknown action"
         will_empty: "Name a seat or write the will"
         own_seat: "The leaving player cannot be named in their own will"
@@ -708,6 +729,9 @@ en:
             - ["N", "nominate a player"]
             - ["Shift+N", "cancel a nomination"]
             - ["M", "note"]
+            - ["A and a seat", "the next move is made by this player, not the speaker: S, R, T, C, O or P"]
+            - ["O, then S or D", "the player claims the sheriff or the don"]
+            - ["P, a seat and R, M, S or N", "a shown check: red, black, sheriff, not sheriff; Enter saves"]
             - ["Space", "next player"]
             - ["V", "go to the vote before the circle ends"]
             - ["click a seat", "make that player the speaker"]
@@ -726,7 +750,7 @@ en:
             - ["Enter", "save the will; with nothing in it, move on"]
             - ["B", "record a best move that was not offered"]
         undo_title: "Fixing mistakes"
-        undo: "Ctrl+Z undoes the last action as a whole, with everything it caused. A record in the middle can be deleted with the cross in the game record if nothing depends on it: suspicions, notes, wills, best moves, nominations before the vote."
+        undo: "Ctrl+Z undoes the last action as a whole, with everything it caused. A record in the middle can be deleted with the cross in the game record if nothing depends on it: suspicions, role claims, shown checks, notes, wills, best moves, nominations before the vote."
         roles_title: "Hiding roles"
         roles: "By day the screen shows no roles, checks or deal, so nobody at the table sees them. Hold H to look. At night and during the deal roles show: the players wear masks. After the game everything is open. The \"Hide roles\" setting in the form only affects the overlay."
         network_title: "Connection"

@@ -34,6 +34,22 @@ describe("playerEvents", () => {
     expect(playerEvents(suspicion, 5)).toEqual({ actions: [], received: [] })
   })
 
+  describe("with moves by another player on the speech", () => {
+    const moves = stateAfter([...start, { type: "claim", actor: 9, role: "sheriff" }, { type: "shown_check", actor: 9, checks: [{ seat: 5, result: "red" }] }, { type: "check_request", actor: 2, seats: [7] }])
+
+    it("puts them in the actions of who made them", () => {
+      expect([kinds(playerEvents(moves, 9).actions), kinds(playerEvents(moves, 2).actions)]).toEqual([["claim", "shown_check"], ["check_request"]])
+    })
+
+    it("puts a shown check and a request in what their targets received", () => {
+      expect([kinds(playerEvents(moves, 5).received), kinds(playerEvents(moves, 7).received)]).toEqual([["shown_check"], ["check_request"]])
+    })
+
+    it("leaves them out for the speaker", () => {
+      expect(playerEvents(moves, 1)).toEqual({ actions: [], received: [] })
+    })
+  })
+
   it("keeps the phase and the day of the record", () => {
     expect(playerEvents(suspicion, 1).actions[0]).toMatchObject({ phase: "day", day_number: 0 })
   })

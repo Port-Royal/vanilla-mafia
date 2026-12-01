@@ -361,6 +361,81 @@ describe("the log entries", () => {
   })
 })
 
+describe("moves by another player on the speech", () => {
+  const speechTexts = new Proxy({}, {
+    get: (_target, name) => (name === "log" ? new Proxy({}, { get: (_t, inner) => (inner === "on_speech" ? "(на речи %{seat})" : `log.${String(inner)}`) }) : texts[name])
+  })
+  const moves = stateAfter([...dayActions, { type: "claim", actor: 9, role: "sheriff" }, { type: "shown_check", actor: 9, checks: [{ seat: 5, result: "red" }, { seat: 3, result: "black" }] },
+    { type: "check_request", actor: 2, seats: [7] }, { type: "claim", role: "don" }])
+  const html = renderScreen(moves, emptyUi(), speechTexts)
+
+  it("log a claim with its role and the speech", () => {
+    expect(html).toContain('<span class="lp-a">9</span><span>log.kind_claim log.claim_sheriff (на речи 1)</span>')
+  })
+
+  it("log each shown check with its result", () => {
+    expect(html).toContain("<span>log.kind_shown_check 5 sheet.check_red (на речи 1)</span>")
+  })
+
+  it("log a check request by another player", () => {
+    expect(html).toContain('<span class="lp-a">2</span><span>log.kind_check_request 7 (на речи 1)</span>')
+  })
+
+  it("leave the speech out of the speaker's own move", () => {
+    expect(html).toContain('<span class="lp-a">1</span><span>log.kind_claim log.claim_don</span>')
+  })
+
+  it("colour the speech seat while the roles are shown", () => {
+    expect(renderScreen(moves, { ...emptyUi(), reveal: true }, speechTexts)).toContain('(на речи <span class="lp-sn lp-sn--black">1</span>)')
+  })
+})
+
+describe("the speech moves", () => {
+  const speech = () => stateAfter(dayActions)
+
+  it.each(["KeyA", "KeyO", "KeyP"])("offer %s", (code) => {
+    expect(renderScreen(speech(), emptyUi(), texts)).toContain(`data-code="${code}"`)
+  })
+
+  it("show the chosen actor", () => {
+    expect(renderScreen(speech(), { ...emptyUi(), actor: 9 }, texts)).toContain('<b>speech.actor</b> <span class="lp-num">9</span> И9')
+  })
+
+  it("show no actor until one is chosen", () => {
+    expect(renderScreen(speech(), emptyUi(), texts)).toMatch(/lp-headline">[^<]*<span class="lp-num">1<\/span> И1<\/p><\/div>\s*<div class="lp-actions">/)
+  })
+
+  it.each([["KeyA", "A", "actions.actor"], ["KeyO", "O", "actions.claim"], ["KeyP", "P", "actions.shown_check"]])("label %s", (code, label, text) => {
+    expect(renderScreen(speech(), emptyUi(), texts)).toContain(`data-code="${code}" data-shift="false"><span class="lp-key">${label}</span>${text}`)
+  })
+
+  it("light up A while an actor is chosen", () => {
+    expect(renderScreen(speech(), { ...emptyUi(), actor: 9 }, texts)).toContain('class="lp-act lp-act--on" data-code="KeyA"')
+  })
+
+  it("leave A dark with no actor", () => {
+    expect(renderScreen(speech(), emptyUi(), texts)).toContain('class="lp-act" data-code="KeyA"')
+  })
+
+  it("list the shown checks alone when no seat waits", () => {
+    const ui = { ...emptyUi(), pending: { type: "shown_check", mode: "checks", seats: [5], checks: [{ seat: 5, result: "red" }], seat: null } }
+
+    expect(renderScreen(speech(), ui, texts)).toContain('<div class="lp-picks">5 sheet.check_red</div>')
+  })
+
+  it("ask for the actor", () => {
+    const ui = { ...emptyUi(), pending: { type: "actor", mode: "actor", seats: [] } }
+
+    expect(renderScreen(speech(), ui, texts)).toContain("<b>pending.actor</b><div class=\"lp-picks\">…</div><small>pending.actor_hint</small>")
+  })
+
+  it("list the shown checks and the seat waiting for a result", () => {
+    const ui = { ...emptyUi(), pending: { type: "shown_check", mode: "checks", seats: [5, 3], checks: [{ seat: 5, result: "red" }], seat: 3 } }
+
+    expect(renderScreen(speech(), ui, texts)).toContain('<div class="lp-picks">5 sheet.check_red, 3 …</div><small>pending.checks_hint</small>')
+  })
+})
+
 describe("the will preview", () => {
   it("is plain text", () => {
     expect(willPreview({ ...emptyUi().will, text: "<i>план</i>", sheriff: 2 }, texts)).toBe("leaving.sheriff: 2; leaving.plan: <i>план</i>")
