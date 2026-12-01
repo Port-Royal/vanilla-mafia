@@ -427,28 +427,21 @@ RSpec.describe GamesHelper do
     context "with a best move" do
       let(:best_move) { BigDecimal("0.40") }
 
-      it { is_expected.to eq("1 + ЛХ 0.4") }
-    end
-
-    context "with a zero best move" do
-      let(:best_move) { 0 }
-
       it { is_expected.to eq("1") }
     end
 
     context "with whole numbers stored as decimals" do
       let(:plus) { BigDecimal("2.00") }
       let(:minus) { BigDecimal("1.00") }
-      let(:best_move) { BigDecimal("1.00") }
 
-      it { is_expected.to eq("2 \u2212 1 + ЛХ 1") }
+      it { is_expected.to eq("2 \u2212 1") }
     end
 
-    context "with all three" do
+    context "with a minus and a best move" do
       let(:minus) { BigDecimal("0.5") }
       let(:best_move) { BigDecimal("0.25") }
 
-      it { is_expected.to eq("1 \u2212 0.5 + ЛХ 0.25") }
+      it { is_expected.to eq("1 \u2212 0.5") }
     end
   end
 

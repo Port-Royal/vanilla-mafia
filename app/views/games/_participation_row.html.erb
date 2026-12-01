@@ -5,7 +5,6 @@
 <% end %>
 <% shown_on_desktop = participation.first_shoot || details.any? %>
 <% minus = participation.minus.to_d %>
-<% best_move = participation.best_move.to_d %>
 
 <tr data-seat="<%= participation.seat %>" class="<%= "vm-row--highlight" if participation.win %>">
   <td data-column="seat" class="text-ink-muted tabular-nums"><%= participation.seat %></td>
@@ -36,7 +35,6 @@
   <% if show_scores %>
     <td data-column="plus" class="hidden text-right tabular-nums lg:table-cell"><%= format_score(participation.plus || 0) %></td>
     <td data-column="minus" class="hidden text-right tabular-nums lg:table-cell <%= "text-alert-ink" if minus.nonzero? %>"><%= format_score(-minus) if minus.nonzero? %></td>
-    <td data-column="best_move" class="hidden text-right tabular-nums lg:table-cell"><%= format_score(best_move) if best_move.nonzero? %></td>
     <td data-column="total" class="text-right font-bold tabular-nums"><%= format_score(participation.total) %></td>
   <% end %>
 </tr>

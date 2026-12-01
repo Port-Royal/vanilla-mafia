@@ -859,7 +859,7 @@ en:
       best_move_seats_html: "%{label}: %{seats}"
       best_move_short: "BM"
       best_move_full: "best move"
-      legend: "FK — first killed · BM — best move · Total = Score − Minus + BM"
+      legend: "FK — first killed · BM — best move · Total = Score − Minus + BM points"
       winner: "winner"
       neighbours: "Game navigation"
       neighbour_table: "table %{number}"
