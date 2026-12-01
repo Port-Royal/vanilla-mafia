@@ -122,6 +122,29 @@ RSpec.describe CompetitionOverviewService do
         expect(result.players_sorted).to eq([ player2, player1 ])
       end
 
+      context "with a game of another competition" do
+        let_it_be(:outsider) { create(:player) }
+
+        before { create(:game_participation, game: create(:game), player: outsider) }
+
+        it { expect(result.participations_by_player.keys).not_to include(outsider) }
+      end
+
+      it "loads each participation's role for the role icons" do
+        expect(result.participations_by_player.values.flatten.map { |participation| participation.association(:role) }).to all(be_loaded)
+      end
+
+      context "when counting queries" do
+        let(:sql) { [] }
+        let(:record_sql) { ->(*, payload) { sql << payload[:sql] } }
+
+        before { ActiveSupport::Notifications.subscribed(record_sql, "sql.active_record") { result } }
+
+        it "loads the players in one query" do
+          expect(sql.grep(/FROM "players"/).size).to eq(1)
+        end
+      end
+
       it "breaks ties by player id ascending" do
         participation1.update!(plus: 2.0, minus: 0.0)
         participation2.update!(plus: 0.0, minus: 0.0)

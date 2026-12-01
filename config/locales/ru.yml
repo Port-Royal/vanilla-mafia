@@ -155,9 +155,7 @@ ru:
       winner: "победитель"
       news: "Новости"
       no_games: "Игр пока нет"
-      legend: "Золотистая ячейка — победа в этой игре. Пустая — не играл."
-      game_short: "И%{number}"
-      win: "победа"
+      legend: "♥ — победа мирных, ♠ — победа мафии. Тёмная ячейка — не играл."
       children:
         series:
           label: "Серии"
@@ -183,6 +181,20 @@ ru:
         few: "%{count} игрока"
         many: "%{count} игроков"
         other: "%{count} игрока"
+    summary:
+      label: "Итоги"
+      game: "%{number} игра"
+      absent: "не играл"
+      suits:
+        heart: "победа мирных"
+        spade: "победа мафии"
+      nominations:
+        title: "Номинации"
+        mvp: "MVP"
+        red: "Лучший красный"
+        black: "Лучший чёрный"
+        sheriff: "Лучший шериф"
+        don: "Лучший дон"
   seasons:
     show:
       date: "Дата"
