@@ -2,6 +2,7 @@
 // markup entirely rather than hidden with styles.
 import { rolesShown } from "live_protocol/console"
 import { buildSheet } from "live_protocol/game_sheet"
+import { nightPerformer } from "live_protocol/machine"
 import { playerEvents } from "live_protocol/player_events"
 import { parseWill } from "live_protocol/will_parser"
 
@@ -206,7 +207,7 @@ const STAGE_VIEWS = {
 }
 
 function checkView(state, ui, texts, role) {
-  const seat = Object.keys(state.players).map(Number).find((candidate) => state.players[candidate].role === role && !state.players[candidate].out)
+  const seat = nightPerformer(state, role)
   return `${heading(texts.night[`${role}_eyebrow`], fill(texts.night.check_who, { seat }))}
     ${pendingHtml(state, ui, texts)}
     <div class="lp-bar">${button("Enter", "Enter", texts.night.skip)}</div>${sanctionsHtml(texts)}`

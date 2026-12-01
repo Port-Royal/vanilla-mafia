@@ -59,22 +59,25 @@ function toNight(state) {
 }
 
 const inNight = (state) => state.stage.startsWith("night")
-const seatOfRole = (state, role) => aliveSeats(state).find((seat) => state.players[seat].role === role)
+// The don and the sheriff make their checks if they were in the game when the night began, so the
+// one killed by this night's shot still checks. A removal for a violation takes the check away.
+export const nightPerformer = (state, role) => Object.keys(state.players).map(Number)
+  .find((seat) => state.players[seat].role === role && (alive(state, seat) || seat === state.nightKilled))
 const isBlack = (state, seat) => BLACK_ROLES.includes(state.players[seat].role)
 const waitingShooters = (state) => aliveSeats(state).filter((seat) => isBlack(state, seat) && !state.missed.includes(seat))
 
-// The step after this one. A step whose performer is dead is skipped, and a finished game ends the night.
+// The step after this one. A step whose performer is gone is skipped, and a finished game ends the night.
 function nightStepAfter(state, step) {
   if (state.pendingResult) return NIGHT_DONE
-  if (step !== "night_don" && step !== "night_sheriff" && seatOfRole(state, "don")) return "night_don"
-  if (step !== "night_sheriff" && seatOfRole(state, "sheriff")) return "night_sheriff"
+  if (step !== "night_don" && step !== "night_sheriff" && nightPerformer(state, "don")) return "night_don"
+  if (step !== "night_sheriff" && nightPerformer(state, "sheriff")) return "night_sheriff"
   return NIGHT_DONE
 }
 
 function performerGone(state) {
   if (state.stage === "night_miss") return waitingShooters(state).length === 0
-  if (state.stage === "night_don") return !seatOfRole(state, "don")
-  return state.stage === "night_sheriff" && !seatOfRole(state, "sheriff")
+  if (state.stage === "night_don") return !nightPerformer(state, "don")
+  return state.stage === "night_sheriff" && !nightPerformer(state, "sheriff")
 }
 
 function settleNight(state) {
@@ -536,7 +539,7 @@ function check(state, action, kind, step, role, resultOf) {
   // A player who left the table can still be checked; only an empty seat cannot.
   if (!chosen.every((seat) => state.players[seat])) return refuse("seat_empty")
   const result = chosen.length ? resultOf(chosen[0]) : null
-  return write(state, kind, { actor_seat: seatOfRole(state, role), target_seats: chosen, metadata: { result } })
+  return write(state, kind, { actor_seat: nightPerformer(state, role), target_seats: chosen, metadata: { result } })
 }
 
 const donCheck = (state, action) => check(state, action, "don_check", "night_don", "don",

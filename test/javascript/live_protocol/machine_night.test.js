@@ -207,10 +207,71 @@ describe("the checks", () => {
     expect(game().do({ type: "remove_player", seats: [1] }).night().shoot(5).state.stage).toBe("night_sheriff")
   })
 
-  it("skips a sheriff killed that night", () => {
-    const night = nightOne().shoot(2).do({ type: "don_check" })
+  it("skips a sheriff voted out before the night", () => {
+    const night = zeroVoteOut(2, [5, 7, 8, 9, 10, 1]).do({ type: "best_move" }).do({ type: "finish_leaving" }).shoot(8).do({ type: "don_check" })
 
     expect(night.kinds.at(-1)).toBe("night_closed")
+  })
+
+  it("skips a sheriff killed on an earlier night", () => {
+    const night = nightOne().shoot(2).do({ type: "don_check" }).do({ type: "sheriff_check" })
+      .do({ type: "best_move" }).do({ type: "finish_leaving" }).night().shoot(5)
+
+    expect(night.do({ type: "don_check" }).kinds.at(-1)).toBe("night_closed")
+  })
+
+  it("skips a don killed on an earlier night", () => {
+    const night = nightOne().shoot(1).do({ type: "don_check" }).do({ type: "sheriff_check" })
+      .do({ type: "best_move" }).do({ type: "finish_leaving" }).night().shoot(5)
+
+    expect(night.state.stage).toBe("night_sheriff")
+  })
+
+  describe("after the don or the sheriff is killed this night", () => {
+    it("asks the killed sheriff for his check", () => {
+      expect(nightOne().shoot(2).do({ type: "don_check" }).state.stage).toBe("night_sheriff")
+    })
+
+    it("records the killed sheriff as the one who checks", () => {
+      const night = nightOne().shoot(2).do({ type: "don_check" })
+
+      expect(night.try({ type: "sheriff_check", seats: [3] }).events[0]).toMatchObject({ kind: "sheriff_check", actor_seat: 2, metadata: { result: "black" } })
+    })
+
+    it("asks the killed don for his check", () => {
+      expect(nightOne().shoot(1).state.stage).toBe("night_don")
+    })
+
+    it("records the killed don as the one who checks", () => {
+      expect(nightOne().shoot(1).try({ type: "don_check", seats: [2] }).events[0]).toMatchObject({ kind: "don_check", actor_seat: 1, metadata: { result: "sheriff" } })
+    })
+
+    it("moves from the killed don's check to the sheriff", () => {
+      expect(nightOne().shoot(1).do({ type: "don_check" }).state.stage).toBe("night_sheriff")
+    })
+
+    it("closes the night after both checks", () => {
+      expect(nightOne().shoot(1).do({ type: "don_check" }).do({ type: "sheriff_check" }).kinds.at(-1)).toBe("night_closed")
+    })
+
+    it("keeps the killed sheriff's step when the don is removed during his step", () => {
+      expect(nightOne().shoot(2).do({ type: "remove_player", seats: [1] }).state.stage).toBe("night_sheriff")
+    })
+
+    it("keeps the killed don's step when somebody else is removed", () => {
+      expect(nightOne().shoot(1).do({ type: "remove_player", seats: [9] }).state.stage).toBe("night_don")
+    })
+  })
+
+  it("skips the don removed for a violation this night", () => {
+    const night = nightOne().do({ type: "tech", seats: [1] }).do({ type: "tech", seats: [1] }).shoot(5)
+
+    expect(night.state.stage).toBe("night_sheriff")
+  })
+
+  it("skips the sheriff removed for a violation this night", () => {
+    expect(killedNightOne().do({ type: "don_check" }).do({ type: "foul", seats: [2] }).do({ type: "foul", seats: [2] })
+      .do({ type: "foul", seats: [2] }).do({ type: "foul", seats: [2] }).kinds.at(-1)).toBe("night_closed")
   })
 
   it("skips the don when he is removed during his step", () => {
