@@ -4,7 +4,7 @@ import { rolesShown } from "live_protocol/console"
 import { buildSheet } from "live_protocol/game_sheet"
 import { nightPerformer } from "live_protocol/machine"
 import { playerEvents } from "live_protocol/player_events"
-import { parseWill } from "live_protocol/will_parser"
+import { readWill } from "live_protocol/will_parser"
 
 const SECRET_KINDS = ["roles", "deal", "don_check", "sheriff_check", "miss_shot"]
 const ROLE_LETTERS = { don: "don", sheriff: "sheriff", mafia: "mafia", peace: "peace" }
@@ -36,20 +36,19 @@ function seatNumber(state, shown, seat) {
 
 const seatsOf = (seat) => (seats) => seats.map(seat).join(", ")
 
-function willParts(raw, texts, seat, text) {
-  const { red, black, sheriff, plan } = parseWill(raw)
+const WILL_LISTS = ["red", "black", "sheriff", "wheel"]
+
+// A will as read by readWill: its lists of seats and its plan.
+function willParts(will, texts, seat, text) {
   const list = seatsOf(seat)
-  const parts = []
-  if (red.length) parts.push(`${text(texts.leaving.red)}: ${list(red)}`)
-  if (black.length) parts.push(`${text(texts.leaving.black)}: ${list(black)}`)
-  if (sheriff.length) parts.push(`${text(texts.leaving.sheriff)}: ${list(sheriff)}`)
-  if (plan) parts.push(`${text(texts.leaving.plan)}: ${text(plan)}`)
+  const parts = WILL_LISTS.filter((name) => will[name].length).map((name) => `${text(texts.leaving[name])}: ${list(will[name])}`)
+  if (will.plan) parts.push(`${text(texts.leaving.plan)}: ${text(will.plan)}`)
   return parts.join("; ")
 }
 
-// Plain text, for the preview under the field the judge is typing in.
-export const willPreview = (raw, texts) => willParts(raw, texts, String, String)
-const willHtml = (raw, texts, seat) => willParts(raw, texts, seat, escapeHtml)
+// Plain text, for the preview of the will the judge is putting together.
+export const willPreview = (draft, texts) => willParts(readWill({ text: draft.text, metadata: draft }), texts, String, String)
+const willHtml = (will, texts, seat) => willParts(will, texts, seat, escapeHtml)
 
 // Players at the table who have neither voted for an earlier candidate nor are marked now.
 function notVotedHtml(state, ui, texts) {
@@ -195,9 +194,12 @@ const STAGE_VIEWS = {
     if (state.leaving.length === 0) return `${heading(texts.finish.eyebrow, escapeHtml(texts.results[state.pendingResult]))}<div class="lp-bar">${finishHtml(state, texts)}</div>`
     return `${heading(texts.leaving.eyebrow, `<span class="lp-num">${state.leaving[0]}</span> ${nameOf(state, state.leaving[0])}`)}
       ${pendingHtml(state, ui, texts)}
-      <div class="lp-prompt"><label for="lp-will"><b>${escapeHtml(texts.leaving.will)}</b></label><input id="lp-will" class="lp-input" value="${escapeHtml(ui.will)}" autocomplete="off">
+      <div class="lp-prompt"><label for="lp-will"><b>${escapeHtml(texts.leaving.will)}</b></label><input id="lp-will" class="lp-input" value="${escapeHtml(ui.will.text)}" autocomplete="off">
         <div id="lp-will-preview" class="lp-preview">${escapeHtml(willPreview(ui.will, texts))}</div><small>${escapeHtml(texts.leaving.hint)}</small></div>
-      <div class="lp-actions">${button("KeyB", "B", texts.actions.best_move)}</div>
+      <div class="lp-actions">
+        ${button("KeyS", "S", texts.leaving.sheriff_key)}${button("KeyW", "W", texts.leaving.wheel_key)}${button("KeyR", "R", texts.leaving.red_key)}
+        ${button("KeyM", "M", texts.leaving.black_key)}${button("KeyT", "T", texts.leaving.text_key)}${button("KeyB", "B", texts.actions.best_move)}
+      </div>
       ${sanctionsHtml(texts)}
       <div class="lp-bar">${button("Enter", "Enter", texts.leaving.next, { big: true })}${finishHtml(state, texts)}</div>`
   },
@@ -218,7 +220,7 @@ function logEntry(state, ui, texts, event) {
   const shown = roles || !SECRET_KINDS.includes(event.kind)
   const seat = (number) => seatNumber(state, roles, number)
   const body = shown
-    ? [escapeHtml(texts.log[`kind_${event.kind}`]), seatsOf(seat)(event.target_seats), event.kind === "will" ? willHtml(event.text, texts, seat) : escapeHtml(event.text)].filter(Boolean).join(" ")
+    ? [escapeHtml(texts.log[`kind_${event.kind}`]), seatsOf(seat)(event.target_seats), event.kind === "will" ? willHtml(readWill(event), texts, seat) : escapeHtml(event.text)].filter(Boolean).join(" ")
     : escapeHtml(texts.log.hidden)
   const actor = shown && event.actor_seat ? seat(event.actor_seat) : ""
   return `<div class="lp-entry"><span class="lp-a">${actor}</span><span>${body}</span><button type="button" class="lp-x" data-delete="${escapeHtml(event.action_id)}" aria-label="${escapeHtml(texts.log.delete)}">×</button></div>`
@@ -271,7 +273,7 @@ function renderSheet(state, ui, texts) {
   const seat = (number) => seatNumber(state, roles, number)
   const shots = sheet.shots.length ? table([sheet.shots.map(({ target }) => seat(target))]) : escapeHtml(texts.sheet.nothing)
   const hint = sheet.sheriffBonusHint ? `<div class="lp-good">${escapeHtml(texts.sheet.sheriff_bonus)}</div>` : ""
-  const wills = sheet.wills.map(({ seat: author, text }) => `<div><b>${seat(author)}</b> ${willHtml(text, texts, seat)}</div>`).join("")
+  const wills = sheet.wills.map((will) => `<div><b>${seat(will.seat)}</b> ${willHtml(will, texts, seat)}</div>`).join("")
   const moves = sheet.bestMoves.map(({ seat: author, seats, noPoints }) => `<div><b>${seat(author)}</b> ${seatsOf(seat)(seats)}${noPoints ? ` (${escapeHtml(texts.sheet.no_points)})` : ""}</div>`).join("")
   return `<div class="lp-sheet">
     ${dealSection(sheet.deal, texts, seat)}${hint}

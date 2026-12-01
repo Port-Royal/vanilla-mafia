@@ -4,12 +4,13 @@ import { buildSheet } from "../../../app/javascript/live_protocol/game_sheet.js"
 
 const players = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((seat) => ({ seat, name: `И${seat}`, role_code: null }))
 
+// A will saved before its parts were stored is only text: { legacy: true } writes one like that.
 function stateAfter(actions) {
   const events = []
   actions.forEach((action) => {
     const { events: produced, error } = decide(replay(players, events), action)
     expect(error).toBeNull()
-    events.push(...produced)
+    events.push(...produced.map((event) => (action.legacy ? { ...event, metadata: {} } : event)))
   })
   return replay(players, events)
 }
@@ -161,8 +162,13 @@ describe("wills and best moves", () => {
   const leaving = [...start(), { type: "start_vote" }, { type: "shoot", seats: [5] }, ...quietChecks]
 
   it("parse a will and keep its raw text", () => {
-    expect(hidden([...leaving, { type: "best_move" }, { type: "will", text: "2к план" }]).wills)
-      .toEqual([{ seat: 5, text: "2к план", red: [2], black: [], sheriff: [], plan: "план" }])
+    expect(hidden([...leaving, { type: "best_move" }, { type: "will", text: "2к план", legacy: true }]).wills)
+      .toEqual([{ seat: 5, text: "2к план", red: [2], black: [], sheriff: [], wheel: [], plan: "план" }])
+  })
+
+  it("read the parts of a structured will", () => {
+    expect(hidden([...leaving, { type: "best_move" }, { type: "will", text: "план", sheriff: 9, wheel: 8, red: [2], black: [3] }]).wills)
+      .toEqual([{ seat: 5, text: "план", red: [2], black: [3], sheriff: [9], wheel: [8], plan: "план" }])
   })
 
   it("list a best move", () => {

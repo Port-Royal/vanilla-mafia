@@ -400,11 +400,34 @@ describe("finish_leaving", () => {
 
 describe("will", () => {
   const leaving = () => zeroVoteOut(5, [5, 7, 8, 9, 10, 1])
+  const parts = { sheriff: null, wheel: null, red: [], black: [] }
 
-  it("stores the raw text against the leaving player", () => {
+  it("stores the text against the leaving player", () => {
     expect(leaving().try({ type: "will", text: "234к, план" }).events).toEqual([
-      { kind: "will", phase: "day", day_number: 0, actor_seat: 5, target_seats: [], text: "234к, план", metadata: {} }
+      { kind: "will", phase: "day", day_number: 0, actor_seat: 5, target_seats: [], text: "234к, план", metadata: parts }
     ])
+  })
+
+  it("stores the named seats", () => {
+    const action = { type: "will", text: "план", sheriff: 9, wheel: 8, red: [2, 3], black: [4] }
+
+    expect(leaving().try(action).events[0].metadata).toEqual({ sheriff: 9, wheel: 8, red: [2, 3], black: [4] })
+  })
+
+  it("needs no text when a seat is named", () => {
+    expect(leaving().try({ type: "will", red: [2] }).events[0]).toMatchObject({ text: null, metadata: { ...parts, red: [2] } })
+  })
+
+  it("drops blank text", () => {
+    expect(leaving().try({ type: "will", text: " ", sheriff: 2 }).events[0].text).toBeNull()
+  })
+
+  it.each([["sheriff", 2], ["wheel", 2], ["red", [2]], ["black", [2]]])("saves a will that names only the %s", (part, value) => {
+    expect(leaving().try({ type: "will", [part]: value }).events[0].metadata[part]).toEqual(value)
+  })
+
+  it("names a seat once in a list", () => {
+    expect(leaving().try({ type: "will", red: [2, 2, 3], black: [4, 4] }).events[0].metadata).toMatchObject({ red: [2, 3], black: [4] })
   })
 
   it("stays in the speech", () => {
@@ -412,11 +435,37 @@ describe("will", () => {
   })
 
   it("refuses an empty will", () => {
-    expect(leaving().try({ type: "will", text: " " }).error).toBe("text_required")
+    expect(leaving().try({ type: "will", text: " ", red: [], black: [] }).error).toBe("will_empty")
   })
 
   it("refuses a will with no text", () => {
-    expect(leaving().try({ type: "will" }).error).toBe("text_required")
+    expect(leaving().try({ type: "will" }).error).toBe("will_empty")
+  })
+
+  it.each([
+    ["the sheriff", { sheriff: 5 }],
+    ["the wheel", { wheel: 5 }],
+    ["a red seat", { red: [2, 5] }],
+    ["a black seat", { black: [5] }]
+  ])("refuses the leaving player as %s", (_name, named) => {
+    expect(leaving().try({ type: "will", ...named }).error).toBe("own_seat")
+  })
+
+  it.each([
+    ["the sheriff", { sheriff: 11 }],
+    ["the wheel", { wheel: 0 }],
+    ["a red seat", { red: [2, 11] }],
+    ["a black seat", { black: [11] }]
+  ])("refuses an empty seat as %s", (_name, named) => {
+    expect(leaving().try({ type: "will", ...named }).error).toBe("seat_empty")
+  })
+
+  it("refuses a seat both red and black", () => {
+    expect(leaving().try({ type: "will", red: [2, 3], black: [3] }).error).toBe("red_and_black")
+  })
+
+  it.each([["sheriff", [2, 3]], ["wheel", [2]]])("refuses a list as the %s", (part, value) => {
+    expect(leaving().try({ type: "will", [part]: value }).error).toBe("one_seat_required")
   })
 
   it("refuses before the best move", () => {
