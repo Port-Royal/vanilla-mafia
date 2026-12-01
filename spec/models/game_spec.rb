@@ -255,6 +255,29 @@ RSpec.describe Game, type: :model do
     end
   end
 
+  describe '#live_protocol_players' do
+    let_it_be(:seated_game) { create(:game) }
+    let_it_be(:first) { create(:player, name: "Первый") }
+    let_it_be(:second) { create(:player, name: "Второй") }
+    let_it_be(:dark_role) { create(:role) }
+
+    before do
+      create(:game_participation, game: seated_game, player: second, seat: 7, role: dark_role, status: "banned")
+      create(:game_participation, game: seated_game, player: first, seat: 2, role: nil, role_code: nil)
+      create(:game_participation, game: seated_game, player: create(:player, name: "Ведущий"), seat: 1, role: nil)
+      create(:game_participation, game: seated_game, player: create(:player), seat: nil)
+      create(:game_participation, player: create(:player), seat: 1)
+    end
+
+    it "lists this game's seated players by seat with their role and status" do
+      expect(seated_game.live_protocol_players).to eq([
+        { seat: 1, name: "Ведущий", role_code: nil, status: "alive" },
+        { seat: 2, name: "Первый", role_code: nil, status: "alive" },
+        { seat: 7, name: "Второй", role_code: dark_role.code, status: "banned" }
+      ])
+    end
+  end
+
   describe '#public_fouls' do
     let(:fouled_game) { create(:game, hide_roles: true) }
     let(:sanction) { ->(position, kind, seat, metadata = {}) { create(:game_protocol_event, game: fouled_game, position:, kind:, target_seats: [ seat ], metadata:) } }

@@ -171,6 +171,12 @@
   .lp-sn--yellow { @apply bg-yellow-300 text-gray-900; }
   .lp-x { @apply invisible text-gray-500; }
   .lp-entry:hover .lp-x { @apply visible; }
+  /* The finished game on the protocol form: the log beside the summary, one player's records highlighted. */
+  .lp-review { @apply flex flex-col gap-3 rounded border border-gray-300 bg-white p-3; }
+  .lp-review-pick { @apply flex flex-wrap items-center gap-2 text-sm font-medium; }
+  .lp-review-body { @apply grid gap-4 lg:grid-cols-2; }
+  .lp-review-body .lp-log { @apply p-0; }
+  .lp-entry--hit { @apply rounded; background: #f6e3e4; box-shadow: inset 3px 0 0 var(--color-maroon); }
   .lp-flash { @apply fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded bg-gray-900 px-3 py-2 text-sm text-white; }
   .focus-toast { animation: focus-toast-out 0.4s ease-in 6s forwards; }
 

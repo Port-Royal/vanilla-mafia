@@ -500,6 +500,19 @@ describe("the tabs", () => {
   })
 })
 
+describe("the log entries", () => {
+  const html = renderScreen(stateAfter([...dayActions, { type: "suspect", seats: [4] }]), emptyUi(), texts)
+  const entry = html.match(/<div class="lp-entry[^"]*">.*?<\/div>/g).at(-1)
+
+  it("offer to delete each record", () => {
+    expect(entry).toMatch(/<button type="button" class="lp-x" data-delete="[^"]*" aria-label="log\.delete">×<\/button><\/div>$/)
+  })
+
+  it("highlight nothing on the live screen", () => {
+    expect(html).not.toContain("lp-entry--hit")
+  })
+})
+
 describe("the player filter", () => {
   const over = [...dayActions, { type: "suspect", seats: [4] }, { type: "finish_game", result: "draw" }]
 
@@ -523,6 +536,21 @@ describe("the player filter", () => {
 
   it("groups the records by stage", () => {
     expect(renderScreen(stateAfter(over), { ...emptyUi(), filter: 4 }, texts)).toContain("strip.zero")
+  })
+
+  it("says so when the player has no records", () => {
+    const html = renderScreen(stateAfter(over), { ...emptyUi(), filter: 8 }, texts)
+
+    expect(html.match(/<h3>filter\.(actions|received)<\/h3>sheet\.nothing<\/div>/g)).toHaveLength(2)
+  })
+
+  it("lists the records with nothing after the title when there are some", () => {
+    expect(renderScreen(stateAfter(over), { ...emptyUi(), filter: 4 }, texts)).toContain('<h3>filter.received</h3><h4 class="lp-stage">')
+  })
+
+  it("shows the player's records under their stage", () => {
+    expect(renderScreen(stateAfter(over), { ...emptyUi(), filter: 4 }, texts))
+      .toMatch(/<h3>filter\.received<\/h3><h4 class="lp-stage">strip\.zero<\/h4><div class="lp-entry">.*?log\.kind_suspect/)
   })
 
   it("offers the filter hint on a finished screen without the summary texts", () => {

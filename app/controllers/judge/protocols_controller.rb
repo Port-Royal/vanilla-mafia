@@ -47,6 +47,7 @@ class Judge::ProtocolsController < ApplicationController
   def edit
     @participations = load_participations
     load_form_data
+    load_live_log
   end
 
   # The new protocol form asks which number comes next at its competition, day and table.
@@ -95,6 +96,7 @@ class Judge::ProtocolsController < ApplicationController
     else
       @participations = build_participations_from_params
       load_form_data
+      load_live_log
       flash.now[:error] = result.errors.join(", ")
       render :edit, status: :unprocessable_content
     end
@@ -184,6 +186,17 @@ class Judge::ProtocolsController < ApplicationController
     @stages_by_competition = Competition.where(parent_id: @competitions.select(:id)).ordered.group_by(&:parent_id)
     @roles = Role.all
     @players = Player.order(:name)
+  end
+
+  # A finished game keeps its live protocol for the judge filling the scores. The texts are the
+  # live screen's, summary included, since the game is over.
+  def load_live_log
+    return if @game.in_progress?
+
+    events = @game.game_protocol_events.order(:position)
+    return if events.empty?
+
+    @live_log = { players: @game.live_protocol_players, events:, texts: t("live_protocols.screen") }
   end
 
   def game_params
