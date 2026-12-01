@@ -7,7 +7,15 @@ RSpec.describe "Live protocol console" do
   let(:game) { create(:game) }
   let!(:seats) { (1..10).map { |seat| create(:game_participation, game:, seat:, role_code: nil, player: create(:player, name: "Игрок#{seat}")) } }
 
-  let(:start_game) { -> { press_keys("1", "2", "3", "4", :return); expect(page).to have_css("[data-role='don']"); press_keys(:return); expect(page).to have_text("Игрок1") } }
+  # The deal first, then the roles typed as the don, two mafia and the sheriff.
+  let(:start_game) do
+    lambda do
+      press_keys(:return)
+      expect(page).to have_text(I18n.t("live_protocols.screen.roles.title"))
+      press_keys("1", "3", "4", "2", :return)
+      expect(page).to have_css(".lp-seat--speaking", text: "Игрок1")
+    end
+  end
 
   before do
     sign_in admin
@@ -37,10 +45,10 @@ RSpec.describe "Live protocol console" do
 
   # :enter is the numpad Enter on purpose (key actions send it as NumpadEnter); the main Enter is :return.
   it "confirms with the numpad Enter" do
-    press_keys("1", "2", "3", "4", :enter)
-    expect(page).to have_css("[data-role='don']")
     press_keys(:enter)
-    expect(page).to have_text("Игрок1")
+    expect(page).to have_text(I18n.t("live_protocols.screen.roles.title"))
+    press_keys("1", "3", "4", "2", :enter)
+    expect(page).to have_css(".lp-seat--speaking", text: "Игрок1")
     press_keys("n", "3", :space, "n", "4", "v", "1", "2", "5", "6", "7", "8", :enter)
     expect(page).to have_text(I18n.t("live_protocols.screen.best.eyebrow"))
     press_keys(:enter)
@@ -189,10 +197,19 @@ RSpec.describe "Live protocol console" do
     expect(page).to have_no_css(".lp-seat--out")
   end
 
-  it "brings the deal back after undoing into it" do
+  it "steps back through the roles into the deal with Ctrl+Z" do
     start_game.call
     press_keys([ :control, "z" ])
+    expect(page).to have_text(I18n.t("live_protocols.screen.roles.title"))
+    press_keys([ :control, "z" ])
     expect(page).to have_text(I18n.t("live_protocols.screen.deal.title"))
+  end
+
+  it "types the roles as the don, two mafia and the sheriff" do
+    start_game.call
+    press_keys([ :shift, "d" ])
+    expect(page).to have_current_path(edit_judge_protocol_path(game))
+    expect(seats.first(4).map { |seat| seat.reload.role_code }).to eq(%w[don sheriff mafia mafia])
   end
 
   context "with roles from the form" do
@@ -205,7 +222,9 @@ RSpec.describe "Live protocol console" do
     it "keeps them after confirm and Ctrl+Z" do
       expect(page).to have_css("[data-role='don']")
       press_keys(:return)
-      expect(page).to have_text(I18n.t("live_protocols.screen.deal.title"))
+      expect(page).to have_text(I18n.t("live_protocols.screen.roles.title"))
+      press_keys(:return)
+      expect(page).to have_no_css("[data-role]")
       press_keys([ :control, "z" ])
       expect(page).to have_css("[data-role='don']")
       expect(page).to have_css("[data-seat='1'] [data-role='don']")

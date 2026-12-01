@@ -391,7 +391,7 @@ RSpec.describe "Help pages" do
 
       it "renders one key table per stage" do
         expect(document.css("#help-body h3").map { |heading| heading.text.strip })
-          .to eq(%w[all roles deal speech vote night leaving].map { |stage| I18n.t("help.pages.live-protocol.stages.#{stage}") })
+          .to eq(%w[all deal roles speech vote night leaving].map { |stage| I18n.t("help.pages.live-protocol.stages.#{stage}") })
       end
 
       it "gives each key of a stage its own key cap" do
@@ -405,7 +405,7 @@ RSpec.describe "Help pages" do
       end
 
       it "keeps a cell in words as one key cap" do
-        expect(key_tables[1].css("kbd").map(&:text)).to include(I18n.t("help.pages.live-protocol.rows.roles").first.first)
+        expect(key_tables[2].css("kbd").map(&:text)).to include(I18n.t("help.pages.live-protocol.rows.roles").first.first)
       end
 
       it "names the columns" do

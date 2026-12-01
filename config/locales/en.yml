@@ -176,10 +176,10 @@ en:
         day: "Day %{number}"
       roles:
         eyebrow: "Dealing roles"
-        title: "Who is the don, the sheriff and the two mafia?"
-        prompt: "Don, sheriff, mafia, mafia"
+        title: "Who is the don, the two mafia and the sheriff?"
+        prompt: "Don, mafia, mafia, sheriff"
         hint: "Type seats (0 = 10). Enter saves; with no seats it confirms the roles from the form"
-        go: "Save roles"
+        go: "Start the zero circle"
         don: "D"
         sheriff: "S"
         mafia: "M"
@@ -193,7 +193,7 @@ en:
         sheriff_hint: "Press a seat, may stay empty"
         text: "Anything else"
         text_hint: "W puts the cursor here, Esc removes it"
-        go: "Start the zero circle"
+        go: "On to dealing roles"
       speech:
         eyebrow: "Speaking"
         no_vote: "No vote this day: a player was removed. Night follows the speeches."
@@ -661,15 +661,15 @@ en:
         start:
           - "Create a protocol in the usual form: tournament, game number, players by seat. Roles are optional."
           - "A new game in progress opens in the live protocol. The edit form links to it as well."
-          - "Deal the roles and record the mafia deal, then the game goes stage by stage."
+          - "Record the mafia deal and deal the roles, then the game goes stage by stage."
         keys_title: "Keys"
         keys_intro: "An action key first, then seat numbers. 0 is seat 10. An action with one seat saves at once, with several on Enter. Esc cancels. Keys work in any keyboard layout. Everything works with the mouse too: every button shows its key."
         key: "Key"
         action: "Action"
         stages:
           all: "At any stage of the game"
-          roles: "Dealing roles"
           deal: "Mafia deal"
+          roles: "Dealing roles"
           speech: "Speeches"
           vote: "Vote"
           night: "Night"
@@ -682,14 +682,14 @@ en:
             - ["H", "hold to see the roles"]
             - ["Q", "finish the game once the result is known"]
             - ["Shift+D", "finish the game as a draw"]
-          roles:
-            - ["seats", "don, sheriff, mafia, mafia"]
-            - ["Enter", "save; with no seats, confirm the roles from the form"]
           deal:
             - ["S, D", "static or dynamic"]
             - ["seat", "who will claim sheriff"]
             - ["W", "text field"]
-            - ["Enter", "start the zero circle"]
+            - ["Enter", "go on to dealing roles"]
+          roles:
+            - ["seats", "don, mafia, mafia, sheriff"]
+            - ["Enter", "save and start the zero circle; with no seats, confirm the roles from the form"]
           speech:
             - ["S, R, T, C", "suspect, red, team, check request; seats and Enter"]
             - ["N", "nominate a player"]

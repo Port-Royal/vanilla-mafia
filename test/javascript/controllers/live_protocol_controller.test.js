@@ -5,7 +5,7 @@ import { decide, replay } from "../../../app/javascript/live_protocol/machine.js
 
 const players = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((seat) => ({ seat, name: `И${seat}`, role_code: null }))
 const texts = new Proxy({}, { get: (_target, name) => (name === "seats" ? "" : new Proxy({}, { get: (_t, inner) => `${String(name)}.${String(inner)}` })) })
-const actions = [{ type: "assign_roles", seats: [1, 2, 3, 4] }, { type: "finish_deal", mode: "static", seats: [5], text: "план" }]
+const actions = [{ type: "finish_deal", mode: "static", seats: [5], text: "план" }, { type: "assign_roles", seats: [1, 3, 4, 2] }]
 const journal = (list) => list.reduce((done, action) => [...done, ...decide(replay(players, done), action).events], [])
   .map((event, index) => ({ ...event, action_id: `a${index}` }))
 const events = journal(actions)
@@ -175,7 +175,7 @@ describe("LiveProtocolController numpad Enter", () => {
 
   describe("in the deal text field", () => {
     beforeEach(async () => {
-      await mount(journal([actions[0]]))
+      await mount(journal([]))
       press("KeyW")
       field("lp-deal-text").value = "план"
       field("lp-deal-text").dispatchEvent(new Event("input", { bubbles: true }))
@@ -184,7 +184,7 @@ describe("LiveProtocolController numpad Enter", () => {
     it("finishes the deal", () => {
       press("NumpadEnter", field("lp-deal-text"))
 
-      expect(controller.state.stage).toBe("speech")
+      expect(controller.state.stage).toBe("roles")
     })
 
     it("takes the key from the browser", () => {

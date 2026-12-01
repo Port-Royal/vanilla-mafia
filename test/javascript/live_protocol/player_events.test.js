@@ -14,7 +14,7 @@ function stateAfter(actions) {
   return replay(players, events)
 }
 
-const start = [{ type: "assign_roles", seats: [1, 2, 3, 4] }, { type: "finish_deal" }]
+const start = [{ type: "finish_deal" }, { type: "assign_roles", seats: [1, 3, 4, 2] }]
 const kinds = (entries) => entries.map((event) => event.kind)
 const voting = [...start, { type: "nominate", seats: [5] }, { type: "next_speaker" }, { type: "nominate", seats: [6] }, { type: "start_vote" }]
 
