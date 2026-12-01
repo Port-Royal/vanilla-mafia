@@ -2,16 +2,17 @@
 // markup entirely rather than hidden with styles.
 import { rolesShown } from "live_protocol/console"
 import { buildSheet } from "live_protocol/game_sheet"
+import { coloredSeat, escapeHtml, fill, stageLabel } from "live_protocol/html"
 import { nightPerformer } from "live_protocol/machine"
 import { playerEvents } from "live_protocol/player_events"
+import { gameSummary, outcomeOf, playerSummary } from "live_protocol/player_summary"
+import { renderGameSummary, renderPlayerSummary } from "live_protocol/summary_view"
 import { readWill } from "live_protocol/will_parser"
 
 const SECRET_KINDS = ["roles", "deal", "don_check", "sheriff_check", "miss_shot"]
 const ROLE_LETTERS = { don: "don", sheriff: "sheriff", mafia: "mafia", peace: "peace" }
 const SEATS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 
-const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]))
-const fill = (template, values) => Object.entries(values).reduce((text, [name, value]) => text.replaceAll(`%{${name}}`, escapeHtml(value)), template)
 const nameOf = (state, seat) => escapeHtml(state.players[seat]?.name)
 
 function button(code, keyLabel, label, { shift = false, big = false, on = false } = {}) {
@@ -25,14 +26,9 @@ function heading(eyebrow, title) {
 
 const prompt = (title, seats, hint) => `<div class="lp-prompt"><b>${escapeHtml(title)}</b><div class="lp-picks">${seats.join(", ") || "…"}</div><small>${escapeHtml(hint)}</small></div>`
 
-const ROLE_COLORS = { peace: "red", don: "black", mafia: "black", sheriff: "yellow" }
-
 // A seat number for the side panel: on the colour of its role while the roles are shown, plain
 // text otherwise, so the markup carries nothing about the roles by day.
-function seatNumber(state, shown, seat) {
-  const color = shown && ROLE_COLORS[state.players[seat]?.role]
-  return color ? `<span class="lp-sn lp-sn--${color}">${seat}</span>` : String(seat)
-}
+const seatNumber = (state, shown, seat) => coloredSeat(seat, shown ? state.players[seat]?.role : null)
 
 const seatsOf = (seat) => (seats) => seats.map(seat).join(", ")
 
@@ -219,8 +215,25 @@ const STAGE_VIEWS = {
       <div class="lp-bar">${button("Enter", "Enter", texts.leaving.next, { big: true })}${finishHtml(state, texts)}</div>`
   },
   finished(state, ui, texts) {
-    return `${heading(texts.finish.eyebrow, escapeHtml(texts.finish.done))}<div class="lp-group">${escapeHtml(texts.filter.hint)}</div>`
+    if (!texts.summary) return `${heading(texts.finish.eyebrow, escapeHtml(texts.finish.done))}<div class="lp-group">${escapeHtml(texts.filter.hint)}</div>`
+    const summary = gameSummary(state)
+    return `${heading(texts.finish.done, escapeHtml(texts.results[summary.result]))}${pickerHtml(state, ui, texts)}${chosenSummary(state, ui, texts, summary)}`
   }
+}
+
+// Every player of the finished game, picked by the key of the seat like on the keyboard.
+function pickerHtml(state, ui, texts) {
+  const picks = SEATS.filter((seat) => state.players[seat]).map((seat) => {
+    const classes = ui.filter === seat ? "lp-pick lp-pick--on" : "lp-pick"
+    return `<button type="button" class="${classes}" data-code="Digit${seat % 10}" data-shift="false">${coloredSeat(seat, state.players[seat].role)} <span class="lp-name">${nameOf(state, seat)}</span></button>`
+  })
+  return `<div class="lp-group"><h3>${escapeHtml(texts.summary.pick)}</h3><div class="lp-picker">${picks.join("")}</div></div>`
+}
+
+function chosenSummary(state, ui, texts, summary) {
+  if (ui.filter === null) return renderGameSummary(summary, texts)
+  if (!state.players[ui.filter]) return `<div class="lp-group">${escapeHtml(texts.filter.empty_seat)}</div>`
+  return renderPlayerSummary(playerSummary(state, ui.filter), texts)
 }
 
 function checkView(state, ui, texts, role) {
@@ -318,12 +331,6 @@ function tabsHtml(ui, texts) {
   return `<div class="lp-tabs">${tab("log", texts.log.title)}${tab("sheet", texts.sheet.title)}</div>`
 }
 
-function stageLabel(event, texts) {
-  if (event.phase === "deal") return texts.strip.deal
-  if (event.phase === "night") return fill(texts.strip.night, { number: event.day_number + 1 })
-  return event.day_number === 0 ? texts.strip.zero : fill(texts.strip.day, { number: event.day_number })
-}
-
 function filteredBlock(state, ui, texts, title, events) {
   let current = null
   const rows = events.map((event) => {
@@ -333,13 +340,6 @@ function filteredBlock(state, ui, texts, title, events) {
     return header + logEntry(state, ui, texts, event)
   }).join("")
   return `<div class="lp-group"><h3>${escapeHtml(title)}</h3>${rows || escapeHtml(texts.sheet.nothing)}</div>`
-}
-
-function outcomeOf(state, seat) {
-  const result = state.log.findLast((event) => event.kind === "game_finished")?.metadata.result
-  if (result === "draw") return "draw"
-  const black = ["don", "mafia"].includes(state.players[seat].role)
-  return (result === "mafia_victory") === black ? "win" : "lose"
 }
 
 function filteredLog(state, ui, texts) {

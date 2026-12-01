@@ -81,6 +81,34 @@ RSpec.describe "Judge live protocol" do
     end
   end
 
+  describe "GET /judge/protocols/:id/live: the player summary texts" do
+    let(:texts) { JSON.parse(css_select("#live-protocol").first["data-live-protocol-texts-value"]) }
+
+    before { get live_judge_protocol_path(game) }
+
+    context "when the game is finished" do
+      let(:game) { create(:game, result: "draw") }
+
+      it "hands them over" do
+        expect(texts["summary"]).to eq(I18n.t("live_protocols.screen.summary").deep_stringify_keys)
+      end
+
+      it "keeps the rest of the screen texts" do
+        expect(texts["finish"]["done"]).to eq(I18n.t("live_protocols.screen.finish.done"))
+      end
+    end
+
+    context "when the game is in progress" do
+      it "leaves them out" do
+        expect(texts).not_to have_key("summary")
+      end
+
+      it "keeps the rest of the screen texts" do
+        expect(texts["finish"]["done"]).to eq(I18n.t("live_protocols.screen.finish.done"))
+      end
+    end
+  end
+
   describe "GET /judge/protocols/:id/live for a game left unfinished from a past day" do
     let(:game) { create(:game, played_on: Date.current - 1) }
 

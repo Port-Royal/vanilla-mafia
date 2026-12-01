@@ -95,6 +95,20 @@ RSpec.describe "Live protocol console" do
       find("[data-seat='4']").click
       expect(page).to have_css(".lp-filter", text: "4 Игрок4")
     end
+
+    it "sums up the game until a player is picked" do
+      expect(page).to have_css(".lp-summary", text: I18n.t("live_protocols.screen.summary.departures"))
+    end
+
+    it "sums up the chosen player" do
+      press_keys("4")
+      expect(page).to have_css("[data-summary-seat='4']", text: I18n.t("live_protocols.screen.summary.received_suspect"))
+    end
+
+    it "picks the player in the picker" do
+      find(".lp-pick", text: "Игрок7").click
+      expect(page).to have_css("[data-summary-seat='7']")
+    end
   end
 
   it "does not filter during the game" do
