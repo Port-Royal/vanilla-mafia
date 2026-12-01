@@ -1,4 +1,8 @@
 module CompetitionsHelper
+  include GamesHelper
+
+  SUMMARY_SUITS = { "peace_victory" => "heart", "mafia_victory" => "spade" }.freeze
+
   def win_percentage(player)
     return 0.0 if player.games_count.zero?
 
@@ -21,5 +25,19 @@ module CompetitionsHelper
     end
 
     [ competition.started_on, competition.ended_on ].compact.map { |date| format_date(date) }.join(" – ")
+  end
+
+  # A game cell of the summary table: the club's sheets show a zero score as a dash.
+  def summary_score(value)
+    value.zero? ? "-" : format_score(value)
+  end
+
+  def nomination_points(value)
+    value.positive? ? "+#{format_score(value)}" : format_score(value)
+  end
+
+  # The winner's suit in a game's header: a heart when the town won, a spade when the mafia did, none otherwise.
+  def summary_suit(game)
+    SUMMARY_SUITS[game.result]
   end
 end

@@ -5,8 +5,8 @@
   <%= render "competitions/parent", competition: @competition, players: @players,
              games_by_child: @games_by_child, child_winners: @child_winners %>
 <% else %>
-  <%= render "competitions/leaf", games: @games, players_sorted: @players_sorted,
-             participations_by_player: @participations_by_player %>
+  <%= render "competitions/leaf", competition: @competition, games: @games, places: @places,
+             participations_by_player: @participations_by_player, nominations: @nominations %>
 <% end %>
 
 <% if @news.any? %>
