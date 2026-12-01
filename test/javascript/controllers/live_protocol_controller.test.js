@@ -173,6 +173,50 @@ describe("LiveProtocolController numpad Enter", () => {
     })
   })
 
+  describe("in the leaving speech", () => {
+    const leaving = [...actions, { type: "start_vote" }, { type: "shoot", seats: [5] }, { type: "don_check" }, { type: "sheriff_check" }, { type: "best_move" }]
+
+    beforeEach(async () => {
+      await mount(journal(leaving))
+    })
+
+    it("leaves the keys to the console", () => {
+      expect(document.activeElement).not.toBe(field("lp-will"))
+    })
+
+    it("goes to the will text on T", () => {
+      press("KeyT")
+
+      expect(document.activeElement).toBe(field("lp-will"))
+    })
+
+    describe("with a will put together", () => {
+      beforeEach(() => {
+        press("KeyS")
+        press("Digit9")
+        press("KeyT")
+        field("lp-will").value = "план"
+        field("lp-will").dispatchEvent(new Event("input", { bubbles: true }))
+      })
+
+      it("shows the will as it is typed", () => {
+        expect(field("lp-will-preview").textContent).toBe("leaving.sheriff: 9; leaving.plan: план")
+      })
+
+      it("saves it on Enter in the field", () => {
+        press("Enter", field("lp-will"))
+
+        expect(controller.events.at(-1)).toMatchObject({ kind: "will", text: "план", metadata: { sheriff: 9, wheel: null, red: [], black: [] } })
+      })
+
+      it("leaves the field on Esc and keeps the will", () => {
+        press("Escape", field("lp-will"))
+
+        expect([document.activeElement === field("lp-will"), controller.ui.will.text]).toEqual([false, "план"])
+      })
+    })
+  })
+
   describe("in the deal text field", () => {
     beforeEach(async () => {
       await mount(journal([]))

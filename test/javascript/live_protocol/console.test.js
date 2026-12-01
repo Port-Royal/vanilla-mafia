@@ -308,10 +308,14 @@ describe("the best move and the will", () => {
     expect(press(emptyUi(), bestMove(), "Digit1", "Enter").action).toBeUndefined()
   })
 
-  it("Enter saves a typed will and clears it", () => {
-    const done = handleKey({ ...emptyUi(), will: "234к" }, leaving(), key("Enter"))
+  it("starts with an empty will", () => {
+    expect(emptyUi().will).toEqual({ text: "", sheriff: null, wheel: null, red: [], black: [] })
+  })
 
-    expect([done.action, done.ui.will]).toEqual([{ type: "will", text: "234к" }, ""])
+  it("Enter saves a typed will and clears it", () => {
+    const done = handleKey({ ...emptyUi(), will: { ...emptyUi().will, text: "план" } }, leaving(), key("Enter"))
+
+    expect([done.action, done.ui.will]).toEqual([{ type: "will", ...emptyUi().will, text: "план" }, emptyUi().will])
   })
 
   it("Enter on an empty will moves on", () => {
@@ -320,6 +324,105 @@ describe("the best move and the will", () => {
 
   it("Space moves on too", () => {
     expect(press(emptyUi(), leaving(), "Space").action).toEqual({ type: "finish_leaving" })
+  })
+
+  it("Space moves on from a will that was not saved and drops it", () => {
+    const done = press(emptyUi(), leaving(), "KeyS", "Digit9", "Space")
+
+    expect([done.action, done.ui.will]).toEqual([{ type: "finish_leaving" }, emptyUi().will])
+  })
+
+  it("Enter on a will of blank text moves on", () => {
+    expect(handleKey({ ...emptyUi(), will: { ...emptyUi().will, text: "  " } }, leaving(), key("Enter")).action).toEqual({ type: "finish_leaving" })
+  })
+
+  it("other keys keep a will put together", () => {
+    const done = press(emptyUi(), leaving(), "KeyS", "Digit9", "KeyA")
+
+    expect([done.action, done.ui.will.sheriff]).toEqual([undefined, 9])
+  })
+
+  it("S opens the sheriff of the will with no seat picked", () => {
+    expect(press(emptyUi(), leaving(), "KeyS", "Digit9", "KeyS").ui.pending).toEqual({ type: "will_sheriff", mode: "one", seats: [], will: "sheriff" })
+  })
+
+  it("S and a seat name the sheriff", () => {
+    expect(press(emptyUi(), leaving(), "KeyS", "Digit9").ui).toMatchObject({ pending: null, will: { sheriff: 9 } })
+  })
+
+  it("W and a seat leave the wheel", () => {
+    expect(press(emptyUi(), leaving(), "KeyW", "Digit0").ui).toMatchObject({ pending: null, will: { wheel: 10 } })
+  })
+
+  it("the same seat again takes the sheriff back", () => {
+    expect(press(emptyUi(), leaving(), "KeyS", "Digit9", "KeyS", "Digit9").ui.will.sheriff).toBeNull()
+  })
+
+  it("another seat replaces the wheel", () => {
+    expect(press(emptyUi(), leaving(), "KeyW", "Digit8", "KeyW", "Digit7").ui.will.wheel).toBe(7)
+  })
+
+  it("R opens the red seats of the will", () => {
+    expect(press(emptyUi(), leaving(), "KeyR").ui.pending).toEqual({ type: "will_red", mode: "multi", seats: [], will: "red" })
+  })
+
+  it("R, seats and Enter list the red seats", () => {
+    expect(press(emptyUi(), leaving(), "KeyR", "Digit2", "Digit3", "Enter").ui).toMatchObject({ pending: null, will: { red: [2, 3] } })
+  })
+
+  it("M, seats and Enter list the black seats", () => {
+    expect(press(emptyUi(), leaving(), "KeyM", "Digit4", "Digit6", "Digit4", "Enter").ui.will.black).toEqual([6])
+  })
+
+  it("R opens with the red seats already listed", () => {
+    expect(press(emptyUi(), leaving(), "KeyR", "Digit2", "Enter", "KeyR").ui.pending.seats).toEqual([2])
+  })
+
+  it("R and Enter with no seats clear the red seats", () => {
+    expect(press(emptyUi(), leaving(), "KeyR", "Digit2", "Enter", "KeyR", "Digit2", "Enter").ui.will.red).toEqual([])
+  })
+
+  it("a seat listed black moves out of the red seats", () => {
+    expect(press(emptyUi(), leaving(), "KeyR", "Digit2", "Digit3", "Enter", "KeyM", "Digit3", "Enter").ui.will).toMatchObject({ red: [2], black: [3] })
+  })
+
+  it("a seat listed red moves out of the black seats", () => {
+    expect(press(emptyUi(), leaving(), "KeyM", "Digit2", "Digit3", "Enter", "KeyR", "Digit2", "Enter").ui.will).toMatchObject({ red: [2], black: [3] })
+  })
+
+  it("the sheriff stays when the red seats change", () => {
+    expect(press(emptyUi(), leaving(), "KeyS", "Digit2", "KeyR", "Digit2", "Enter").ui.will).toMatchObject({ sheriff: 2, red: [2] })
+  })
+
+  it("other keys wait in a will part", () => {
+    expect(press(emptyUi(), leaving(), "KeyR", "Digit2", "KeyA").ui.pending.seats).toEqual([2])
+  })
+
+  it("Enter cancels the sheriff with no seat", () => {
+    expect(press(emptyUi(), leaving(), "KeyS", "Enter").ui).toMatchObject({ pending: null, will: { sheriff: null } })
+  })
+
+  it("Enter after a will part saves the will", () => {
+    expect(press(emptyUi(), leaving(), "KeyS", "Digit9", "KeyR", "Digit2", "Enter", "Enter").action)
+      .toEqual({ type: "will", text: "", sheriff: 9, wheel: null, red: [2], black: [] })
+  })
+
+  it("refuses the leaving player in the will", () => {
+    const done = press(emptyUi(), leaving(), "KeyS", "Digit5")
+
+    expect([done.hint, done.ui.pending.will, done.ui.will.sheriff]).toEqual(["own_seat", "sheriff", null])
+  })
+
+  it("refuses an empty seat in the will", () => {
+    const state = leaving()
+    state.players[7] = undefined
+    const done = press(emptyUi(), state, "KeyR", "Digit7")
+
+    expect([done.hint, done.ui.pending.seats]).toEqual(["seat_empty", []])
+  })
+
+  it("T goes to the text of the will", () => {
+    expect(press(emptyUi(), leaving(), "KeyT").focus).toBe("will_text")
   })
 
   it("B opens the best move in the leaving speech", () => {
@@ -608,7 +711,9 @@ describe("the numpad Enter", () => {
   })
 
   it("saves the will", () => {
-    expect(confirm({ ...emptyUi(), will: "234к" }, session([...toBest, { type: "best_move" }])).action).toEqual({ type: "will", text: "234к" })
+    const ui = { ...emptyUi(), will: { ...emptyUi().will, text: "план" } }
+
+    expect(confirm(ui, session([...toBest, { type: "best_move" }])).action).toEqual({ type: "will", ...emptyUi().will, text: "план" })
   })
 
   it("lets the next player leave", () => {

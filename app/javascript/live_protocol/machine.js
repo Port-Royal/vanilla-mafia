@@ -570,10 +570,34 @@ function bestMove(state, action) {
   return write(state, "best_move", { actor_seat: speaker, target_seats: chosen, metadata })
 }
 
+// The will names a sheriff and a wheel (a seat each) and lists red and black seats, with an
+// optional text. Every part is written, so readers need no defaults.
+function willParts(action) {
+  return {
+    sheriff: action.sheriff ?? null,
+    wheel: action.wheel ?? null,
+    red: [...new Set(action.red ?? [])],
+    black: [...new Set(action.black ?? [])]
+  }
+}
+
+function willRefusal(state, parts, text) {
+  const singles = [parts.sheriff, parts.wheel].filter((seat) => seat !== null)
+  const named = [...singles, ...parts.red, ...parts.black]
+  if (!text && named.length === 0) return "will_empty"
+  if (!singles.every(Number.isInteger)) return "one_seat_required"
+  if (!named.every((seat) => state.players[seat])) return "seat_empty"
+  if (named.includes(state.leaving[0])) return "own_seat"
+  return parts.red.some((seat) => parts.black.includes(seat)) ? "red_and_black" : null
+}
+
 function will(state, action) {
   if (state.stage !== "leaving" || state.leaving.length === 0) return refuse("wrong_stage")
-  if (!action.text?.trim()) return refuse("text_required")
-  return write(state, "will", { actor_seat: state.leaving[0], text: action.text })
+  const metadata = willParts(action)
+  const text = action.text?.trim() ? action.text : null
+  const refusal = willRefusal(state, metadata, text)
+  if (refusal) return refuse(refusal)
+  return write(state, "will", { actor_seat: state.leaving[0], text, metadata })
 }
 
 function finishLeaving(state) {

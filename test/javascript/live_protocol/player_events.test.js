@@ -4,12 +4,13 @@ import { playerEvents } from "../../../app/javascript/live_protocol/player_event
 
 const players = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((seat) => ({ seat, name: `И${seat}`, role_code: null }))
 
+// A will saved before its parts were stored is only text: { legacy: true } writes one like that.
 function stateAfter(actions) {
   const events = []
   actions.forEach((action) => {
     const { events: produced, error } = decide(replay(players, events), action)
     expect(error).toBeNull()
-    events.push(...produced)
+    events.push(...produced.map((event) => (action.legacy ? { ...event, metadata: {} } : event)))
   })
   return replay(players, events)
 }
@@ -165,19 +166,31 @@ describe("playerEvents", () => {
     const leaving = [...start, { type: "start_vote" }, { type: "shoot", seats: [5] }, { type: "don_check" }, { type: "sheriff_check" }]
 
     it("count a will that names the player", () => {
-      const will = stateAfter([...leaving, { type: "best_move" }, { type: "will", text: "2к, 9ч, план" }])
+      const will = stateAfter([...leaving, { type: "best_move" }, { type: "will", text: "2к, 9ч, план", legacy: true }])
 
       expect([kinds(playerEvents(will, 9).received), kinds(playerEvents(will, 2).received)]).toEqual([["will"], ["will"]])
     })
 
     it("leave out a will that does not", () => {
-      const will = stateAfter([...leaving, { type: "best_move" }, { type: "will", text: "стреляйте в 8" }])
+      const will = stateAfter([...leaving, { type: "best_move" }, { type: "will", text: "стреляйте в 8", legacy: true }])
+
+      expect(playerEvents(will, 8).received).toEqual([])
+    })
+
+    it.each([[9, "sheriff"], [8, "wheel"], [2, "red"], [3, "black"]])("count a structured will that names %i as the %s", (seat) => {
+      const will = stateAfter([...leaving, { type: "best_move" }, { type: "will", sheriff: 9, wheel: 8, red: [2], black: [3] }])
+
+      expect(kinds(playerEvents(will, seat).received)).toEqual(["will"])
+    })
+
+    it("leave out a structured will that does not name the player", () => {
+      const will = stateAfter([...leaving, { type: "best_move" }, { type: "will", text: "8ч", red: [2] }])
 
       expect(playerEvents(will, 8).received).toEqual([])
     })
 
     it("give the will to its author", () => {
-      const will = stateAfter([...leaving, { type: "best_move" }, { type: "will", text: "план" }])
+      const will = stateAfter([...leaving, { type: "best_move" }, { type: "will", text: "план", legacy: true }])
 
       expect(kinds(playerEvents(will, 5).actions)).toContain("will")
     })
