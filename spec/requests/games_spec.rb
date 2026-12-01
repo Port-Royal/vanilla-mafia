@@ -177,7 +177,7 @@ RSpec.describe "Game page" do
       expect(column_headers).to eq([ I18n.t("games.show.seat"), I18n.t("games.show.player"),
                                      I18n.t("games.show.base_score"),
                                      I18n.t("activerecord.attributes.game_participation.minus"),
-                                     I18n.t("games.redesign.best_move_short"), I18n.t("games.show.total") ])
+                                     I18n.t("games.show.total") ])
     end
 
     it { expect(rows.map { |tr| tr["data-seat"] }).to eq(%w[1 2 3 4]) }
@@ -185,7 +185,7 @@ RSpec.describe "Game page" do
     it { expect(cell.(1, "player").at_css("img[src*='roles/peace'][alt='Мирный']")).to be_present }
     it { expect(cell.(2, "player").at_css("img[src*='roles/mafia'][alt='Мафия']")).to be_present }
     it { expect(cell.(1, "plus").text.strip).to eq("1") }
-    it { expect(cell.(1, "best_move").text.strip).to eq("0.4") }
+    it { expect(cell.(1, "best_move")).to be_nil }
     it { expect(cell.(1, "total").text.strip).to eq("1.4") }
     it { expect(cell.(2, "minus").text.strip).to eq("−0.2") }
     it { expect(cell.(2, "minus")["class"]).to include("text-alert-ink") }
@@ -193,7 +193,6 @@ RSpec.describe "Game page" do
     it { expect(cell.(3, "minus").text.strip).to eq("−1") }
     it { expect(cell.(1, "minus").text.strip).to be_empty }
     it { expect(cell.(1, "minus")["class"]).not_to include("text-alert-ink") }
-    it { expect(cell.(2, "best_move").text.strip).to be_empty }
     it { expect(cell.(2, "plus").text.strip).to eq("0") }
     it { expect(cell.(1, "plus")["class"]).to include("hidden", "lg:table-cell") }
     it { expect(cell.(1, "total")["class"]).not_to include("hidden") }
@@ -205,7 +204,8 @@ RSpec.describe "Game page" do
     it { expect(winner_mark.(4).text).to eq(I18n.t("games.redesign.winner")) }
     it { expect(winner_mark.(2)).to be_nil }
     it { expect(legend.text.strip).to eq(I18n.t("games.redesign.legend")) }
-    it { expect(table.at_css("thead abbr[title='#{I18n.t('games.redesign.best_move_full')}']").text).to eq(I18n.t("games.redesign.best_move_short")) }
+    it { expect(legend.text).to include("Итого = Балл − Минус + баллы за ЛХ") }
+    it { expect(table.at_css("thead abbr")).to be_nil }
   end
 
   describe "a finished game in English" do
@@ -214,7 +214,8 @@ RSpec.describe "Game page" do
       get game_path(game)
     end
 
-    it { expect(column_headers).to eq(%w[Seat Player Score Minus BM Total]) }
+    it { expect(column_headers).to eq(%w[Seat Player Score Minus Total]) }
+    it { expect(legend.text.strip).to eq("FK — first killed · BM — best move · Total = Score − Minus + BM points") }
     it { expect(document.at_css(".translation_missing")).to be_nil }
     it { expect(winner_mark.(1).text).to eq("winner") }
     it { expect(details.(1).at_css("abbr[title='first killed']").text).to eq("FK") }
@@ -247,7 +248,7 @@ RSpec.describe "Game page" do
     it { expect(details.(1).text).to include("#{I18n.t('games.redesign.best_move_short')}: 2, 5, 7") }
     it { expect(details.(4).text).to include("#{I18n.t('games.redesign.best_move_short')}: 3") }
     it { expect(details.(2).text).not_to include(I18n.t("games.redesign.best_move_short")) }
-    it { expect(score_parts_line.(1).text.strip).to eq("· 1 + #{I18n.t('games.redesign.best_move_short')} 0.4") }
+    it { expect(score_parts_line.(1).text.strip).to eq("· 1") }
     it { expect(score_parts_line.(1)["class"]).to include("lg:hidden") }
     it { expect(score_parts_line.(4).text.strip).to eq("· 1") }
   end
@@ -270,8 +271,9 @@ RSpec.describe "Game page" do
 
     before { get game_path(odd_game) }
 
-    it { expect(details.(6).text.squish).to eq("#{I18n.t('games.redesign.first_shoot')} · 1 + #{I18n.t('games.redesign.best_move_short')} 0.4") }
-    it { expect(score_parts_line.(6).text.strip).to eq("· 1 + #{I18n.t('games.redesign.best_move_short')} 0.4") }
+    it { expect(details.(6).text.squish).to eq("#{I18n.t('games.redesign.first_shoot')} · 1") }
+    it { expect(score_parts_line.(6).text.strip).to eq("· 1") }
+    it { expect(cell.(6, "total").text.strip).to eq("1.4") }
   end
 
   describe "row order" do

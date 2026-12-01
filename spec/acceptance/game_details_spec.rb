@@ -47,7 +47,7 @@ RSpec.describe "Game details" do
 
   it "displays participation scores" do
     expect(page).to have_css("tr[data-seat='1'] td[data-column='plus']", text: "3")
-    expect(page).to have_css("tr[data-seat='1'] td[data-column='best_move']", text: "0.5")
+    expect(page).to have_no_css("td[data-column='best_move']")
     expect(page).to have_css("tr[data-seat='5'] td[data-column='total']", text: "0.5")
   end
 
