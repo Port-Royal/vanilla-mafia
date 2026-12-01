@@ -13,7 +13,9 @@ class GameParticipation < ApplicationRecord
 
   validates :game, :player, presence: true
   validates :player_id, uniqueness: { scope: :game_id }
-  validates :plus, :minus, numericality: true, allow_nil: true
+  validates :plus, numericality: true, allow_nil: true
+  # The minus is subtracted from the total, so a negative one would add points.
+  validates :minus, numericality: { greater_than_or_equal_to: 0 }, allow_nil: true
   validates :best_move, numericality: true, allow_nil: true
   validates :seat, numericality: { in: 1..10, only_integer: true }, allow_nil: true
   validates :seat, uniqueness: { scope: :game_id }, allow_nil: true

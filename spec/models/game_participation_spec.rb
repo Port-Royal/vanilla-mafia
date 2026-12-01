@@ -12,10 +12,26 @@ RSpec.describe GameParticipation, type: :model do
 
     it { is_expected.to validate_uniqueness_of(:player_id).scoped_to(:game_id) }
     it { is_expected.to validate_numericality_of(:plus).allow_nil }
-    it { is_expected.to validate_numericality_of(:minus).allow_nil }
+    it { is_expected.to validate_numericality_of(:minus).is_greater_than_or_equal_to(0).allow_nil }
     it { is_expected.to validate_numericality_of(:best_move).allow_nil }
     it { is_expected.to validate_numericality_of(:seat).only_integer.allow_nil }
     it { is_expected.to validate_uniqueness_of(:seat).scoped_to(:game_id).allow_nil }
+
+    context "when minus is negative" do
+      subject(:participation) { build(:game_participation, minus: -0.1) }
+
+      it "is invalid" do
+        expect(participation).not_to be_valid
+      end
+    end
+
+    context "when minus is zero" do
+      subject(:participation) { build(:game_participation, minus: 0) }
+
+      it "is valid" do
+        expect(participation).to be_valid
+      end
+    end
 
     context "when seat is within valid range" do
       it "is valid with seat 1" do

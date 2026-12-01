@@ -326,6 +326,42 @@ RSpec.describe "Judge::Protocols#autosave" do
         end
       end
 
+      context "with a negative minus" do
+        let!(:participation) { create(:game_participation, game: game, player: player, seat: 5, minus: 1) }
+
+        before do
+          patch autosave_judge_protocol_path(game), params: { scope: "participation", seat: 5, field: "minus", value: "-1" }, as: :json
+        end
+
+        it "rejects it with the validation message" do
+          expect([ response.status, response.parsed_body ]).to eq([ 422, { "success" => false, "errors" => [ "Минус может иметь значение большее или равное 0" ] } ])
+        end
+
+        it "keeps the stored minus" do
+          expect(participation.reload.minus).to eq(1)
+        end
+      end
+
+      %w[first_shoot best_move_seats].each do |field|
+        context "with #{field}, which the form no longer has" do
+          let!(:participation) do
+            create(:game_participation, game: game, player: player, seat: 5, first_shoot: true, best_move_seats: [ 3, 7 ])
+          end
+
+          before do
+            patch autosave_judge_protocol_path(game), params: { scope: "participation", seat: 5, field: field, value: "0" }, as: :json
+          end
+
+          it "rejects the field" do
+            expect(response).to have_http_status(:unprocessable_content)
+          end
+
+          it "keeps the stored values" do
+            expect(participation.reload).to have_attributes(first_shoot: true, best_move_seats: [ 3, 7 ])
+          end
+        end
+      end
+
       context "with invalid scope" do
         it "returns error" do
           patch autosave_judge_protocol_path(game), params: {

@@ -21,7 +21,7 @@ class SyncProtocolEventService
   def apply
     case @event.kind
     when "roles" then write_roles(@event.metadata["roles"])
-    when "player_left" then write_statuses(STATUS_BY_REASON.fetch(@event.metadata["reason"]))
+    when "player_left" then leave(STATUS_BY_REASON.fetch(@event.metadata["reason"]), first_killed: true)
     when "player_restored" then write_statuses("alive")
     when "best_move" then write(@event.actor_seat, "best_move_seats", @event.target_seats)
     when "game_finished" then finish_game
@@ -31,7 +31,7 @@ class SyncProtocolEventService
   def revert
     case @event.kind
     when "roles" then write_roles(previous_roles)
-    when "player_left" then write_statuses("alive")
+    when "player_left" then leave("alive", first_killed: false)
     when "player_restored" then write_statuses("banned")
     when "best_move" then write(@event.actor_seat, "best_move_seats", nil)
     when "game_finished" then raise RevertForbidden, "game_finished cannot be reverted"
@@ -51,6 +51,22 @@ class SyncProtocolEventService
 
   def write_statuses(status)
     @event.target_seats.each { |seat| write(seat, "status", status) }
+  end
+
+  def leave(status, first_killed:)
+    write_statuses(status)
+    mark_first_killed(first_killed) if first_night_kill?
+  end
+
+  # The player killed on the first night is the first killed (ПУ) of the game page. Every night
+  # comes after the day it is numbered with, so the first one is numbered zero.
+  def first_night_kill?
+    @event.metadata["reason"] == "killed" && @event.day_number.zero?
+  end
+
+  # The overlay does not show the first killed, so there is nothing to broadcast.
+  def mark_first_killed(value)
+    @event.target_seats.each { |seat| @game.game_participations.find_by!(seat:).update!(first_shoot: value) }
   end
 
   def write(seat, field, value)

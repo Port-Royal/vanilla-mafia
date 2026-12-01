@@ -104,8 +104,6 @@
           <th><%= GameParticipation.human_attribute_name(:plus) %></th>
           <th><%= GameParticipation.human_attribute_name(:minus) %></th>
           <th><%= GameParticipation.human_attribute_name(:best_move) %></th>
-          <th><%= GameParticipation.human_attribute_name(:first_shoot) %></th>
-          <th><%= GameParticipation.human_attribute_name(:best_move_seats) %></th>
           <th><%= GameParticipation.human_attribute_name(:status) %></th>
           <th><%= t("game_protocols.form.notes") %></th>
         </tr>
@@ -145,23 +143,10 @@
               <input type="number" step="0.1" name="participations[<%= seat %>][plus]" value="<%= participation.plus %>" class="vm-input vm-input--sm w-20" />
             </td>
             <td>
-              <input type="number" step="0.1" name="participations[<%= seat %>][minus]" value="<%= participation.minus %>" class="vm-input vm-input--sm w-20" />
+              <input type="number" step="0.1" name="participations[<%= seat %>][minus]" value="<%= participation.minus %>" min="0" class="vm-input vm-input--sm w-20" />
             </td>
             <td>
               <input type="number" step="0.1" name="participations[<%= seat %>][best_move]" value="<%= participation.best_move %>" class="vm-input vm-input--sm w-20" />
-            </td>
-            <td class="text-center">
-              <input type="hidden" name="participations[<%= seat %>][first_shoot]" value="0" />
-              <input type="checkbox" name="participations[<%= seat %>][first_shoot]" value="1" <%= "checked" if participation.first_shoot %> class="size-4 accent-ink" />
-            </td>
-            <td>
-              <div class="flex gap-1">
-                <% BestMoveSeatsValidator::SEATS_COUNT.each do |index| %>
-                  <select name="participations[<%= seat %>][best_move_seats][]" class="vm-input vm-input--sm w-14 px-1">
-                    <%= options_for_select([ "" ] + (GameBreakdown::SEAT_NUMBERS.to_a - [ seat ]), participation.best_move_seats.to_a[index - 1]) %>
-                  </select>
-                <% end %>
-              </div>
             </td>
             <td>
               <select name="participations[<%= seat %>][status]" class="vm-input vm-input--sm w-auto max-w-full">
