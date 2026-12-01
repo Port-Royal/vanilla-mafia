@@ -4,7 +4,7 @@ import { canDelete, emptyUi, handleKey, keyCode, restorePlayers, stamp, undoGrou
 import { renderScreen, willPreview } from "live_protocol/screen"
 import { applyQueued, PermanentError, SendQueue } from "live_protocol/send_queue"
 
-const FOCUS_TARGETS = { deal_text: "lp-deal-text", pending_text: "lp-pending-text" }
+const FOCUS_TARGETS = { deal_text: "lp-deal-text", pending_text: "lp-pending-text", will_text: "lp-will" }
 
 export default class extends Controller {
   static values = { players: Array, events: Array, texts: Object, gameId: Number, eventsUrl: String, afterFinishUrl: String }
@@ -22,7 +22,6 @@ export default class extends Controller {
     this.players = restorePlayers(this.playersValue, removed)
     this.events = events
     this.ui = emptyUi()
-    this.willBlurred = false
     this.scroll = {}
     this.onKeydown = this.keydown.bind(this)
     this.onKeyup = this.keyup.bind(this)
@@ -108,7 +107,7 @@ export default class extends Controller {
     if (event.code === "Escape") {
       event.preventDefault()
       if (id === "lp-pending-text") this.apply({ ui: { ...this.ui, pending: null } })
-      else if (id === "lp-will") { this.willBlurred = true; event.target.blur() } else event.target.blur()
+      else event.target.blur()
       return
     }
     if (keyCode(event.code) !== "Enter") return
@@ -134,8 +133,8 @@ export default class extends Controller {
 
   input(event) {
     if (event.target.id === "lp-will") {
-      this.ui = { ...this.ui, will: event.target.value }
-      this.element.querySelector("#lp-will-preview").textContent = willPreview(event.target.value, this.textsValue)
+      this.ui = { ...this.ui, will: { ...this.ui.will, text: event.target.value } }
+      this.element.querySelector("#lp-will-preview").textContent = willPreview(this.ui.will, this.textsValue)
     } else if (event.target.id === "lp-deal-text") {
       this.ui = { ...this.ui, deal: { ...this.ui.deal, text: event.target.value } }
     }
@@ -193,7 +192,6 @@ export default class extends Controller {
     }
     const stamped = stamp(events, () => crypto.randomUUID())
     this.events = [...this.events, ...stamped]
-    this.willBlurred = false
     this.finishing = stamped.some((event) => event.kind === "game_finished")
     this.send(stamped)
   }
@@ -204,7 +202,6 @@ export default class extends Controller {
     this.events = group.kept
     this.players = restorePlayers(this.players, group.removed)
     this.remove(group.actionId)
-    this.willBlurred = false
   }
 
   deleteAction(actionId) {
@@ -221,11 +218,10 @@ export default class extends Controller {
   }
 
   render(focus) {
-    const { state } = this
     this.saveScroll()
-    this.element.innerHTML = renderScreen(state, this.ui, this.textsValue, this.hint, this.connection)
+    this.element.innerHTML = renderScreen(this.state, this.ui, this.textsValue, this.hint, this.connection)
     this.restoreScroll()
-    const field = this.fieldToFocus(state, focus)
+    const field = this.fieldToFocus(focus)
     if (field) {
       field.focus()
       field.setSelectionRange(field.value.length, field.value.length)
@@ -242,9 +238,7 @@ export default class extends Controller {
     this.element.querySelectorAll("[data-scroll]").forEach((panel) => { panel.scrollTop = this.scroll[panel.dataset.scroll] ?? 0 })
   }
 
-  fieldToFocus(state, focus) {
-    if (focus) return this.element.querySelector(`#${FOCUS_TARGETS[focus]}`)
-    if (this.ui.pending || this.willBlurred || this.ui.reveal || state.stage !== "leaving") return null
-    return this.element.querySelector("#lp-will")
+  fieldToFocus(focus) {
+    return focus ? this.element.querySelector(`#${FOCUS_TARGETS[focus]}`) : null
   }
 }

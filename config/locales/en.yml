@@ -230,12 +230,18 @@ en:
       leaving:
         eyebrow: "Leaving speech"
         will: "Will"
-        hint: "к or r red, ч or b black, ш or s sheriff, the rest is the plan. Enter saves, on an empty field moves on. Esc removes the cursor"
+        hint: "S sheriff, W wheel, R red, M black, then seats; T for the text. Enter saves the will, with nothing in it moves on"
         next: "Next"
         red: "red"
         black: "black"
         sheriff: "sheriff"
+        wheel: "wheel"
         plan: "plan"
+        sheriff_key: "Sheriff"
+        wheel_key: "Wheel"
+        red_key: "Red"
+        black_key: "Black"
+        text_key: "Text"
       finish:
         eyebrow: "End of the game"
         done: "The game is finished"
@@ -281,6 +287,10 @@ en:
         multi_hint: "Seats (0 = 10), Enter saves, Esc cancels"
         one_hint: "A seat saves at once. Esc cancels"
         three_hint: "The third seat saves. Esc cancels"
+        will_sheriff: "Sheriff in the will"
+        will_wheel: "Wheel in the will"
+        will_red: "Red in the will"
+        will_black: "Black in the will"
         text_hint: "Enter saves, Esc cancels"
       log:
         title: "Game record"
@@ -331,6 +341,9 @@ en:
         no_sanction: "Nothing to cancel"
         result_required: "A result is needed"
         unknown_action: "Unknown action"
+        will_empty: "Name a seat or write the will"
+        own_seat: "The leaving player cannot be named in their own will"
+        red_and_black: "A seat cannot be both red and black"
         cannot_delete: "This record can only be undone with Ctrl+Z, step by step"
   game_protocols:
     next_game_number:
@@ -707,8 +720,10 @@ en:
             - ["seat or Enter", "the don's and the sheriff's check, or no check"]
           leaving:
             - ["three seats", "best move; Enter with none means \"named nobody\""]
-            - ["text and Enter", "will: 234к, 67ч, 9ш"]
-            - ["Enter on an empty field", "move on"]
+            - ["S, W and a seat", "will: the sheriff, the wheel; the same seat again takes it back"]
+            - ["R, M, seats and Enter", "will: red, black seats"]
+            - ["T", "text of the will"]
+            - ["Enter", "save the will; with nothing in it, move on"]
             - ["B", "record a best move that was not offered"]
         undo_title: "Fixing mistakes"
         undo: "Ctrl+Z undoes the last action as a whole, with everything it caused. A record in the middle can be deleted with the cross in the game record if nothing depends on it: suspicions, notes, wills, best moves, nominations before the vote."
