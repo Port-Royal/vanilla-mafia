@@ -2,7 +2,7 @@
 // markup entirely rather than hidden with styles.
 import { rolesShown } from "live_protocol/console"
 import { buildSheet } from "live_protocol/game_sheet"
-import { coloredSeat, escapeHtml, fill, stageLabel } from "live_protocol/html"
+import { byStage, coloredSeat, escapeHtml, fill } from "live_protocol/html"
 import { nightPerformer } from "live_protocol/machine"
 import { playerEvents } from "live_protocol/player_events"
 import { gameSummary, outcomeOf, playerSummary } from "live_protocol/player_summary"
@@ -257,7 +257,9 @@ function onSpeech(event, texts, seat) {
   return escapeHtml(texts.log.on_speech).replaceAll("%{seat}", seat(speech))
 }
 
-function logEntry(state, ui, texts, event) {
+// A record of the log. The protocol form shows the log of a finished game read-only, with the
+// records of one player highlighted.
+export function logEntry(state, ui, texts, event, { readOnly = false, hit = false } = {}) {
   const roles = rolesShown(state, ui)
   const shown = roles || !SECRET_KINDS.includes(event.kind)
   const seat = (number) => seatNumber(state, roles, number)
@@ -265,7 +267,8 @@ function logEntry(state, ui, texts, event) {
     ? [escapeHtml(texts.log[`kind_${event.kind}`]), seatsOf(seat)(event.target_seats), entryDetail(event, texts, seat), onSpeech(event, texts, seat)].filter(Boolean).join(" ")
     : escapeHtml(texts.log.hidden)
   const actor = shown && event.actor_seat ? seat(event.actor_seat) : ""
-  return `<div class="lp-entry"><span class="lp-a">${actor}</span><span>${body}</span><button type="button" class="lp-x" data-delete="${escapeHtml(event.action_id)}" aria-label="${escapeHtml(texts.log.delete)}">×</button></div>`
+  const remove = readOnly ? "" : `<button type="button" class="lp-x" data-delete="${escapeHtml(event.action_id)}" aria-label="${escapeHtml(texts.log.delete)}">×</button>`
+  return `<div class="lp-entry${hit ? " lp-entry--hit" : ""}"><span class="lp-a">${actor}</span><span>${body}</span>${remove}</div>`
 }
 
 // Cells are markup: the callers escape the text and colour the seats.
@@ -332,13 +335,7 @@ function tabsHtml(ui, texts) {
 }
 
 function filteredBlock(state, ui, texts, title, events) {
-  let current = null
-  const rows = events.map((event) => {
-    const label = stageLabel(event, texts)
-    const header = label === current ? "" : `<h4 class="lp-stage">${escapeHtml(label)}</h4>`
-    current = label
-    return header + logEntry(state, ui, texts, event)
-  }).join("")
+  const rows = byStage(events, texts, (event) => logEntry(state, ui, texts, event))
   return `<div class="lp-group"><h3>${escapeHtml(title)}</h3>${rows || escapeHtml(texts.sheet.nothing)}</div>`
 }
 
