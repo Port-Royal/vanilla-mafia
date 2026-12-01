@@ -4,6 +4,8 @@
 const TABLE_SIZE = 10
 const ROLE_SET = { don: 1, sheriff: 1, mafia: 2 }
 const SPEECH_NOTES = { suspect: "suspect", red: "red", team: "team", check_request: "check_request" }
+const CLAIM_ROLES = ["sheriff", "don"]
+const SHOWN_RESULTS = ["red", "black", "sheriff", "not_sheriff"]
 const SANCTION_LIMITS = { foul: 4, tech: 2 }
 const SANCTION_COUNTERS = { foul: "fouls", tech: "tech" }
 const FIRST_NIGHT_STEP = "night_shot"
@@ -363,11 +365,44 @@ function cancelNomination(state, action) {
   return write(state, "nomination_cancelled", { actor_seat: state.speaker, target_seats: [seat] })
 }
 
+// A move on a speech is the speaker's unless the judge names another player still at the table.
+// The speech it was made on is stored with it either way.
+function speechMove(state, action, kind, list) {
+  const actor = action.actor ?? state.speaker
+  if (!state.players[actor]) return refuse("seat_empty")
+  if (!alive(state, actor)) return refuse("not_alive")
+  const events = list.flatMap(({ target_seats, metadata }) =>
+    write(state, kind, { actor_seat: actor, target_seats, metadata: { ...metadata, speech_seat: state.speaker } }).events)
+  return { events, error: null }
+}
+
 function speechNote(state, action) {
   if (!action.seats?.length) return refuse("seats_required")
   const seats = [...new Set(action.seats)]
   if (!seats.every((seat) => state.players[seat])) return refuse("seat_empty")
-  return write(state, SPEECH_NOTES[action.type], { actor_seat: state.speaker, target_seats: seats })
+  return speechMove(state, action, SPEECH_NOTES[action.type], [{ target_seats: seats }])
+}
+
+function claim(state, action) {
+  if (!CLAIM_ROLES.includes(action.role)) return refuse("role_required")
+  return speechMove(state, action, "claim", [{ metadata: { role: action.role } }])
+}
+
+function shownCheckRefusal(state, actor, checks) {
+  const seats = checks.map(({ seat }) => seat)
+  if (seats.length === 0) return "checks_required"
+  if (!seats.every((seat) => state.players[seat])) return "seat_empty"
+  if (seats.includes(actor)) return "own_check"
+  if (new Set(seats).size < seats.length) return "check_twice"
+  return checks.every(({ result }) => SHOWN_RESULTS.includes(result)) ? null : "result_required"
+}
+
+// The checks an opened player shows, one event per seat.
+function shownCheck(state, action) {
+  const checks = action.checks ?? []
+  const refusal = shownCheckRefusal(state, action.actor ?? state.speaker, checks)
+  if (refusal) return refuse(refusal)
+  return speechMove(state, action, "shown_check", checks.map(({ seat, result }) => ({ target_seats: [seat], metadata: { result } })))
 }
 
 function setSpeaker(state, action) {
@@ -381,6 +416,8 @@ const SPEECH_ACTIONS = {
   nominate,
   cancel_nomination: cancelNomination,
   set_speaker: setSpeaker,
+  claim,
+  shown_check: shownCheck,
   next_speaker: (state) => write(state, "speaker", { actor_seat: nextInCircle(state, state.speaker) }),
   start_vote: (state) => write(state, "speaker"),
   note(state, action) {

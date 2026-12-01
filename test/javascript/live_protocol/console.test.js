@@ -163,6 +163,152 @@ describe("the speech", () => {
   })
 })
 
+describe("a move by another player on the speech", () => {
+  const withActor = () => press(emptyUi(), speech(), "KeyA", "Digit9")
+
+  it("A opens the choice of the actor", () => {
+    expect(press(emptyUi(), speech(), "KeyA").ui.pending).toEqual({ type: "actor", mode: "actor", seats: [] })
+  })
+
+  it("A and a number name the actor", () => {
+    expect([withActor().ui.actor, withActor().ui.pending]).toEqual([9, null])
+  })
+
+  it("starts with no actor", () => {
+    expect(emptyUi().actor).toBeNull()
+  })
+
+  it.each([["KeyS", "suspect"], ["KeyR", "red"], ["KeyT", "team"], ["KeyC", "check_request"]])("%s goes with the actor", (code, type) => {
+    expect(press(withActor().ui, speech(), code, "Digit7", "Enter").action).toEqual({ type, seats: [7], actor: 9 })
+  })
+
+  it("clears the actor after the move", () => {
+    expect(press(withActor().ui, speech(), "KeyC", "Digit7", "Enter").ui.actor).toBeNull()
+  })
+
+  it("leaves a nomination to the speaker", () => {
+    const done = press(withActor().ui, speech(), "KeyN", "Digit5")
+
+    expect([done.action, done.ui.actor]).toEqual([{ type: "nominate", seats: [5] }, null])
+  })
+
+  it("the same number again takes the actor back", () => {
+    expect(press(withActor().ui, speech(), "KeyA", "Digit9").ui.actor).toBeNull()
+  })
+
+  it("another number replaces the actor", () => {
+    expect(press(withActor().ui, speech(), "KeyA", "Digit2").ui.actor).toBe(2)
+  })
+
+  it("Esc takes the actor back", () => {
+    expect(press(withActor().ui, speech(), "Escape").ui.actor).toBeNull()
+  })
+
+  it("Enter closes the choice with no actor", () => {
+    const closed = press(emptyUi(), speech(), "KeyA", "Enter").ui
+
+    expect([closed.pending, closed.actor]).toEqual([null, null])
+  })
+
+  it("ignores another key while choosing", () => {
+    const opened = press(emptyUi(), speech(), "KeyA").ui
+
+    expect(handleKey(opened, speech(), key("KeyJ"))).toEqual({ ui: opened })
+  })
+
+  it("hints at a player who left the table", () => {
+    const state = session([{ type: "finish_deal" }, { type: "assign_roles", seats: [1, 3, 4, 2] }, { type: "remove_player", seats: [9] }])
+    const opened = press(emptyUi(), state, "KeyA").ui
+
+    expect(handleKey(opened, state, key("Digit9"))).toEqual({ ui: opened, hint: "not_alive" })
+  })
+
+  it("hints at an empty seat", () => {
+    const state = replay(players.slice(0, 5), [])
+    const opened = { ...emptyUi(), pending: { type: "actor", mode: "actor", seats: [] } }
+
+    expect(handleKey(opened, { ...state, stage: "speech" }, key("Digit9"))).toEqual({ ui: opened, hint: "seat_empty" })
+  })
+})
+
+describe("a claim", () => {
+  it.each([["KeyS", "sheriff"], ["KeyD", "don"]])("O and %s claim the role", (code, role) => {
+    expect(press(emptyUi(), speech(), "KeyO", code).action).toEqual({ type: "claim", role })
+  })
+
+  it("goes with the actor", () => {
+    expect(press(emptyUi(), speech(), "KeyA", "Digit9", "KeyO", "KeyS").action).toEqual({ type: "claim", role: "sheriff", actor: 9 })
+  })
+
+  it("O opens the choice of the role", () => {
+    expect(press(emptyUi(), speech(), "KeyO").ui.pending).toEqual({ type: "claim", mode: "role", seats: [] })
+  })
+
+  it("waits for a role", () => {
+    const opened = press(emptyUi(), speech(), "KeyO").ui
+
+    expect([opened.pending.mode, handleKey(opened, speech(), key("Digit5"))]).toEqual(["role", { ui: opened }])
+  })
+
+  it("Enter closes it", () => {
+    expect(press(emptyUi(), speech(), "KeyO", "Enter").ui.pending).toBeNull()
+  })
+})
+
+describe("a shown check", () => {
+  it("P takes a seat and a result each, Enter saves", () => {
+    expect(press(emptyUi(), speech(), "KeyP", "Digit5", "KeyR", "Digit3", "KeyM", "Enter").action)
+      .toEqual({ type: "shown_check", checks: [{ seat: 5, result: "red" }, { seat: 3, result: "black" }] })
+  })
+
+  it("takes the don's results", () => {
+    expect(press(emptyUi(), speech(), "KeyP", "Digit4", "KeyS", "Digit0", "KeyN", "Enter").action.checks)
+      .toEqual([{ seat: 4, result: "sheriff" }, { seat: 10, result: "not_sheriff" }])
+  })
+
+  it("goes with the actor", () => {
+    expect(press(emptyUi(), speech(), "KeyA", "Digit9", "KeyP", "Digit5", "KeyR", "Enter").action.actor).toBe(9)
+  })
+
+  it("P opens an empty list of checks", () => {
+    expect(press(emptyUi(), speech(), "KeyP").ui.pending).toEqual({ type: "shown_check", mode: "checks", seats: [], checks: [], seat: null })
+  })
+
+  it("marks a seat shown again once", () => {
+    expect(press(emptyUi(), speech(), "KeyP", "Digit5", "KeyR", "Digit3", "KeyM", "Digit5").ui.pending.seats).toEqual([3, 5])
+  })
+
+  it("marks the shown seats once their results are in", () => {
+    expect(press(emptyUi(), speech(), "KeyP", "Digit5", "KeyR", "Digit3", "KeyM").ui.pending.seats).toEqual([5, 3])
+  })
+
+  it("a seat shown again changes its result", () => {
+    expect(press(emptyUi(), speech(), "KeyP", "Digit5", "KeyR", "Digit5", "KeyM").ui.pending.checks).toEqual([{ seat: 5, result: "black" }])
+  })
+
+  it("marks the shown seats and the one waiting for a result", () => {
+    expect(press(emptyUi(), speech(), "KeyP", "Digit5", "KeyR", "Digit3").ui.pending.seats).toEqual([5, 3])
+  })
+
+  it("hints at a result with no seat", () => {
+    const opened = press(emptyUi(), speech(), "KeyP").ui
+
+    expect(handleKey(opened, speech(), key("KeyR"))).toEqual({ ui: opened, hint: "choose_seat" })
+  })
+
+  it("ignores another key", () => {
+    const opened = press(emptyUi(), speech(), "KeyP", "Digit5").ui
+
+    expect(handleKey(opened, speech(), key("KeyJ"))).toEqual({ ui: opened })
+  })
+
+  it("Enter with nothing shown closes it", () => {
+    const done = press(emptyUi(), speech(), "KeyP", "Digit5", "Enter")
+
+    expect([done.action, done.ui.pending]).toEqual([undefined, null])
+  })
+})
+
 describe("sanctions", () => {
   it.each([["KeyF", "foul"], ["KeyG", "tech"], ["KeyX", "remove_player"]])("%s applies to a number at once", (code, type) => {
     expect(press(emptyUi(), speech(), code, "Digit5").action).toEqual({ type, seats: [5] })
@@ -505,7 +651,7 @@ describe("canDelete", () => {
     expect(canDelete([event("a", "foul"), event("b", "note")], "a")).toBe(false)
   })
 
-  it.each(["suspect", "red", "team", "check_request", "note", "will", "best_move"])("allows a middle %s", (kind) => {
+  it.each(["suspect", "red", "team", "check_request", "claim", "shown_check", "note", "will", "best_move"])("allows a middle %s", (kind) => {
     expect(canDelete([event("a", kind), event("b", "foul")], "a")).toBe(true)
   })
 

@@ -26,9 +26,9 @@ RSpec.describe GameProtocolEvent do
 
   it "knows every kind of the protocol" do
     expect(described_class::KINDS).to eq(%w[
-      roles deal speaker suspect red team check_request nominate nomination_cancelled note vote round_closed
-      round_cancelled vote_skipped leaving_closed shot miss_shot don_check sheriff_check night_closed best_move will foul tech
-      sanction_cancelled player_left player_restored game_finished
+      roles deal speaker suspect red team check_request claim shown_check nominate nomination_cancelled note vote
+      round_closed round_cancelled vote_skipped leaving_closed shot miss_shot don_check sheriff_check night_closed best_move
+      will foul tech sanction_cancelled player_left player_restored game_finished
     ])
   end
 
@@ -167,6 +167,112 @@ RSpec.describe GameProtocolEvent do
       end
     end
 
+    describe "of a claim" do
+      let(:attrs) { { kind: "claim", actor_seat: 9, metadata: { "role" => "sheriff", "speech_seat" => 6 }.merge(changed) } }
+      let(:changed) { {} }
+
+      it "is valid with an actor, a role and the speech" do
+        expect(event).to be_valid
+      end
+
+      context "with the don claimed" do
+        let(:changed) { { "role" => "don" } }
+
+        it "is valid" do
+          expect(event).to be_valid
+        end
+      end
+
+      {
+        "a role nobody can claim" => { "role" => "mafia" },
+        "no role" => { "role" => nil },
+        "no speech" => { "speech_seat" => nil },
+        "a speech outside the seats" => { "speech_seat" => 11 },
+        "a speech given as text" => { "speech_seat" => "6" },
+        "a speech between the seats" => { "speech_seat" => 6.5 }
+      }.each do |name, given|
+        context "with #{name}" do
+          let(:changed) { given }
+
+          it "finds the metadata invalid" do
+            event.valid?
+
+            expect(event.errors.details).to eq(metadata: [ { error: :invalid } ])
+          end
+        end
+      end
+
+      context "with no actor" do
+        let(:attrs) { { kind: "claim", metadata: { "role" => "sheriff", "speech_seat" => 6 } } }
+
+        it "finds the actor blank" do
+          event.valid?
+
+          expect(event.errors.details).to eq(actor_seat: [ { error: :blank } ])
+        end
+      end
+    end
+
+    describe "of a shown check" do
+      let(:attrs) { { kind: "shown_check", actor_seat: 9, target_seats: targets, metadata: { "result" => result, "speech_seat" => 6 } } }
+      let(:targets) { [ 5 ] }
+      let(:result) { "red" }
+
+      %w[red black sheriff not_sheriff].each do |shown|
+        context "when it shows #{shown}" do
+          let(:result) { shown }
+
+          it "is valid" do
+            expect(event).to be_valid
+          end
+        end
+      end
+
+      [ nil, "peace" ].each do |shown|
+        context "when it shows #{shown.inspect}" do
+          let(:result) { shown }
+
+          it "finds the metadata invalid" do
+            event.valid?
+
+            expect(event.errors.details).to eq(metadata: [ { error: :invalid } ])
+          end
+        end
+      end
+
+      [ [], [ 5, 3 ], [ 9 ] ].each do |seats|
+        context "when it names #{seats.inspect}" do
+          let(:targets) { seats }
+
+          it "finds the target seats invalid" do
+            event.valid?
+
+            expect(event.errors.details).to eq(target_seats: [ { error: :invalid } ])
+          end
+        end
+      end
+
+      context "with no speech" do
+        let(:attrs) { { kind: "shown_check", actor_seat: 9, target_seats: [ 5 ], metadata: { "result" => "red" } } }
+
+        it "names the metadata" do
+          event.valid?
+
+          expect(event.errors.attribute_names).to eq([ :metadata ])
+        end
+      end
+
+      context "with no actor" do
+        let(:attrs) { { kind: "shown_check", target_seats: [ 5 ], metadata: { "result" => "red", "speech_seat" => 6 } } }
+
+        it "names the actor" do
+          event.valid?
+
+          expect(event.errors.attribute_names).to eq([ :actor_seat ])
+        end
+      end
+    end
+
     describe "of a will" do
       let(:parts) { { "sheriff" => nil, "wheel" => nil, "red" => [], "black" => [] } }
 
@@ -272,7 +378,8 @@ RSpec.describe GameProtocolEvent do
   end
 
   describe ".removable_group?" do
-    let!(:first) { create(:game_protocol_event, game:, position: 1, action_id: "a", kind:, day_number: 2, text: "текст") }
+    let!(:first) { create(:game_protocol_event, game:, position: 1, action_id: "a", kind:, day_number: 2, text: "текст", **move) }
+    let(:move) { {} }
     let!(:last) { create(:game_protocol_event, game:, position: 2, action_id: "b", kind: "speaker", day_number: 2) }
     let(:kind) { "foul" }
 
@@ -291,6 +398,20 @@ RSpec.describe GameProtocolEvent do
     %w[suspect red team check_request note will best_move].each do |deletable|
       context "when a middle action is #{deletable}" do
         let(:kind) { deletable }
+
+        it "allows it" do
+          expect(described_class.removable_group?([ first ])).to be(true)
+        end
+      end
+    end
+
+    {
+      "claim" => { actor_seat: 9, metadata: { "role" => "sheriff", "speech_seat" => 6 } },
+      "shown_check" => { actor_seat: 9, target_seats: [ 5 ], metadata: { "result" => "red", "speech_seat" => 6 } }
+    }.each do |deletable, given|
+      context "when a middle action is #{deletable}" do
+        let(:kind) { deletable }
+        let(:move) { given }
 
         it "allows it" do
           expect(described_class.removable_group?([ first ])).to be(true)

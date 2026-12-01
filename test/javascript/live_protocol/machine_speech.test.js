@@ -237,7 +237,7 @@ describe("speech notes", () => {
   ])("%s records the speaker and the named seats", (type, kind) => {
     const { events } = errorAfter(startGame, { type, seats: [4, 7] })
 
-    expect(events).toEqual([{ kind, phase: "day", day_number: 0, actor_seat: 1, target_seats: [4, 7], text: null, metadata: {} }])
+    expect(events).toEqual([{ kind, phase: "day", day_number: 0, actor_seat: 1, target_seats: [4, 7], text: null, metadata: { speech_seat: 1 } }])
   })
 
   it("drops a seat named twice", () => {
@@ -284,6 +284,121 @@ describe("speech notes", () => {
 
   it("logs every event in order", () => {
     expect(stateAfter([...startGame, { type: "note", text: "x" }]).log.map((event) => event.kind)).toEqual(["deal", "roles", "note"])
+  })
+})
+
+describe("speech moves by another player", () => {
+  const removed = [...startGame, { type: "remove_player", seats: [9] }]
+
+  it.each(["suspect", "red", "team", "check_request"])("%s records the named actor on the speaker's speech", (type) => {
+    const { events } = errorAfter(startGame, { type, actor: 6, seats: [7] })
+
+    expect(events).toEqual([{ kind: type, phase: "day", day_number: 0, actor_seat: 6, target_seats: [7], text: null, metadata: { speech_seat: 1 } }])
+  })
+
+  it("keeps the speaker on the speech of whoever is speaking", () => {
+    const events = play([...startGame, { type: "next_speaker" }, { type: "check_request", actor: 6, seats: [7] }])
+
+    expect(events.at(-1).metadata.speech_seat).toBe(2)
+  })
+
+  it("refuses an actor on an empty seat", () => {
+    const seated = players.slice(0, 5)
+
+    expect(decide(replay(seated, play(startGame, seated)), { type: "red", actor: 9, seats: [2] }).error).toBe("seat_empty")
+  })
+
+  it("refuses an actor who left the table", () => {
+    expect(errorAfter(removed, { type: "suspect", actor: 9, seats: [2] }).error).toBe("not_alive")
+  })
+})
+
+describe("claim", () => {
+  it("records the actor, the role and the speech", () => {
+    const { events } = errorAfter(startGame, { type: "claim", actor: 9, role: "sheriff" })
+
+    expect(events).toEqual([{ kind: "claim", phase: "day", day_number: 0, actor_seat: 9, target_seats: [], text: null, metadata: { role: "sheriff", speech_seat: 1 } }])
+  })
+
+  it("is the speaker's own claim without an actor", () => {
+    expect(errorAfter(startGame, { type: "claim", role: "don" }).events[0]).toMatchObject({ actor_seat: 1, metadata: { role: "don", speech_seat: 1 } })
+  })
+
+  it.each([undefined, "mafia", "peace"])("refuses the role %s", (role) => {
+    expect(errorAfter(startGame, { type: "claim", actor: 9, role }).error).toBe("role_required")
+  })
+
+  it("refuses an actor who left the table", () => {
+    expect(errorAfter([...startGame, { type: "remove_player", seats: [9] }], { type: "claim", actor: 9, role: "sheriff" }).error).toBe("not_alive")
+  })
+
+  it("refuses an actor on an empty seat", () => {
+    const seated = players.slice(0, 5)
+
+    expect(decide(replay(seated, play(startGame, seated)), { type: "claim", actor: 9, role: "sheriff" }).error).toBe("seat_empty")
+  })
+
+  it("is only made on a speech", () => {
+    expect(errorAfter([...startGame, { type: "start_vote" }], { type: "claim", actor: 9, role: "sheriff" }).error).toBe("wrong_stage")
+  })
+
+  it("changes nothing but the log", () => {
+    const before = stateAfter(startGame)
+    const after = stateAfter([...startGame, { type: "claim", actor: 9, role: "sheriff" }])
+
+    expect({ ...after, log: [] }).toEqual({ ...before, log: [] })
+  })
+})
+
+describe("shown_check", () => {
+  const checks = [{ seat: 5, result: "red" }, { seat: 3, result: "black" }]
+
+  it("records each shown check as its own event", () => {
+    const { events } = errorAfter(startGame, { type: "shown_check", actor: 9, checks })
+
+    expect(events).toEqual([
+      { kind: "shown_check", phase: "day", day_number: 0, actor_seat: 9, target_seats: [5], text: null, metadata: { result: "red", speech_seat: 1 } },
+      { kind: "shown_check", phase: "day", day_number: 0, actor_seat: 9, target_seats: [3], text: null, metadata: { result: "black", speech_seat: 1 } }
+    ])
+  })
+
+  it("is the speaker's own without an actor", () => {
+    expect(errorAfter(startGame, { type: "shown_check", checks: [{ seat: 4, result: "not_sheriff" }] }).events[0])
+      .toMatchObject({ actor_seat: 1, target_seats: [4], metadata: { result: "not_sheriff", speech_seat: 1 } })
+  })
+
+  it("shows the check of a player who left the table", () => {
+    expect(errorAfter([...startGame, { type: "remove_player", seats: [5] }], { type: "shown_check", actor: 9, checks: [{ seat: 5, result: "sheriff" }] }).error).toBeNull()
+  })
+
+  it.each([[undefined], [[]]])("refuses no checks (%j)", (none) => {
+    expect(errorAfter(startGame, { type: "shown_check", actor: 9, checks: none }).error).toBe("checks_required")
+  })
+
+  it.each([undefined, "peace"])("refuses the result %s", (result) => {
+    expect(errorAfter(startGame, { type: "shown_check", actor: 9, checks: [{ seat: 5, result: "red" }, { seat: 3, result }] }).error).toBe("result_required")
+  })
+
+  it("refuses a check of an empty seat", () => {
+    const seated = players.slice(0, 5)
+
+    expect(decide(replay(seated, play(startGame, seated)), { type: "shown_check", actor: 2, checks: [{ seat: 9, result: "red" }] }).error).toBe("seat_empty")
+  })
+
+  it("refuses the actor's own seat", () => {
+    expect(errorAfter(startGame, { type: "shown_check", actor: 9, checks: [{ seat: 9, result: "red" }] }).error).toBe("own_check")
+  })
+
+  it("refuses a seat shown twice", () => {
+    expect(errorAfter(startGame, { type: "shown_check", actor: 9, checks: [{ seat: 5, result: "red" }, { seat: 5, result: "black" }] }).error).toBe("check_twice")
+  })
+
+  it("refuses an actor who left the table", () => {
+    expect(errorAfter([...startGame, { type: "remove_player", seats: [9] }], { type: "shown_check", actor: 9, checks }).error).toBe("not_alive")
+  })
+
+  it("is only made on a speech", () => {
+    expect(errorAfter([...startGame, { type: "start_vote" }], { type: "shown_check", actor: 9, checks }).error).toBe("wrong_stage")
   })
 })
 

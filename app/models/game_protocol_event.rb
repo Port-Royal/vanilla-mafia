@@ -1,11 +1,11 @@
 class GameProtocolEvent < ApplicationRecord
   KINDS = %w[
-    roles deal speaker suspect red team check_request nominate nomination_cancelled note vote round_closed
-    round_cancelled vote_skipped leaving_closed shot miss_shot don_check sheriff_check night_closed best_move will foul tech
-    sanction_cancelled player_left player_restored game_finished
+    roles deal speaker suspect red team check_request claim shown_check nominate nomination_cancelled note vote
+    round_closed round_cancelled vote_skipped leaving_closed shot miss_shot don_check sheriff_check night_closed best_move
+    will foul tech sanction_cancelled player_left player_restored game_finished
   ].freeze
   PHASES = %w[deal day night].freeze
-  DELETABLE_FROM_MIDDLE = %w[suspect red team check_request note will best_move].freeze
+  DELETABLE_FROM_MIDDLE = %w[suspect red team check_request claim shown_check note will best_move].freeze
   LEFT_REASONS = %w[killed voted removed].freeze
   FINISHED_RESULTS = %w[peace_victory mafia_victory draw].freeze
   SANCTIONS = %w[foul tech].freeze
@@ -13,6 +13,8 @@ class GameProtocolEvent < ApplicationRecord
   SEATS = (1..10)
   WILL_SEATS = %w[sheriff wheel].freeze
   WILL_LISTS = %w[red black].freeze
+  CLAIM_ROLES = %w[sheriff don].freeze
+  SHOWN_CHECK_RESULTS = %w[red black sheriff not_sheriff].freeze
 
   belongs_to :game
 
@@ -71,7 +73,32 @@ class GameProtocolEvent < ApplicationRecord
       sanction_names_one_seat
     when "will"
       will_names_other_seats
+    when "claim"
+      claim_names_role
+    when "shown_check"
+      shown_check_names_one_seat
     end
+  end
+
+  # A claim and a shown check belong to the player who made them, on the speech of the player
+  # whose turn it was, the same player or another.
+  def speech_move_names_seats
+    errors.add(:actor_seat, :blank) if actor_seat.nil?
+    speech_seat = metadata["speech_seat"]
+    errors.add(:metadata, :invalid) unless speech_seat.is_a?(Integer) && SEATS.cover?(speech_seat)
+  end
+
+  def claim_names_role
+    speech_move_names_seats
+    errors.add(:metadata, :invalid) unless CLAIM_ROLES.include?(metadata["role"])
+  end
+
+  # Each shown check is its own event: one seat, never the player's own, and the result shown for it.
+  def shown_check_names_one_seat
+    speech_move_names_seats
+    errors.add(:target_seats, :invalid) unless target_seats.one?
+    errors.add(:target_seats, :invalid) if target_seats.include?(actor_seat)
+    errors.add(:metadata, :invalid) unless SHOWN_CHECK_RESULTS.include?(metadata["result"])
   end
 
   # A will names a seat each for the sheriff and the wheel and lists the red and black seats, never

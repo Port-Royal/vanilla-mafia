@@ -109,6 +109,12 @@ function sanctionsHtml(texts) {
   </div></div>`
 }
 
+// The checks shown so far with their results, and the seat still waiting for one.
+function shownPicks(pending, texts) {
+  const shown = pending.checks.map(({ seat, result }) => `${seat} ${escapeHtml(texts.sheet[`check_${result}`])}`)
+  return pending.seat === null ? shown : [...shown, `${pending.seat} …`]
+}
+
 function pendingHtml(state, ui, texts) {
   const { pending } = ui
   if (!pending) return ""
@@ -116,7 +122,13 @@ function pendingHtml(state, ui, texts) {
   if (pending.mode === "text") {
     return `<div class="lp-prompt"><b>${escapeHtml(title)}</b><input id="lp-pending-text" class="lp-input" autocomplete="off"><small>${escapeHtml(texts.pending.text_hint)}</small></div>`
   }
-  return prompt(title, pending.seats, texts.pending[`${pending.mode}_hint`])
+  const picks = pending.mode === "checks" ? shownPicks(pending, texts) : pending.seats
+  return prompt(title, picks, texts.pending[`${pending.mode}_hint`])
+}
+
+function actorHtml(state, ui, texts) {
+  if (!ui.actor) return ""
+  return `<div class="lp-prompt"><b>${escapeHtml(texts.speech.actor)}</b> <span class="lp-num">${ui.actor}</span> ${nameOf(state, ui.actor)}<small>${escapeHtml(texts.speech.actor_hint)}</small></div>`
 }
 
 const finishHtml = (state, texts) => {
@@ -144,10 +156,13 @@ const STAGE_VIEWS = {
     const candidates = state.candidates.map((seat) => `<button type="button" class="lp-chip" data-cancel="cancel_nomination" data-cancel-seat="${seat}">${seat} ×</button>`).join("")
     return `${heading(texts.speech.eyebrow, `<span class="lp-num">${state.speaker}</span> ${nameOf(state, state.speaker)}`)}
       ${state.noVoteDay === state.day ? `<div class="lp-warn">${escapeHtml(texts.speech.no_vote)}</div>` : ""}
-      ${pendingHtml(state, ui, texts)}
+      ${actorHtml(state, ui, texts)}${pendingHtml(state, ui, texts)}
       <div class="lp-actions">
         ${button("KeyS", "S", texts.actions.suspect)}${button("KeyR", "R", texts.actions.red)}${button("KeyT", "T", texts.actions.team)}
         ${button("KeyC", "C", texts.actions.check_request)}${button("KeyN", "N", texts.actions.nominate)}${button("KeyM", "M", texts.actions.note)}
+      </div>
+      <div class="lp-actions">
+        ${button("KeyA", "A", texts.actions.actor, { on: Boolean(ui.actor) })}${button("KeyO", "O", texts.actions.claim)}${button("KeyP", "P", texts.actions.shown_check)}
       </div>
       <div class="lp-group"><h3>${escapeHtml(texts.speech.candidates)}</h3><div class="lp-chips">${candidates || escapeHtml(texts.speech.no_candidates)}</div></div>
       ${sanctionsHtml(texts)}
@@ -215,12 +230,26 @@ function checkView(state, ui, texts, role) {
     <div class="lp-bar">${button("Enter", "Enter", texts.night.skip)}</div>${sanctionsHtml(texts)}`
 }
 
+function entryDetail(event, texts, seat) {
+  if (event.kind === "will") return willHtml(readWill(event), texts, seat)
+  if (event.kind === "claim") return escapeHtml(texts.log[`claim_${event.metadata.role}`])
+  if (event.kind === "shown_check") return escapeHtml(texts.sheet[`check_${event.metadata.result}`])
+  return escapeHtml(event.text)
+}
+
+// A move another player made on someone's speech names that speech.
+function onSpeech(event, texts, seat) {
+  const speech = event.metadata.speech_seat
+  if (!speech || speech === event.actor_seat) return ""
+  return escapeHtml(texts.log.on_speech).replaceAll("%{seat}", seat(speech))
+}
+
 function logEntry(state, ui, texts, event) {
   const roles = rolesShown(state, ui)
   const shown = roles || !SECRET_KINDS.includes(event.kind)
   const seat = (number) => seatNumber(state, roles, number)
   const body = shown
-    ? [escapeHtml(texts.log[`kind_${event.kind}`]), seatsOf(seat)(event.target_seats), event.kind === "will" ? willHtml(readWill(event), texts, seat) : escapeHtml(event.text)].filter(Boolean).join(" ")
+    ? [escapeHtml(texts.log[`kind_${event.kind}`]), seatsOf(seat)(event.target_seats), entryDetail(event, texts, seat), onSpeech(event, texts, seat)].filter(Boolean).join(" ")
     : escapeHtml(texts.log.hidden)
   const actor = shown && event.actor_seat ? seat(event.actor_seat) : ""
   return `<div class="lp-entry"><span class="lp-a">${actor}</span><span>${body}</span><button type="button" class="lp-x" data-delete="${escapeHtml(event.action_id)}" aria-label="${escapeHtml(texts.log.delete)}">×</button></div>`
