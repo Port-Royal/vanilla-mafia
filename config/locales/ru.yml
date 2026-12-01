@@ -403,7 +403,7 @@ ru:
       status:
         alive: "Жив"
         killed_by_mafia: "Убит"
-        voted_out: "Повешен"
+        voted_out: "Заголосован"
         banned: "ППК"
     redesign:
       first_shoot: "ПУ"

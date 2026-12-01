@@ -241,6 +241,7 @@ RSpec.describe "Game page" do
     it { expect(details.(2).at_css("[data-part='first-shoot']")).to be_nil }
     it { expect(details.(1).text).to include(I18n.t("games.overlay.status.killed_by_mafia")) }
     it { expect(details.(2).text).to include(I18n.t("games.overlay.status.voted_out")) }
+    it { expect(details.(2).text).to include("Заголосован") }
     it { expect(details.(3).text).to include(I18n.t("games.overlay.status.banned")) }
     it { expect(details.(4).text).not_to include(I18n.t("games.overlay.status.alive")) }
     it { expect(details.(1).text).to include("#{I18n.t('games.redesign.best_move_short')}: 2, 5, 7") }
