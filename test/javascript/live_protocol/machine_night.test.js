@@ -28,7 +28,7 @@ function game() {
       return api.do({ type: "set_speaker", seats: [voter[0]] }).do({ type: "nominate", seats: [seat] })
     }
   }
-  return api.do({ type: "assign_roles", seats: [1, 2, 3, 4] }).do({ type: "finish_deal" })
+  return api.do({ type: "finish_deal" }).do({ type: "assign_roles", seats: [1, 3, 4, 2] })
 }
 
 const nightOne = () => game().night()

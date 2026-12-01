@@ -12,7 +12,7 @@ function stateAfter(actions) {
   return replay(players, events)
 }
 
-const dayActions = [{ type: "assign_roles", seats: [1, 2, 3, 4] }, { type: "finish_deal", mode: "static", seats: [5], text: "тайный план" }]
+const dayActions = [{ type: "finish_deal", mode: "static", seats: [5], text: "тайный план" }, { type: "assign_roles", seats: [1, 3, 4, 2] }]
 const roleBadges = (html) => (html.match(/data-role="[a-z]+"/g) || [])
 
 describe("renderScreen", () => {
@@ -65,8 +65,8 @@ describe("renderScreen", () => {
   })
 
   it.each([
-    ["roles", []],
-    ["deal", [{ type: "assign_roles", seats: [1, 2, 3, 4] }]],
+    ["deal", []],
+    ["roles", [{ type: "finish_deal" }]],
     ["speech", dayActions],
     ["night", [...dayActions, { type: "start_vote" }]],
     ["vote", [...dayActions, { type: "nominate", seats: [5] }, { type: "next_speaker" }, { type: "nominate", seats: [6] }, { type: "start_vote" }]],
@@ -181,7 +181,7 @@ describe("the sheet", () => {
     get: (_target, name) => (name === "seats" ? "" : new Proxy({}, { get: (_t, inner) => TEMPLATES[`${String(name)}.${String(inner)}`] ?? `${String(name)}.${String(inner)}` }))
   })
   const badge = (seat, color) => `<span class="lp-sn lp-sn--${color}">${seat}</span>`
-  const start = (deal = {}) => [{ type: "assign_roles", seats: [1, 2, 3, 4] }, { type: "finish_deal", ...deal }]
+  const start = (deal = {}) => [{ type: "finish_deal", ...deal }, { type: "assign_roles", seats: [1, 3, 4, 2] }]
   const sheetOf = (actions, ui = { ...emptyUi(), reveal: true }) => renderScreen(stateAfter(actions), { ...ui, tab: "sheet" }, sheetTexts)
   const missAll = [{ type: "miss_shot", seats: [7] }, { type: "miss_shot", miss: "no_shot" }, { type: "miss_shot", miss: "tactical" }]
   const leaving = [...start(), { type: "start_vote" }, { type: "shoot", seats: [5] }, { type: "don_check", seats: [2] }, { type: "sheriff_check" }]
@@ -424,7 +424,7 @@ describe("the deal sheriff highlight", () => {
   }
 
   it("marks the chosen sheriff during the deal", () => {
-    expect(picked(renderScreen(stateAfter([dayActions[0]]), dealUi, texts))).toEqual([10])
+    expect(picked(renderScreen(stateAfter([]), dealUi, texts))).toEqual([10])
   })
 
   it("marks no seat once the deal is finished", () => {

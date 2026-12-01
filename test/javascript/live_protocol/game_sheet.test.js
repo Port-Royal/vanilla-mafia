@@ -14,7 +14,7 @@ function stateAfter(actions) {
   return replay(players, events)
 }
 
-const start = (deal = {}) => [{ type: "assign_roles", seats: [1, 2, 3, 4] }, { type: "finish_deal", ...deal }]
+const start = (deal = {}) => [{ type: "finish_deal", ...deal }, { type: "assign_roles", seats: [1, 3, 4, 2] }]
 const quietChecks = [{ type: "don_check" }, { type: "sheriff_check" }]
 const shown = (actions) => buildSheet(stateAfter(actions), { rolesShown: true })
 const hidden = (actions) => buildSheet(stateAfter(actions), { rolesShown: false })

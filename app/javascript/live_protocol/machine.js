@@ -8,7 +8,7 @@ const SANCTION_LIMITS = { foul: 4, tech: 2 }
 const SANCTION_COUNTERS = { foul: "fouls", tech: "tech" }
 const FIRST_NIGHT_STEP = "night_shot"
 const NIGHT_DONE = "night_done"
-const DEAL_STAGES = ["roles", "deal"]
+const DEAL_STAGES = ["deal", "roles"]
 const BLACK_ROLES = ["don", "mafia"]
 const MISS_KINDS = ["no_shot", "tactical"]
 const RESULTS = ["peace_victory", "mafia_victory", "draw"]
@@ -101,6 +101,18 @@ function updateDrawSuggestion(state) {
   state.drawSuggested = state.quietNights >= QUIET_NIGHTS_FOR_DRAW
 }
 
+// The zero night is the deal and then the roles. Journals written before the deal came first hold
+// the roles ahead of it, so the step still missing from the journal comes next, not a fixed one.
+function closeZeroNightStep(state, other) {
+  if (!state.log.some((event) => event.kind === other)) {
+    state.stage = other
+    return
+  }
+  state.firstSpeaker = nextAlive(state, 0)
+  state.speaker = state.firstSpeaker
+  state.stage = "speech"
+}
+
 function startSpeeches(state) {
   state.speaker = alive(state, state.firstSpeaker) ? state.firstSpeaker : nextAlive(state, state.firstSpeaker)
   state.stage = "speech"
@@ -128,15 +140,13 @@ function applyRemoval(state, seat) {
 }
 
 const APPLY = {
-  roles(state, event) {
-    Object.entries(event.metadata.roles).forEach(([seat, role]) => { state.players[seat].role = role })
-    state.stage = "deal"
-  },
   deal(state, event) {
     state.deal = { mode: event.metadata.mode, shot: event.metadata.shot, sheriff: event.target_seats[0] ?? null, text: event.text }
-    state.firstSpeaker = nextAlive(state, 0)
-    state.speaker = state.firstSpeaker
-    state.stage = "speech"
+    closeZeroNightStep(state, "roles")
+  },
+  roles(state, event) {
+    Object.entries(event.metadata.roles).forEach(([seat, role]) => { state.players[seat].role = role })
+    closeZeroNightStep(state, "deal")
   },
   speaker(state, event) {
     moveSpeaker(state, event.actor_seat)
@@ -260,7 +270,7 @@ function applyEvent(state, event) {
 
 export function replay(players, events) {
   const state = {
-    stage: "roles",
+    stage: "deal",
     day: 0,
     speaker: null,
     firstSpeaker: null,
@@ -320,12 +330,11 @@ function completeFormRoles(state) {
 
 function rolesFromSeats(state, seats) {
   if (new Set(seats).size !== 4 || !seats.every((seat) => state.players[seat])) return null
-  const [don, sheriff, ...mafia] = seats
+  // The judge sees them in the order they wake up on the zero night: the mafia, then the sheriff.
+  const [don, mafia, otherMafia, sheriff] = seats
   const roles = {}
   Object.keys(state.players).forEach((seat) => { roles[seat] = "peace" })
-  roles[don] = "don"
-  roles[sheriff] = "sheriff"
-  mafia.forEach((seat) => { roles[seat] = "mafia" })
+  Object.assign(roles, { [don]: "don", [mafia]: "mafia", [otherMafia]: "mafia", [sheriff]: "sheriff" })
   return roles
 }
 

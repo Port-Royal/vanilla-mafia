@@ -40,8 +40,8 @@ RSpec.describe "Live protocol focus mode" do
       end
 
       it "keeps the console keys working while the button has focus" do
-        press_keys("1", "2")
-        expect(page).to have_css(".lp-picks", text: "1, 2")
+        press_keys("5")
+        expect(page).to have_css(".lp-group > div", exact_text: "5")
       end
     end
 
