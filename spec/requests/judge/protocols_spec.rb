@@ -9,8 +9,8 @@ RSpec.describe "Judge::Protocols" do
 
   def valid_participations_params
     params = {}
-    params["1"] = { player_name: "Тестовый", role_code: "don", plus: "1", minus: "0", best_move: "", first_shoot: "0", notes: "", status: "alive" }
-    (2..10).each { |i| params[i.to_s] = { player_name: "", role_code: "", plus: "", minus: "", best_move: "", first_shoot: "0", notes: "", status: "alive" } }
+    params["1"] = { player_name: "Тестовый", role_code: "don", plus: "1", minus: "0", best_move: "", notes: "", status: "alive" }
+    (2..10).each { |i| params[i.to_s] = { player_name: "", role_code: "", plus: "", minus: "", best_move: "", notes: "", status: "alive" } }
     params
   end
 
@@ -242,9 +242,16 @@ RSpec.describe "Judge::Protocols" do
         expect(response.body).to include('id="game_judge" value=""')
       end
 
-      it "shows abbreviated label 'ПУ' for first_shoot column" do
-        expect(response.body).to include("<th", "ПУ")
-        expect(response.body).not_to include("Первый выстрел")
+      it "has no first shoot or best move seats column" do
+        assert_select "th", text: /\A(#{GameParticipation.human_attribute_name(:first_shoot)}|#{GameParticipation.human_attribute_name(:best_move_seats)})\z/, count: 0
+      end
+
+      it "has no first shoot or best move seats input" do
+        assert_select "[name^='participations[1][first_shoot]'], [name^='participations[1][best_move_seats]']", count: 0
+      end
+
+      it "only accepts an unsigned minus" do
+        assert_select "input[name='participations[1][minus]'][min='0']"
       end
 
       it "does not show the win column or checkbox" do
@@ -494,18 +501,6 @@ RSpec.describe "Judge::Protocols" do
         end
       end
 
-      context "with best move seats" do
-        let(:game_params) { { game_number: 85, result: "peace_victory", competition_id: competition.id } }
-        let(:participations_params) do
-          valid_participations_params.tap { |params| params["1"][:best_move_seats] = [ "4", "", "6" ] }
-        end
-
-        it "persists the named seats" do
-          post judge_protocols_path, params: { game: game_params, participations: participations_params }
-          expect(Game.last.game_participations.find_by(seat: 1).best_move_seats).to eq([ 4, 6 ])
-        end
-      end
-
       context "with display settings" do
         let(:game_params) do
           { game_number: 84, result: "peace_victory", competition_id: competition.id, hide_roles: "1", hide_game_info: "0", hide_table_info: "1" }
@@ -632,7 +627,7 @@ RSpec.describe "Judge::Protocols" do
 
         it "preserves submitted player name for new players" do
           params_with_new_player = valid_participations_params.merge(
-            "2" => { player_name: "Совсем Новый", role_code: "don", plus: "1", minus: "0", best_move: "", first_shoot: "0", notes: "" }
+            "2" => { player_name: "Совсем Новый", role_code: "don", plus: "1", minus: "0", best_move: "", notes: "" }
           )
           post judge_protocols_path, params: { game: invalid_game_params, participations: params_with_new_player }
           expect(response.body).to include("Совсем Новый")
@@ -760,20 +755,8 @@ RSpec.describe "Judge::Protocols" do
         expect(response.body).to include("Тестовый")
       end
 
-      context "with best move seat selects" do
-        let(:selects) { response.parsed_body.css("select[name='participations[1][best_move_seats][]']") }
-
-        it "renders three selects in the player's row" do
-          expect(selects.size).to eq(3)
-        end
-
-        it "offers every other seat" do
-          expect(selects.first.css("option").map { |option| option["value"] }).to eq([ "" ] + (2..10).map(&:to_s))
-        end
-
-        it "preselects the stored seats in order" do
-          expect(selects.map { |select| select.css("option[selected]").map { |option| option["value"] }.first }).to eq([ "3", "7", nil ])
-        end
+      it "renders no best move seat selects" do
+        assert_select "select[name='participations[1][best_move_seats][]']", count: 0
       end
 
       context "with the overlay link" do
@@ -885,6 +868,71 @@ RSpec.describe "Judge::Protocols" do
           }
           expect(response).to redirect_to(game_path(game))
           expect(game.reload.judge).to eq("Новый")
+        end
+      end
+
+      context "with a negative minus" do
+        let(:participations_params) { valid_participations_params.tap { |params| params["1"][:minus] = "-1" } }
+
+        before do
+          patch judge_protocol_path(game), params: { game: { game_number: 51 }, participations: participations_params }
+        end
+
+        it "renders the form with the validation error" do
+          expect([ response.status, response.body ]).to match([ 422, a_string_including("Минус может иметь значение большее или равное 0") ])
+        end
+
+        it "does not store the minus" do
+          expect(participation.reload.minus).to eq(0)
+        end
+      end
+
+      context "with every field of the last seat filled" do
+        let(:last_seat) do
+          { player_name: "Последний", role_code: "don", plus: "2", minus: "0.5", best_move: "0.25", notes: "Заметка", status: "voted_out" }
+        end
+
+        before do
+          patch judge_protocol_path(game), params: { game: { game_number: 51 }, participations: valid_participations_params.merge("10" => last_seat) }
+        end
+
+        it "stores them" do
+          expect(game.game_participations.find_by(seat: 10)).to have_attributes(
+            role_code: "don", plus: 2, minus: 0.5, best_move: 0.25, notes: "Заметка", status: "voted_out"
+          )
+        end
+      end
+
+      context "with every field of the last seat filled and an invalid minus" do
+        let(:last_seat) do
+          { player_name: "Тестовый", role_code: "don", plus: "2", minus: "-1", best_move: "0.25", notes: "Заметка", status: "voted_out" }
+        end
+        let(:row) { response.parsed_body.at_css("input[name='participations[10][player_name]']").ancestors("tr").first }
+
+        before do
+          params = valid_participations_params.merge("1" => valid_participations_params["10"], "10" => last_seat)
+          patch judge_protocol_path(game), params: { game: { game_number: 51 }, participations: params }
+        end
+
+        it "keeps the submitted values in the form" do
+          expect(%w[player_name plus minus best_move notes].map { |field| row.at_css("input[name='participations[10][#{field}]']")["value"] })
+            .to eq(%w[Тестовый 2.0 -1.0 0.25 Заметка])
+        end
+
+        it "keeps the submitted role and status in the form" do
+          expect(%w[role_code status].map { |field| row.at_css("select[name='participations[10][#{field}]'] option[selected]")["value"] })
+            .to eq(%w[don voted_out])
+        end
+      end
+
+      context "when the participation has a first shoot and best move seats from the live protocol" do
+        before do
+          participation.update!(first_shoot: true, best_move_seats: [ 3, 7 ])
+          patch judge_protocol_path(game), params: { game: { game_number: 51 }, participations: valid_participations_params }
+        end
+
+        it "keeps them" do
+          expect(participation.reload).to have_attributes(first_shoot: true, best_move_seats: [ 3, 7 ])
         end
       end
 

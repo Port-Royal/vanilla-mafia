@@ -78,15 +78,10 @@ RSpec.describe SaveGameProtocolService do
         expect(participation.notes).to eq("Капитан")
       end
 
-      it "sets first_shoot correctly" do
+      # The live protocol marks the first killed, so a submitted value is not taken.
+      it "ignores a submitted first_shoot" do
         result = described_class.call(game: game, game_params: game_params, participations_params: participations_params)
-        participation = result.game.game_participations.find_by(seat: 2)
-        expect(participation.first_shoot).to be true
-      end
-
-      it "leaves first_shoot off when not checked" do
-        result = described_class.call(game: game, game_params: game_params, participations_params: participations_params)
-        expect(result.game.game_participations.find_by(seat: 1).first_shoot).to be false
+        expect(result.game.game_participations.find_by(seat: 2).first_shoot).to be false
       end
 
       it "stores blank notes as nil and keeps submitted minus" do
@@ -94,14 +89,10 @@ RSpec.describe SaveGameProtocolService do
         expect(result.game.game_participations.find_by(seat: 2)).to have_attributes(notes: nil, minus: 1)
       end
 
-      it "sets best move seats" do
+      # The live protocol writes the best move seats, so a submitted value is not taken.
+      it "ignores submitted best move seats" do
         result = described_class.call(game: game, game_params: game_params, participations_params: participations_params)
-        expect(result.game.game_participations.find_by(seat: 2).best_move_seats).to eq([ 1, 5 ])
-      end
-
-      it "leaves best move seats empty when not submitted" do
-        result = described_class.call(game: game, game_params: game_params, participations_params: participations_params)
-        expect(result.game.game_participations.find_by(seat: 1).best_move_seats).to be_nil
+        expect(result.game.game_participations.find_by(seat: 2).best_move_seats).to be_nil
       end
 
       it "skips seats with blank player_name" do
@@ -159,6 +150,17 @@ RSpec.describe SaveGameProtocolService do
       it "updates existing participation" do
         described_class.call(game: game_to_update, game_params: update_game_params, participations_params: participations_params)
         expect(old_participation.reload).to have_attributes(role_code: "don", plus: 2, minus: 1, best_move: 0.25, notes: "Новое")
+      end
+
+      context "when the participation has a first shoot and best move seats from the live protocol" do
+        before do
+          old_participation.update!(first_shoot: true, best_move_seats: [ 3, 7 ])
+          described_class.call(game: game_to_update, game_params: update_game_params, participations_params: participations_params)
+        end
+
+        it "keeps them" do
+          expect(old_participation.reload).to have_attributes(first_shoot: true, best_move_seats: [ 3, 7 ])
+        end
       end
 
       it "does not modify win (not set from protocol form)" do
@@ -233,7 +235,7 @@ RSpec.describe SaveGameProtocolService do
 
     context "when a participation fails validation after the game is saved" do
       let(:participations_params) do
-        ActionController::Parameters.new("1" => { player_name: "Алексей", best_move_seats: [ "1" ] }).permit!
+        ActionController::Parameters.new("1" => { player_name: "Алексей", minus: "-1" }).permit!
       end
       let(:result) { described_class.call(game: game, game_params: game_params, participations_params: participations_params) }
 
@@ -245,7 +247,7 @@ RSpec.describe SaveGameProtocolService do
         expect(result).to have_attributes(
           success: false,
           game: game,
-          errors: [ a_string_including("Лучший ход: места не может включать место самого игрока") ]
+          errors: [ a_string_including("Минус может иметь значение большее или равное 0") ]
         )
       end
     end

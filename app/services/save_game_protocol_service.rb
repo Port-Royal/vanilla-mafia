@@ -40,8 +40,6 @@ class SaveGameProtocolService
       participation.plus = attrs[:plus]
       participation.minus = attrs[:minus]
       participation.best_move = attrs[:best_move]
-      participation.first_shoot = attrs[:first_shoot] == "1"
-      participation.best_move_seats = attrs[:best_move_seats]
       participation.notes = attrs[:notes].presence
       status = attrs[:status]
       participation.status = status if GameParticipation.statuses.key?(status)

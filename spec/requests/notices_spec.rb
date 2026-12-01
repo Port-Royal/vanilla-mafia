@@ -154,7 +154,7 @@ RSpec.describe "Notices" do
 
       let(:participations) do
         (1..10).to_h do |seat|
-          [ seat.to_s, { player_name: "", role_code: "", plus: "", minus: "", best_move: "", first_shoot: "0", notes: "", status: "alive" } ]
+          [ seat.to_s, { player_name: "", role_code: "", plus: "", minus: "", best_move: "", notes: "", status: "alive" } ]
         end
       end
 

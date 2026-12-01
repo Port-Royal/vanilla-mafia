@@ -284,14 +284,6 @@ RSpec.describe AutosaveGameProtocolService do
           expect(participation.reload.win).to be false
         end
 
-        it "updates first_shoot" do
-          result = described_class.call(
-            game: game, scope: "participation", field: "first_shoot", value: "1", seat: 4
-          )
-
-          expect(result.success).to be true
-          expect(participation.reload.first_shoot).to be true
-        end
 
         it "updates notes" do
           result = described_class.call(
@@ -302,31 +294,33 @@ RSpec.describe AutosaveGameProtocolService do
           expect(participation.reload.notes).to eq("Комментарий")
         end
 
-        it "updates best move seats" do
-          result = described_class.call(
-            game: game, scope: "participation", field: "best_move_seats", value: [ "2", "", "7" ], seat: 4
-          )
+        context "with a negative minus" do
+          let(:result) { described_class.call(game: game, scope: "participation", field: "minus", value: "-1", seat: 4) }
 
-          expect(result.success).to be true
-          expect(participation.reload.best_move_seats).to eq([ 2, 7 ])
+          it "rejects it with the validation message" do
+            expect(result).to have_attributes(success: false, errors: [ "Минус может иметь значение большее или равное 0" ])
+          end
+
+          it "keeps the stored minus" do
+            expect { result }.not_to change { participation.reload.minus }
+          end
         end
 
-        it "clears best move seats when every seat is blank" do
-          participation.update!(best_move_seats: [ 2 ])
+        # The live protocol writes them, and the form no longer has them.
+        %w[first_shoot best_move_seats].each do |field|
+          context "with #{field}" do
+            let(:result) { described_class.call(game: game, scope: "participation", field: field, value: "1", seat: 4) }
 
-          described_class.call(game: game, scope: "participation", field: "best_move_seats", value: [ "", "", "" ], seat: 4)
+            before { participation.update!(first_shoot: true, best_move_seats: [ 3, 7 ]) }
 
-          expect(participation.reload.best_move_seats).to be_nil
-        end
+            it "rejects the field" do
+              expect(result).to have_attributes(success: false, errors: [ "Field not allowed: #{field}" ])
+            end
 
-        it "rejects best move seats naming the player's own seat" do
-          result = described_class.call(
-            game: game, scope: "participation", field: "best_move_seats", value: [ "4" ], seat: 4
-          )
-
-          expect(result.success).to be false
-          expect(result.errors).to eq([ "Лучший ход: места не может включать место самого игрока" ])
-          expect(participation.reload.best_move_seats).to be_nil
+            it "keeps the stored values" do
+              expect { result }.not_to change { participation.reload.slice(:first_shoot, :best_move_seats) }
+            end
+          end
         end
 
         it "updates status" do
