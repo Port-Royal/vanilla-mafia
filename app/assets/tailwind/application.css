@@ -24,6 +24,13 @@
   --color-gold-ink: #5c4000;
   --color-gold-line: #e0cf9f;
   --font-serif: "PT Serif", ui-serif, Georgia, serif;
+
+  /* The club's printed results table of a game series: pink game columns, dark pink for a missed game. */
+  --color-summary-pink: #e8cfd9;
+  --color-summary-absent: #d7a9c0;
+  --color-summary-title: #7d1e50;
+  --color-summary-line: #6e6e6e;
+  --color-summary-heart: #c0182e;
 }
 
 @layer components {
@@ -61,6 +68,14 @@
   .vm-medal--1 { @apply bg-gold text-ink; }
   .vm-medal--2 { @apply bg-silver text-ink; }
   .vm-medal--3 { @apply bg-bronze text-ink; }
+
+  /* Results table of a leaf competition, styled after the club's printed sheets. Cells set their own fill.
+     Separate borders keep each line on its cell, so sticky columns take their lines along; the first column adds
+     its own left line with border-l. */
+  .vm-summary { @apply w-full border-separate border-spacing-0 text-sm text-ink; }
+  .vm-summary caption { @apply border border-summary-line bg-white px-3 py-2 font-serif text-lg font-bold text-summary-title; }
+  .vm-summary th, .vm-summary td { @apply border-r border-b border-summary-line px-2 py-1.5 text-center align-middle tabular-nums; }
+  .vm-summary thead th { @apply font-bold whitespace-nowrap; }
 
   /* Working screens (admin, judge, account): links in running text, form controls and the destructive button.
      Width utilities on a control (w-20, sm:w-64) override the full width set here. */

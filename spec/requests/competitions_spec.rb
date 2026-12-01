@@ -141,7 +141,11 @@ RSpec.describe "Competition page" do
   let(:chip) { ->(child, game) { child_row.(child).at_css("a[href='#{game_path(game)}']") } }
   let(:matrix) { document.at_css("#competition-matrix") }
   let(:matrix_row) { ->(player) { matrix.at_css("tbody tr[data-player='#{player.id}']") } }
-  let(:matrix_cell) { ->(player, game) { matrix_row.(player).at_css("td[data-game='#{game.id}']") } }
+  let(:matrix_cell) { ->(player, game) { matrix_row.(player).at_css("td[data-game='#{game.id}'][data-part='score']") } }
+  let(:role_cell) { ->(player, game) { matrix_row.(player).at_css("td[data-game='#{game.id}'][data-part='role']") } }
+  let(:absent_cell) { ->(player, game) { matrix_row.(player).at_css("td[data-game='#{game.id}'][data-part='absent']") } }
+  let(:place_cell) { ->(player) { matrix_row.(player).at_css("td[data-column='place']") } }
+  let(:game_header) { ->(game) { matrix.at_css("thead th[data-game='#{game.id}']") } }
   let(:player_cell) { ->(player) { matrix_row.(player).at_css("th[scope='row'].sticky") } }
   let(:sql) { [] }
   let(:record_sql) { ->(*, payload) { sql << payload[:sql] } }
@@ -289,8 +293,6 @@ RSpec.describe "Competition page" do
   end
 
   describe "a leaf competition" do
-    let(:column_headers) { matrix.css("thead th") }
-
     before { get competition_path(slug: finished_series.slug) }
 
     describe "header" do
@@ -304,41 +306,115 @@ RSpec.describe "Competition page" do
     end
 
     describe "matrix" do
-      let(:total_cells) { matrix_row.(baron).css("td[data-column='total']") }
-
       it { expect(sections).to eq(%w[competition-matrix]) }
+      it { expect(matrix.at_css("caption").text.strip).to eq("Series 1") }
       it { expect(matrix.css("tbody tr").map { |tr| tr["data-player"] }).to eq([ baron, laska, graf, kira ].map { |p| p.id.to_s }) }
-      it { expect(player_cell.(baron).at_css(".vm-medal--1").text).to eq("1") }
-      it { expect(player_cell.(kira).at_css(".vm-medal").text).to eq("4") }
+      it { expect(place_cell.(baron).text.strip).to eq("1") }
+      it { expect(place_cell.(kira).text.strip).to eq("4") }
+      it { expect(place_cell.(kira)["class"].split).to include("sticky", "left-0") }
       it { expect(player_cell.(kira).at_css("a")["href"]).to eq(player_path(kira)) }
-      it { expect(player_cell.(kira)["class"].split).to include("sticky", "left-0", "bg-panel", "whitespace-nowrap") }
-      it { expect(matrix_row.(kira).at_css("td.sticky")).to be_nil }
-      it { expect(matrix.at_css("thead a[href='#{game_path(first_game)}']").text).to eq("И1") }
-      it { expect(matrix.at_css("thead a[href='#{game_path(second_game)}']").text).to eq("И2") }
+      it { expect(player_cell.(kira)["class"].split).to include("sticky", "left-16", "whitespace-nowrap") }
+      it { expect(matrix.at_css("thead a[href='#{game_path(first_game)}']").text).to eq("1 игра") }
+      it { expect(matrix.at_css("thead a[href='#{game_path(second_game)}']").text).to eq("2 игра") }
       it { expect(matrix.at_css("thead a[href='#{game_path(first_game)}']")["aria-label"]).to eq("Игра 1") }
       it { expect(matrix.at_css("thead a[href='#{game_path(second_game)}']")["aria-label"]).to eq("Игра 2") }
-      it { expect(matrix_cell.(baron, first_game).text.squish).to eq("3 победа") }
-      it { expect(matrix_cell.(graf, first_game).text.squish).to eq("0.5 победа") }
-      it { expect(matrix_cell.(laska, first_game).text.strip).to eq("1") }
-      it { expect(matrix_cell.(baron, first_game).at_css(".sr-only").text).to eq(I18n.t("competitions.redesign.win")) }
-      it { expect(matrix_cell.(laska, first_game).at_css(".sr-only")).to be_nil }
-      it { expect(matrix_cell.(baron, first_game)["class"].split).to include("bg-gold-wash") }
-      it { expect(matrix_cell.(laska, first_game)["class"].split).not_to include("bg-gold-wash") }
+      it { expect(game_header.(first_game)["colspan"]).to eq("2") }
+      it { expect(matrix_cell.(baron, first_game).text.strip).to eq("3") }
+      it { expect(matrix_cell.(graf, first_game).text.strip).to eq("0.5") }
       it { expect(matrix_cell.(kira, first_game).text.strip).to eq("−1.25") }
-      it { expect(matrix_cell.(kira, first_game)["class"].split).to include("text-alert-ink") }
-      it { expect(matrix_cell.(baron, first_game)["class"].split).not_to include("text-alert-ink") }
-      it { expect(total_cells.map { |td| td.text.strip }).to eq(%w[4 4]) }
-      it { expect(total_cells.first["class"].split).to include("lg:hidden") }
-      it { expect(total_cells.last["class"].split).to include("hidden", "lg:table-cell") }
-      it { expect(matrix_row.(baron).css("td").last).to eq(total_cells.last) }
-      it { expect(matrix_row.(baron).css("td").first).to eq(total_cells.first) }
-      it { expect(column_headers.map { |th| th.text.strip }.count(I18n.t("competitions.show.total"))).to eq(2) }
+      it { expect(role_cell.(baron, first_game).at_css("img")).to be_nil }
+      it { expect(matrix_row.(baron).at_css("td[data-column='total']").text.strip).to eq("4") }
+      it { expect(matrix_row.(baron).css("td").last["data-column"]).to eq("total") }
       it { expect(document.at_css("#competition-legend").text).to eq(I18n.t("competitions.redesign.legend")) }
 
       context "with a player who skipped a game" do
-        it { expect(matrix_cell.(kira, second_game).text.strip).to be_empty }
+        it { expect(matrix_cell.(kira, second_game)).to be_nil }
+        it { expect(absent_cell.(kira, second_game)["colspan"]).to eq("2") }
+        it { expect(absent_cell.(kira, second_game)["class"].split).to include("bg-summary-absent") }
+        it { expect(absent_cell.(kira, second_game).text.strip).to eq(I18n.t("competitions.summary.absent")) }
         it { expect(matrix_row.(kira).at_css("td[data-column='total']").text.strip).to eq("−1.25") }
       end
+    end
+  end
+
+  describe "a leaf competition summary" do
+    let(:nominations) { document.at_css("#competition-nominations") }
+    let(:nomination_row) { ->(title) { nominations.at_css("tr[data-nomination='#{title}']") } }
+
+    let_it_be(:roles) do
+      { "peace" => "Мирный", "mafia" => "Мафия", "sheriff" => "Шериф", "don" => "Дон" }.to_h do |code, name|
+        [ code, create(:role, code:, name:) ]
+      end
+    end
+    let_it_be(:evening) { create(:competition, :series, name: "Фанки 21 ноября") }
+    let_it_be(:town_game) { create(:game, competition: evening, game_number: 1, result: "peace_victory") }
+    let_it_be(:mafia_game) { create(:game, competition: evening, game_number: 2, result: "mafia_victory") }
+    let_it_be(:open_game) { create(:game, competition: evening, game_number: 3, result: "in_progress", hide_roles: true) }
+    let_it_be(:atlant) { create(:player, name: "Атлант") }
+    let_it_be(:bars) { create(:player, name: "Барс") }
+    let_it_be(:kot) { create(:player, name: "Кот") }
+    let_it_be(:dzhin) { create(:player, name: "Джин") }
+
+    before_all do
+      { atlant => [ [ town_game, "peace", 1.5 ], [ mafia_game, "sheriff", 0.5 ] ],
+        bars => [ [ town_game, "mafia", 0.5 ], [ mafia_game, "don", 1.5 ] ],
+        kot => [ [ town_game, "sheriff", 1 ], [ mafia_game, "peace", 0 ], [ open_game, "mafia", 0 ] ],
+        dzhin => [ [ town_game, "don", 0 ] ] }.each do |player, cards|
+        cards.each { |game, code, plus| create(:game_participation, game:, player:, role: roles.fetch(code), plus:) }
+      end
+    end
+
+    before { get competition_path(slug: evening.slug) }
+
+    it { expect(sections).to eq(%w[competition-matrix competition-nominations]) }
+    it { expect(matrix.css("tbody tr").map { |tr| tr["data-player"] }).to eq([ atlant, bars, kot, dzhin ].map { |p| p.id.to_s }) }
+
+    describe "places" do
+      it { expect(place_cell.(atlant).text.strip).to eq("1/2") }
+      it { expect(place_cell.(atlant)["rowspan"]).to eq("2") }
+      it { expect(place_cell.(bars)).to be_nil }
+      it { expect(place_cell.(kot).text.strip).to eq("3") }
+      it { expect(place_cell.(kot)["rowspan"]).to eq("1") }
+      it { expect(place_cell.(dzhin).text.strip).to eq("4") }
+    end
+
+    describe "game headers" do
+      it { expect(game_header.(town_game).at_css("[data-suit='heart']").text).to include("♥") }
+      it { expect(game_header.(town_game).at_css("[data-suit] .sr-only").text).to eq(I18n.t("competitions.summary.suits.heart")) }
+      it { expect(game_header.(mafia_game).at_css("[data-suit='spade']").text).to include("♠") }
+      it { expect(game_header.(open_game).at_css("[data-suit]")).to be_nil }
+      it { expect(game_header.(town_game)["class"].split).to include("bg-summary-pink") }
+      it { expect(game_header.(mafia_game)["class"].split).to include("bg-white") }
+    end
+
+    describe "game cells" do
+      let(:icon) { role_cell.(atlant, town_game).at_css("img") }
+
+      it { expect(icon["src"]).to include("roles/peace") }
+      it { expect(icon["alt"]).to eq("Мирный") }
+      it { expect(role_cell.(bars, mafia_game).at_css("img")["src"]).to include("roles/don") }
+      it { expect(role_cell.(kot, open_game).at_css("img")).to be_nil }
+      it { expect(matrix_cell.(atlant, town_game).text.strip).to eq("1.5") }
+      it { expect(matrix_cell.(kot, mafia_game).text.strip).to eq("-") }
+      it { expect(matrix_cell.(atlant, town_game)["class"].split).to include("bg-summary-pink") }
+      it { expect(role_cell.(atlant, mafia_game)["class"].split).to include("bg-white") }
+      it { expect(absent_cell.(dzhin, mafia_game)).to be_present }
+      it { expect(absent_cell.(atlant, open_game)).to be_present }
+      it { expect(matrix_row.(atlant).at_css("td[data-column='total']").text.strip).to eq("2") }
+      it { expect(matrix_row.(dzhin).at_css("td[data-column='total']").text.strip).to eq("0") }
+    end
+
+    describe "nominations" do
+      it { expect(nominations.at_css("caption").text.strip).to eq(I18n.t("competitions.summary.nominations.title")) }
+      it { expect(nominations.css("tr").map { |tr| tr["data-nomination"] }).to eq(%w[mvp red black sheriff don]) }
+      it { expect(nomination_row.("mvp").text.squish).to eq("MVP Атлант +1") }
+      it { expect(nomination_row.("red").text.squish).to eq("Лучший красный Атлант +0.5") }
+      it { expect(nomination_row.("black").text.squish).to eq("Лучший чёрный Барс +0.5") }
+      it { expect(nomination_row.("sheriff").text.squish).to eq("Лучший шериф Атлант +0.5") }
+      it { expect(nomination_row.("don").text.squish).to eq("Лучший дон Барс +0.5") }
+      it { expect(nomination_row.("don").at_css("img")["src"]).to include("roles/don") }
+      it { expect(nomination_row.("mvp").at_css("img")).to be_nil }
+      it { expect(nomination_row.("mvp").at_css("a")["href"]).to eq(player_path(atlant)) }
     end
   end
 

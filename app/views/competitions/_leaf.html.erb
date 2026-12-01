@@ -1,52 +1,92 @@
 <% if games.empty? %>
   <p class="text-sm text-ink-muted"><%= t("competitions.redesign.no_games") %></p>
 <% else %>
-  <% total_label = t("competitions.show.total") %>
-  <% win_label = t("competitions.redesign.win") %>
-  <section id="competition-matrix" aria-label="<%= t("competitions.redesign.rating") %>">
-    <div class="vm-panel overflow-x-auto">
-      <table class="vm-table">
+  <%# Game columns alternate pink and white, two cells each: the role icon and the score. %>
+  <% fills = games.each_with_index.to_h { |game, index| [ game.id, index.even? ? "bg-summary-pink" : "bg-white" ] } %>
+  <% sticky_place = "sticky left-0 z-10 w-16 min-w-16 max-w-16 border-l bg-summary-pink" %>
+  <% sticky_player = "sticky left-16 z-10 bg-white whitespace-nowrap" %>
+  <section id="competition-matrix" aria-label="<%= t("competitions.summary.label") %>">
+    <div class="overflow-x-auto">
+      <table class="vm-summary">
+        <caption><%= competition.name %></caption>
         <thead>
           <tr>
-            <th scope="col" class="sticky left-0 bg-panel"><%= t("competitions.show.player") %></th>
-            <th scope="col" class="text-right lg:hidden"><%= total_label %></th>
+            <th scope="col" class="<%= sticky_place %>"><%= t("competitions.show.rank") %></th>
+            <th scope="col" class="<%= sticky_player %>"><%= t("competitions.show.player") %></th>
             <% games.each do |game| %>
-              <th scope="col" class="text-right">
-                <%= link_to t("competitions.redesign.game_short", number: game.game_number), game_path(game),
+              <% suit = summary_suit(game) %>
+              <th scope="col" colspan="2" data-game="<%= game.id %>" class="<%= fills.fetch(game.id) %>">
+                <%= link_to t("competitions.summary.game", number: game.game_number), game_path(game),
                       "aria-label": "#{t("common.game")} #{game.game_number}",
-                      class: "underline decoration-gold-line underline-offset-3 hover:decoration-ink" %>
+                      class: "underline decoration-summary-line/40 underline-offset-3 hover:decoration-ink" %>
+                <% if suit %>
+                  <span data-suit="<%= suit %>" class="ml-1 text-base <%= suit == "heart" ? "text-summary-heart" : "text-ink" %>"><span aria-hidden="true"><%= suit == "heart" ? "♥" : "♠" %></span><span class="sr-only"><%= t("competitions.summary.suits.#{suit}") %></span></span>
+                <% end %>
               </th>
             <% end %>
-            <th scope="col" class="hidden text-right lg:table-cell"><%= total_label %></th>
+            <th scope="col" class="bg-white"><%= t("competitions.show.total") %></th>
           </tr>
         </thead>
         <tbody>
-          <% players_sorted.each_with_index do |player, index| %>
-            <% rank = index + 1 %>
-            <% participations = participations_by_player[player] %>
-            <% participations_by_game = participations.index_by(&:game_id) %>
-            <% total = format_score(participations.sum(&:total)) %>
-            <tr data-player="<%= player.id %>">
-              <th scope="row" class="sticky left-0 bg-panel whitespace-nowrap">
-                <span class="vm-medal mr-1.5 <%= rank <= 3 ? "vm-medal--#{rank}" : "text-ink-muted" %>"><%= rank %></span>
-                <%= link_to player.name, player_path(player), class: "font-semibold text-ink hover:underline" %>
-              </th>
-              <td data-column="total" class="text-right font-bold tabular-nums lg:hidden"><%= total %></td>
-              <% games.each do |game| %>
-                <% participation = participations_by_game[game.id] %>
-                <% cell_class = [] %>
-                <% if participation %>
-                  <% cell_class << "bg-gold-wash" if participation.win %>
-                  <% cell_class << "text-alert-ink" if participation.total.negative? %>
+          <% places.each do |place| %>
+            <% place.players.each_with_index do |player, index| %>
+              <% participations = participations_by_player.fetch(player) %>
+              <% participations_by_game = participations.index_by(&:game_id) %>
+              <tr data-player="<%= player.id %>">
+                <% if index.zero? %>
+                  <td data-column="place" rowspan="<%= place.players.size %>" class="<%= sticky_place %> font-bold"><%= place.label %></td>
                 <% end %>
-                <td data-game="<%= game.id %>" class="text-right tabular-nums <%= cell_class.join(" ") %>"><%= format_score(participation.total) if participation %><% if participation && participation.win %> <span class="sr-only"><%= win_label %></span><% end %></td>
-              <% end %>
-              <td data-column="total" class="hidden text-right font-bold tabular-nums lg:table-cell"><%= total %></td>
-            </tr>
+                <th scope="row" class="<%= sticky_player %>">
+                  <%= link_to player.name, player_path(player), class: "font-semibold text-ink hover:underline" %>
+                </th>
+                <% games.each do |game| %>
+                  <% participation = participations_by_game[game.id] %>
+                  <% if participation %>
+                    <% role_code = participation.role_code %>
+                    <td data-game="<%= game.id %>" data-part="role" class="w-10 min-w-10 <%= fills.fetch(game.id) %>">
+                      <% if game.roles_public? && Game::TEAMS.key?(role_code) %>
+                        <% role_label = (participation.role && participation.role.name.presence) || role_code %>
+                        <%= image_tag "roles/#{role_code}.png", alt: role_label, title: role_label, class: "mx-auto size-7 max-w-none" %>
+                      <% end %>
+                    </td>
+                    <td data-game="<%= game.id %>" data-part="score" class="w-12 min-w-12 <%= fills.fetch(game.id) %>"><%= summary_score(participation.total) %></td>
+                  <% else %>
+                    <td data-game="<%= game.id %>" data-part="absent" colspan="2" class="bg-summary-absent"><span class="sr-only"><%= t("competitions.summary.absent") %></span></td>
+                  <% end %>
+                <% end %>
+                <td data-column="total" class="bg-white font-bold"><%= format_score(participations.sum(&:total)) %></td>
+              </tr>
+            <% end %>
           <% end %>
         </tbody>
       </table>
     </div>
     <p id="competition-legend" class="mt-2 text-xs text-ink-muted"><%= t("competitions.redesign.legend") %></p>
   </section>
+
+  <% if nominations.any? %>
+    <section id="competition-nominations" aria-label="<%= t("competitions.summary.nominations.title") %>" class="mt-6">
+      <div class="overflow-x-auto">
+        <table class="vm-summary sm:w-auto sm:min-w-[28rem]">
+          <caption><%= t("competitions.summary.nominations.title") %></caption>
+          <tbody>
+            <% nominations.each do |nomination| %>
+              <tr data-nomination="<%= nomination.title %>">
+                <th scope="row" class="border-l bg-summary-pink whitespace-nowrap">
+                  <% if nomination.role_code %>
+                    <%= image_tag "roles/#{nomination.role_code}.png", alt: "", class: "mr-1.5 inline-block size-6 align-middle" %>
+                  <% end %>
+                  <%= t("competitions.summary.nominations.#{nomination.title}") %>
+                </th>
+                <td class="bg-white">
+                  <%= link_to nomination.player.name, player_path(nomination.player), class: "font-semibold text-ink hover:underline" %>
+                </td>
+                <td class="bg-summary-pink font-bold"><%= nomination_points(nomination.points) %></td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  <% end %>
 <% end %>

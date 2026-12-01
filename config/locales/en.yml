@@ -682,9 +682,7 @@ en:
       winner: "winner"
       news: "News"
       no_games: "No games yet"
-      legend: "Gold cell — won that game. Empty — did not play."
-      game_short: "G%{number}"
-      win: "win"
+      legend: "♥ — town won, ♠ — mafia won. Dark cell — did not play."
       children:
         series:
           label: "Series"
@@ -702,6 +700,20 @@ en:
       players_count:
         one: "%{count} player"
         other: "%{count} players"
+    summary:
+      label: "Results"
+      game: "Game %{number}"
+      absent: "did not play"
+      suits:
+        heart: "town won"
+        spade: "mafia won"
+      nominations:
+        title: "Nominations"
+        mvp: "MVP"
+        red: "Best red"
+        black: "Best black"
+        sheriff: "Best sheriff"
+        don: "Best don"
   seasons:
     show:
       date: "Date"
