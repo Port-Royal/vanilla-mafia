@@ -105,6 +105,13 @@ class Game < ApplicationRecord
     game_protocol_events.exists?
   end
 
+  # The seated players as the live protocol replays its journal on.
+  def live_protocol_players
+    game_participations.includes(:player).where.not(seat: nil).order(:seat).map do |participation|
+      { seat: participation.seat, name: participation.player.name, role_code: participation.role_code, status: participation.status }
+    end
+  end
+
   def table_key
     table_number || DEFAULT_TABLE
   end

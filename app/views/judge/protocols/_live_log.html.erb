@@ -1,0 +1,8 @@
+<section id="protocol-live-log" class="mt-6">
+  <h2 class="mb-2 text-lg font-semibold"><%= t("live_protocols.screen.review.title") %></h2>
+  <div class="lp-review"
+       data-controller="protocol-log"
+       data-protocol-log-players-value="<%= log[:players].to_json %>"
+       data-protocol-log-events-value="<%= log[:events].to_json %>"
+       data-protocol-log-texts-value="<%= log[:texts].to_json %>"></div>
+</section>
