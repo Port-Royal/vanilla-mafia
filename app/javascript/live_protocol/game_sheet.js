@@ -35,7 +35,7 @@ function checks(state) {
   return [...byNight.values()]
 }
 
-function rounds(state) {
+export function rounds(state) {
   const all = []
   let current = null
   let nextType = "main"

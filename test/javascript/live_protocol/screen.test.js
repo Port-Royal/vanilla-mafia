@@ -525,8 +525,59 @@ describe("the player filter", () => {
     expect(renderScreen(stateAfter(over), { ...emptyUi(), filter: 4 }, texts)).toContain("strip.zero")
   })
 
-  it("offers the filter hint on the finished screen", () => {
-    expect(renderScreen(stateAfter(over), emptyUi(), texts)).toContain("filter.hint")
+  it("offers the filter hint on a finished screen without the summary texts", () => {
+    const plain = new Proxy(texts, { get: (target, name) => (name === "summary" ? undefined : target[name]) })
+    const html = renderScreen(stateAfter(over), emptyUi(), plain)
+
+    expect([html.includes("filter.hint"), html.includes("lp-pick")]).toEqual([true, false])
+  })
+})
+
+describe("the finished game", () => {
+  const over = [...dayActions, { type: "suspect", seats: [4] }, { type: "finish_game", result: "draw" }]
+  const finished = stateAfter(over)
+
+  it("heads with the result", () => {
+    expect(renderScreen(finished, emptyUi(), texts)).toContain('<div class="lp-eyebrow">finish.done</div><p class="lp-headline">results.draw</p>')
+  })
+
+  it("offers every player to pick, by the key of the seat", () => {
+    const html = renderScreen(finished, emptyUi(), texts)
+
+    expect([html.match(/class="lp-pick"/g).length, html.includes('data-code="Digit0"'), html.includes("summary.pick")]).toEqual([10, true, true])
+  })
+
+  it("puts the seats in the picker on their role colours", () => {
+    expect(renderScreen(finished, emptyUi(), texts)).toContain('data-code="Digit1" data-shift="false"><span class="lp-sn lp-sn--black">1</span> <span class="lp-name">И1</span></button><button type="button" class="lp-pick" data-code="Digit2"')
+  })
+
+  it("marks the chosen player in the picker", () => {
+    expect(renderScreen(finished, { ...emptyUi(), filter: 4 }, texts)).toContain('class="lp-pick lp-pick--on" data-code="Digit4"')
+  })
+
+  it("shows the game summary without a chosen player", () => {
+    const html = renderScreen(finished, emptyUi(), texts)
+
+    expect([html.includes("summary.departures"), html.includes("data-summary-seat")]).toEqual([true, false])
+  })
+
+  it("shows the chosen player's summary", () => {
+    const html = renderScreen(finished, { ...emptyUi(), filter: 4 }, texts)
+
+    expect([html.includes('data-summary-seat="4"'), html.includes("summary.received_suspect"), html.includes("summary.departures")]).toEqual([true, true, false])
+  })
+
+  it("keeps the chronology of the chosen player in the side panel", () => {
+    expect(renderScreen(finished, { ...emptyUi(), filter: 4 }, texts)).toContain("filter.received")
+  })
+
+  it("says the chosen seat is empty", () => {
+    const nine = players.filter((player) => player.seat !== 10)
+    const events = []
+    over.forEach((action) => events.push(...decide(replay(nine, events), action).events))
+    const html = renderScreen(replay(nine, events), { ...emptyUi(), filter: 10 }, texts)
+
+    expect([html.match(/filter\.empty_seat/g).length, html.match(/class="lp-pick"/g).length]).toEqual([2, 9])
   })
 })
 
