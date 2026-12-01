@@ -1,0 +1,204 @@
+{
+  "schema_version": 1,
+  "rules_version": 1,
+  "title": "A removal during a vote whose outcome is decided: the vote goes on, the next day has no vote",
+  "rules": "Rule 4.4.15 as clarified by the judge: 5 votes for the first of three candidates out of 10 players, then a player is removed. The votes still to come cannot catch the leader, so the vote is finished and the next day's vote is cancelled. The removed player's vote stays. The last candidate gets the votes of everyone who has not voted (4.4.9). The removal counts as a departure of the zero circle. Players 1..10, no roles on the form. The roles are dealt as don 1, mafia 3 and 4, sheriff 2.",
+  "players": [
+    {"seat":1,"role_code":null},
+    {"seat":2,"role_code":null},
+    {"seat":3,"role_code":null},
+    {"seat":4,"role_code":null},
+    {"seat":5,"role_code":null},
+    {"seat":6,"role_code":null},
+    {"seat":7,"role_code":null},
+    {"seat":8,"role_code":null},
+    {"seat":9,"role_code":null},
+    {"seat":10,"role_code":null}
+  ],
+  "steps": [
+    {
+      "action": {"type":"finish_deal"},
+      "events": [
+        {"kind":"deal","phase":"deal","day_number":0,"actor_seat":null,"target_seats":[],"text":null,"metadata":{"mode":null,"shot":null}}
+      ]
+    },
+    {
+      "action": {"type":"assign_roles","seats":[1,3,4,2]},
+      "events": [
+        {"kind":"roles","phase":"deal","day_number":0,"actor_seat":null,"target_seats":[],"text":null,"metadata":{"roles":{"1":"don","2":"sheriff","3":"mafia","4":"mafia","5":"peace","6":"peace","7":"peace","8":"peace","9":"peace","10":"peace"},"previous_roles":{"1":null,"2":null,"3":null,"4":null,"5":null,"6":null,"7":null,"8":null,"9":null,"10":null}}}
+      ]
+    },
+    {
+      "action": {"type":"set_speaker","seats":[1]},
+      "events": [
+        {"kind":"speaker","phase":"day","day_number":0,"actor_seat":1,"target_seats":[],"text":null,"metadata":{}}
+      ]
+    },
+    {
+      "action": {"type":"nominate","seats":[5]},
+      "events": [
+        {"kind":"nominate","phase":"day","day_number":0,"actor_seat":1,"target_seats":[5],"text":null,"metadata":{}}
+      ]
+    },
+    {
+      "action": {"type":"set_speaker","seats":[2]},
+      "events": [
+        {"kind":"speaker","phase":"day","day_number":0,"actor_seat":2,"target_seats":[],"text":null,"metadata":{}}
+      ]
+    },
+    {
+      "action": {"type":"nominate","seats":[6]},
+      "events": [
+        {"kind":"nominate","phase":"day","day_number":0,"actor_seat":2,"target_seats":[6],"text":null,"metadata":{}}
+      ]
+    },
+    {
+      "action": {"type":"set_speaker","seats":[3]},
+      "events": [
+        {"kind":"speaker","phase":"day","day_number":0,"actor_seat":3,"target_seats":[],"text":null,"metadata":{}}
+      ]
+    },
+    {
+      "action": {"type":"nominate","seats":[7]},
+      "events": [
+        {"kind":"nominate","phase":"day","day_number":0,"actor_seat":3,"target_seats":[7],"text":null,"metadata":{}}
+      ]
+    },
+    {
+      "action": {"type":"start_vote"},
+      "events": [
+        {"kind":"speaker","phase":"day","day_number":0,"actor_seat":null,"target_seats":[],"text":null,"metadata":{}}
+      ]
+    },
+    {
+      "action": {"type":"vote_for","seats":[1,2,3,4,7]},
+      "events": [
+        {"kind":"vote","phase":"day","day_number":0,"actor_seat":null,"target_seats":[5],"text":null,"metadata":{"voters":[1,2,3,4,7],"auto":[]}}
+      ],
+      "state": {
+        "stage": "vote",
+        "round": {"type":"main","candidates":[5,6,7],"votes":{"5":[1,2,3,4,7]}}
+      }
+    },
+    {
+      "action": {"type":"remove_player","seats":[10]},
+      "events": [
+        {"kind":"player_left","phase":"day","day_number":0,"actor_seat":null,"target_seats":[10],"text":null,"metadata":{"reason":"removed"}}
+      ],
+      "state": {
+        "stage": "vote",
+        "round": {"type":"main","candidates":[5,6,7],"votes":{"5":[1,2,3,4,7]}},
+        "no_vote_day": 1,
+        "alive": [1,2,3,4,5,6,7,8,9]
+      }
+    },
+    {
+      "action": {"type":"vote_for","seats":[]},
+      "events": [
+        {"kind":"vote","phase":"day","day_number":0,"actor_seat":null,"target_seats":[6],"text":null,"metadata":{"voters":[],"auto":[]}},
+        {"kind":"vote","phase":"day","day_number":0,"actor_seat":null,"target_seats":[7],"text":null,"metadata":{"voters":[5,6,8,9],"auto":[5,6,8,9]}},
+        {"kind":"round_closed","phase":"day","day_number":0,"actor_seat":null,"target_seats":[5],"text":null,"metadata":{"outcome":"leave","leaders":[5]}},
+        {"kind":"player_left","phase":"day","day_number":0,"actor_seat":null,"target_seats":[5],"text":null,"metadata":{"reason":"voted"}}
+      ],
+      "state": {
+        "stage": "best_move",
+        "leaving": [5],
+        "alive": [1,2,3,4,6,7,8,9],
+        "zero_departures": [10,5]
+      }
+    },
+    {
+      "action": {"type":"best_move","seats":[1,3,4]},
+      "events": [
+        {"kind":"best_move","phase":"day","day_number":0,"actor_seat":5,"target_seats":[1,3,4],"text":null,"metadata":{"no_points":true}}
+      ]
+    },
+    {
+      "action": {"type":"finish_leaving"},
+      "events": [
+        {"kind":"leaving_closed","phase":"day","day_number":0,"actor_seat":5,"target_seats":[],"text":null,"metadata":{}}
+      ]
+    },
+    {
+      "action": {"type":"shoot","seats":[9]},
+      "events": [
+        {"kind":"shot","phase":"night","day_number":0,"actor_seat":null,"target_seats":[9],"text":null,"metadata":{}},
+        {"kind":"player_left","phase":"night","day_number":0,"actor_seat":null,"target_seats":[9],"text":null,"metadata":{"reason":"killed"}}
+      ]
+    },
+    {
+      "action": {"type":"don_check"},
+      "events": [
+        {"kind":"don_check","phase":"night","day_number":0,"actor_seat":1,"target_seats":[],"text":null,"metadata":{"result":null}}
+      ]
+    },
+    {
+      "action": {"type":"sheriff_check"},
+      "events": [
+        {"kind":"sheriff_check","phase":"night","day_number":0,"actor_seat":2,"target_seats":[],"text":null,"metadata":{"result":null}},
+        {"kind":"night_closed","phase":"night","day_number":0,"actor_seat":null,"target_seats":[],"text":null,"metadata":{}}
+      ]
+    },
+    {
+      "action": {"type":"best_move"},
+      "events": [
+        {"kind":"best_move","phase":"day","day_number":1,"actor_seat":9,"target_seats":[],"text":null,"metadata":{"no_points":true}}
+      ]
+    },
+    {
+      "action": {"type":"finish_leaving"},
+      "events": [
+        {"kind":"leaving_closed","phase":"day","day_number":1,"actor_seat":9,"target_seats":[],"text":null,"metadata":{}}
+      ],
+      "state": {
+        "stage": "speech",
+        "speaker": 2,
+        "day": 1
+      }
+    },
+    {
+      "action": {"type":"set_speaker","seats":[2]},
+      "events": [
+        {"kind":"speaker","phase":"day","day_number":1,"actor_seat":2,"target_seats":[],"text":null,"metadata":{}}
+      ]
+    },
+    {
+      "action": {"type":"nominate","seats":[8]},
+      "events": [
+        {"kind":"nominate","phase":"day","day_number":1,"actor_seat":2,"target_seats":[8],"text":null,"metadata":{}}
+      ]
+    },
+    {
+      "action": {"type":"start_vote"},
+      "events": [
+        {"kind":"speaker","phase":"day","day_number":1,"actor_seat":null,"target_seats":[],"text":null,"metadata":{}},
+        {"kind":"vote_skipped","phase":"day","day_number":1,"actor_seat":null,"target_seats":[],"text":null,"metadata":{"reason":"cancelled"}}
+      ],
+      "state": {
+        "stage": "night_shot",
+        "day": 1
+      }
+    }
+  ],
+  "state": {
+    "stage": "night_shot",
+    "day": 1,
+    "speaker": null,
+    "first_speaker": 2,
+    "candidates": [8],
+    "nominated_by": {"2":8},
+    "round": null,
+    "leaving": [],
+    "no_vote_day": 1,
+    "alive": [1,2,3,4,6,7,8],
+    "out": {"5":{"reason":"voted","sanction":null},"9":{"reason":"killed","sanction":null},"10":{"reason":"removed","sanction":null}},
+    "fouls": {},
+    "tech": {},
+    "roles": {"1":"don","2":"sheriff","3":"mafia","4":"mafia","5":"peace","6":"peace","7":"peace","8":"peace","9":"peace","10":"peace"},
+    "zero_departures": [10,5],
+    "pending_result": null,
+    "draw_suggested": false,
+    "deal": {"mode":null,"shot":null,"sheriff":null,"text":null},
+    "result": null
+  }
+}

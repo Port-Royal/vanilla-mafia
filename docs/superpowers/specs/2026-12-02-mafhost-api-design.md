@@ -408,7 +408,8 @@ Notes for the port, all current behaviour:
   conformance fixture for behaviour that did not change.
 - It is defined once in Ruby (`GameProtocolEvent::RULES_VERSION`) and once in `machine.js` (`export const
   RULES_VERSION`). The conformance fixtures (gh-1278) carry it in their schema; Vitest checks the JS constant against
-  the fixtures and RSpec checks the Ruby one, so a bump that skips a side fails CI.
+  the fixtures and RSpec checks the Ruby one, so a bump that skips a side fails CI. The fixtures and their format live
+  in `spec/fixtures/live_protocol/conformance/` (`README.md` there); MafHost copies that folder by tag.
 - The server returns it in the game details and the journal. Every API write (`POST events`, `DELETE actions`,
   `PUT host_state`) sends it at the top level of the body (for DELETE, as the `rules_version` query parameter).
 - A write with another version is refused with `409 rules_version_mismatch` and `details: {server: 2, client: 1}`,

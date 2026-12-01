@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "rules_version": 1,
+  "title": "Roles already on the protocol form are taken as they are",
+  "rules": "When the form already holds one don, one sheriff, two mafia and six peace, the roles step can confirm them without typing seats. previous_roles keeps what the form had, for undo.",
+  "players": [
+    {"seat":1,"role_code":"peace"},
+    {"seat":2,"role_code":"don"},
+    {"seat":3,"role_code":"peace"},
+    {"seat":4,"role_code":"peace"},
+    {"seat":5,"role_code":"mafia"},
+    {"seat":6,"role_code":"sheriff"},
+    {"seat":7,"role_code":"peace"},
+    {"seat":8,"role_code":"mafia"},
+    {"seat":9,"role_code":"peace"},
+    {"seat":10,"role_code":"peace"}
+  ],
+  "steps": [
+    {
+      "action": {"type":"finish_deal","mode":"static"},
+      "events": [
+        {"kind":"deal","phase":"deal","day_number":0,"actor_seat":null,"target_seats":[],"text":null,"metadata":{"mode":"static","shot":null}}
+      ]
+    },
+    {
+      "action": {"type":"assign_roles"},
+      "events": [
+        {"kind":"roles","phase":"deal","day_number":0,"actor_seat":null,"target_seats":[],"text":null,"metadata":{"roles":{"1":"peace","2":"don","3":"peace","4":"peace","5":"mafia","6":"sheriff","7":"peace","8":"mafia","9":"peace","10":"peace"},"previous_roles":{"1":"peace","2":"don","3":"peace","4":"peace","5":"mafia","6":"sheriff","7":"peace","8":"mafia","9":"peace","10":"peace"}}}
+      ]
+    }
+  ],
+  "state": {
+    "stage": "speech",
+    "day": 0,
+    "speaker": 1,
+    "first_speaker": 1,
+    "candidates": [],
+    "nominated_by": {},
+    "round": null,
+    "leaving": [],
+    "no_vote_day": null,
+    "alive": [1,2,3,4,5,6,7,8,9,10],
+    "out": {},
+    "fouls": {},
+    "tech": {},
+    "roles": {"1":"peace","2":"don","3":"peace","4":"peace","5":"mafia","6":"sheriff","7":"peace","8":"mafia","9":"peace","10":"peace"},
+    "zero_departures": [],
+    "pending_result": null,
+    "draw_suggested": false,
+    "deal": {"mode":"static","shot":null,"sheriff":null,"text":null},
+    "result": null
+  }
+}

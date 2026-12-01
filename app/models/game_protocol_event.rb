@@ -1,4 +1,8 @@
 class GameProtocolEvent < ApplicationRecord
+  # The version of the live protocol rules and of the events they write, the same number as
+  # RULES_VERSION in machine.js; the conformance fixtures in spec/fixtures/live_protocol/conformance
+  # carry it, so a bump on one side only fails CI.
+  RULES_VERSION = 1
   KINDS = %w[
     roles deal speaker suspect red team check_request claim shown_check nominate nomination_cancelled note vote
     round_closed round_cancelled vote_skipped leaving_closed shot miss_shot don_check sheriff_check night_closed best_move

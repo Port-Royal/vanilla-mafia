@@ -1,6 +1,11 @@
 // The rules of the game. An action of the judge becomes events, and the state is always the replay
 // of the journal. No DOM and no network here, so the module runs in the browser and in tests alike.
 
+// The version of these rules and of the events they write, the same number as
+// GameProtocolEvent::RULES_VERSION. Bump both, and the conformance fixtures, on any change MafHost
+// has to follow (see spec/fixtures/live_protocol/conformance/README.md).
+export const RULES_VERSION = 1
+
 const TABLE_SIZE = 10
 const ROLE_SET = { don: 1, sheriff: 1, mafia: 2 }
 const SPEECH_NOTES = { suspect: "suspect", red: "red", team: "team", check_request: "check_request" }
