@@ -189,9 +189,10 @@ class Judge::ProtocolsController < ApplicationController
   end
 
   # A finished game keeps its live protocol for the judge filling the scores. The texts are the
-  # live screen's, summary included, since the game is over.
+  # live screen's, summary included, since the game is over. The stored result decides: after a
+  # failed save @game carries the submitted one.
   def load_live_log
-    return if @game.in_progress?
+    return if @game.attribute_in_database(:result) == "in_progress"
 
     events = @game.game_protocol_events.order(:position)
     return if events.empty?
