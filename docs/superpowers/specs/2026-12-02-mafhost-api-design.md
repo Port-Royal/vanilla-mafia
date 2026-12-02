@@ -129,7 +129,8 @@ Games are not owned by a user (the `judge` field is free text), so every judge s
 }
 ```
 
-`writer` is `null` when nobody leads the game (see "One writer per game").
+`writer` is `null` when the game never had a writer; a released claim is shown with `released_at` and leads nothing
+(see "One writer per game").
 
 ### GET /api/v1/games/:slug
 
@@ -198,7 +199,9 @@ incremental read. `position` orders events but is not a revision counter: an und
 event reuses it, and a delete from the middle leaves a gap. The client compares journals by `client_id`.
 
 The response carries an `ETag`; `If-None-Match` with the current one answers 304. A client polling in read-only mode
-should use it.
+should use it. The ETag is a digest of `rules_version`, `result` and the `client_id`s in position order. It is not
+built from the event count, the last position or `updated_at`: an undo followed by a new event keeps the count and the
+last position, and the ETag must still change. Events are never edited, so their `client_id`s and order are enough.
 
 ### POST /api/v1/games/:slug/events
 
@@ -238,13 +241,15 @@ Response `200`:
 
 Behaviour, the same as `Judge::LiveProtocolEventsController#create` today (gh-1276 extracts it into shared code):
 
-- Under a lock on the game row, events whose `client_id` the game already has are dropped, duplicates inside the
-  batch are dropped, and the rest are saved in array order, each at the next position.
+- Under a lock on the game row, events whose `client_id` the game already knows are dropped, duplicates inside the
+  batch are dropped, and the rest are saved in array order, each at the next position. A `client_id` is known when an
+  event with it exists or when it was deleted by an undo (see "Deleted client ids" under `DELETE actions`).
 - Each saved event goes through `SyncProtocolEventService.apply`, so roles, statuses, best move seats and the result
   land in the fields the overlay lives on, and the overlay broadcasts (`nominees`, `shots`, `checks`, `fouls`,
   `participation`) go out after commit, as for the web.
 - The batch is atomic: one invalid event rolls back the whole batch.
-- `saved` lists every distinct `client_id` of the batch, the ones saved now and the ones the server already had.
+- `saved` lists every distinct `client_id` of the batch, the ones saved now and the ones the server already knew
+  (including deleted ones: for the client they are done, there is nothing left to send).
 - A batch holds at most 500 events (`422 batch_too_large`). A client with a longer backlog sends it in order, in
   several requests.
 - The order inside a batch and across batches is the client's order. The client sends one request at a time per
@@ -265,6 +270,20 @@ broadcasts as for a write. `Ctrl+Z` on the web is this call with the last action
   on. The rule is `GameProtocolEvent.removable_group?`: the group holds the last event by position, or every event is
   one of `suspect`, `red`, `team`, `check_request`, `claim`, `shown_check`, `note`, `will`, `best_move`, or a
   `nominate` of a day that has no `vote` yet.
+- `422 action_not_removable` with `details.reason: "game_finished"`: the action holds a `game_finished` event. While
+  the game is finished this is `409 game_finished`; it can still happen after the result was reset to `in_progress` in
+  the protocol form, because `game_finished` is never reverted (`SyncProtocolEventService::RevertForbidden`, which the
+  web answers with a bare 422 today). The other reason is `"depended_on"` (the rule above).
+
+**Deleted client ids.** Deleted events are destroyed, so without a trace a late duplicate of the `POST` that wrote them
+would write them again: the client posts A, times out, retries as A' (saved), undoes the action, and then the original
+A, still queued at the proxy or in Puma, is processed and re-inserts the undone events. "One request in flight" does
+not help, because the client counts A as answered by A'. So the delete records the `client_id` of every deleted event
+in a per-game tombstone table (`game_protocol_tombstones`: `game_id`, `client_id`, `action_id`, `deleted_at`, unique
+on `game_id` + `client_id`), in the same transaction. The batch write treats a tombstoned `client_id` as known: it is
+dropped, listed in `saved`, and counts for "nothing new". Tombstones live as long as the game. A redo after an undo is
+a new judge action with new ids (`machine.js` always draws fresh ones), so it is never blocked by a tombstone. The web
+controller shares this logic (gh-1276), so the same hole closes for the web send queue.
 
 ### POST /api/v1/games/:slug/writer and DELETE
 
@@ -283,8 +302,8 @@ emits the same events for the same judge actions; the conformance fixtures (gh-1
 
 | Field | Type | Rule |
 |---|---|---|
-| `client_id` | string, ≤ 64 chars | Required. Unique per game. A random UUID per event; the idempotency key. |
-| `action_id` | string, ≤ 64 chars | Required. Shared by all events of one judge action, including the consequences the rules add (auto votes, `night_closed`, `vote_skipped`…). The unit of undo. |
+| `client_id` | string, ≤ 64 chars (new check, gh-1276) | Required. Unique per game. A random UUID per event; the idempotency key. |
+| `action_id` | string, ≤ 64 chars (new check, gh-1276) | Required. Shared by all events of one judge action, including the consequences the rules add (auto votes, `night_closed`, `vote_skipped`…). The unit of undo. |
 | `kind` | string | One of the kinds below. |
 | `phase` | string | `deal`, `day` or `night`: the stage the game was in when the event was written. |
 | `day_number` | integer ≥ 0 | The day being played. The night after day N carries N, so the first night (`Ночь 1`) is 0. |
@@ -328,13 +347,35 @@ for (422); everything else is the client's rules.
 | `leaving_closed` | day | the leaving player | `[]` | null | `{}` | |
 | `foul`, `tech` | any but deal | null | `[seat]` | null | `{}` | exactly one seat |
 | `sanction_cancelled` | any but deal | null | `[seat]` | null | `{sanction: "foul"\|"tech"}` | one seat, sanction valid |
-| `player_left` | any | null | `[seat]` | null | `{reason: "killed"\|"voted"\|"removed", sanction?: "foul"\|"tech"}` | reason valid, target present |
-| `player_restored` | any | null | `[seat]` | null | `{}` | target present |
-| `game_finished` | any | null | `[]` | null | `{result: "peace_victory"\|"mafia_victory"\|"draw"}` | result valid |
+| `player_left` | any but deal | null | `[seat]` | null | `{reason: "killed"\|"voted"\|"removed", sanction?: "foul"\|"tech"}` | reason valid, target present |
+| `player_restored` | any but deal | null | `[seat]` | null | `{}` | target present |
+| `game_finished` | any but deal | null | `[]` | null | `{result: "peace_victory"\|"mafia_victory"\|"draw"}` | result valid |
 
-Every kind: `client_id` and `action_id` present, `client_id` unique in the game, `kind` and `phase` known,
-`day_number` a non-negative integer, `actor_seat` null or a seat, `target_seats` an array of seats, `metadata` an
-object.
+"Any but deal" is what `machine.js` allows (sanctions, removals and `finishGame` refuse in `DEAL_STAGES`); shots and
+vote departures in practice come only at night and by day. The server checks only that `phase` is known, not that it
+fits the kind.
+
+Every kind: `client_id` and `action_id` present and at most 64 characters (the length is a new check, gh-1276; the
+columns are unbounded today), `client_id` unique in the game, `kind` and `phase` known, `day_number` a non-negative
+integer, `actor_seat` null or a seat, `target_seats` an array of seats, `metadata` an object.
+
+**Server prerequisites (gh-1276).** The shared write path reaches `SyncProtocolEventService#write`, which looks the
+seat up with `game_participations.find_by!(seat:)`. Two gaps, harmless while only the web page wrote, become reachable
+from any token holder and must be closed by model validations before the API ships, so they answer `422 event_invalid`
+with field errors instead of a bare `RecordNotFound` or a wrong write:
+
+- `best_move` with `actor_seat: null` matches an unseated participation (`seat` nil) and writes `best_move_seats` on
+  it. New check: `best_move` requires `actor_seat` (`actor_seat: ["blank"]`).
+- A `roles` key, a `player_left` / `player_restored` target, or a `best_move` actor on an empty seat raises
+  `RecordNotFound`. New check: those seats must be seated in the game (`metadata: ["not_seated"]`,
+  `target_seats: ["not_seated"]`, `actor_seat: ["not_seated"]`).
+- A `roles` value that is not a role code fails on the foreign key (`InvalidForeignKey`). New check: every value of
+  `metadata.roles` is a role code or null (`metadata: ["invalid"]`).
+
+With these, the table above gains "actor required" and "seat occupied" for `best_move`, and "seats occupied" for
+`roles`, `player_left` and `player_restored`. Any refusal the shared path still raises outside validation (a
+`RecordNotFound` or `InvalidForeignKey` that slips through) is answered `422 event_invalid` with
+`errors: {base: ["rejected"]}`, never 500.
 
 Notes for the port, all current behaviour:
 
@@ -382,10 +423,11 @@ The client may send any write again until it gets an answer, and must get the sa
 
 | Retried request | First one arrived | Answer |
 |---|---|---|
-| `POST events` | yes, all events known | `200`, `saved` lists them, even if the game is finished meanwhile, the writer changed or `rules_version` moved on |
+| `POST events` | yes, all events known (saved or deleted since) | `200`, `saved` lists them, even if the game is finished meanwhile, the writer changed or `rules_version` moved on |
 | `DELETE actions/:id` | yes | `204` (nothing left with that `action_id`) |
-| `POST writer` | yes | `200`, the client is the writer |
-| `PUT host_state` | yes | `200`, same state (`sent_at` not newer, see "Host state") |
+| `POST writer` with `take_over: true` | yes | `200`, the client is the writer |
+| `POST writer` with `take_over: false` | yes | `200` while the client is still the writer; `409 writer_conflict` if someone took over in between, which the client must learn anyway |
+| `PUT host_state` | yes | `200` with `"applied": false` while the stored state is still the sender's (same writer, `sent_at` not newer); once another writer has stored a state, the retry is judged as a new write (`409 writer_conflict` or `game_finished`), which is harmless because the host state is a last value, not a record |
 
 The rule behind the first row: the game state, the writer and the version only matter when the request would change
 something. This is how the web controller already decides "finished" (`save_new_events`), and the API extends it to
@@ -408,17 +450,22 @@ Client guidance:
 | 409 | `game_finished` | a write that would change a finished game | `{result}` |
 | 409 | `writer_conflict` | a write from a client that is not the writer | `{writer}` (shape under "One writer per game") |
 | 409 | `rules_version_mismatch` | a write with another `rules_version` | `{server, client}` |
-| 422 | `event_invalid` | an event failed validation; nothing of the batch was saved | `{client_id, index, errors: {field: [codes]}}` |
+| 422 | `event_invalid` | an event failed validation, or the shared write path refused it (see "Server prerequisites"); nothing of the batch was saved | `{client_id, index, errors: {field: [codes]}}`; codes are Rails error types (`blank`, `invalid`, `inclusion`, `too_long`, `taken`) plus `not_seated`; `base: ["rejected"]` for a refusal outside validation |
 | 422 | `batch_too_large` | more than 500 events | `{limit: 500}` |
-| 422 | `action_not_removable` | delete of an action later events depend on | `{action_id}` |
+| 422 | `action_not_removable` | delete of an action later events depend on, or of an action holding `game_finished` | `{action_id, reason: "depended_on"\|"game_finished"}` |
 | 422 | `invalid_host_state` | host state fails validation | `{errors}` |
 | 422 | `rules_version_required` | write without `rules_version` | |
 | 400 | (Rails default) | body is not JSON | |
 
 Precedence for a write: authentication (401), access and game (404), request shape (`rules_version_required`,
 `batch_too_large`), then, under the game lock: "nothing new" (200 / 204), `rules_version_mismatch`, finished game,
-writer, validation. A batch is "nothing new" when the server already has every `client_id` in it; a delete, when no
-event has the `action_id`.
+writer, validation. "Nothing new" is:
+
+- a batch: the server already knows every `client_id` in it (saved or tombstoned);
+- a delete: no event has the `action_id`;
+- a host state: the stored state has the same writer and a `sent_at` not older than the request's (`200`,
+  `"applied": false`);
+- a writer claim: the sender already is the writer (`200`).
 
 An invalid event example:
 
@@ -450,11 +497,17 @@ The web endpoint keeps its own body (`{errors: [message]}`) and status codes; on
 Only one source writes a game's journal at a time: the web live protocol in one browser, or one MafHost device
 (gh-1277).
 
-- **Writer identity.** An API writer is a token (so one device). A web writer is one browser page instance of
-  `/judge/protocols/:slug/live`, identified by a random id the page keeps for its life (details in gh-1277). Two tokens
-  of the same user are two writers.
+- **Writer identity.** An API writer is a token (so one device). A web writer is one browser's web session of
+  `/judge/protocols/:slug/live`: a random id kept per game in `localStorage`, next to the send queue it owns (details
+  in gh-1277). A reload, a tab crash or a browser restart reads the same id back, so the page resumes as the same
+  writer and sends its persisted queue normally. Tabs of the same browser share the id, as they already share the
+  queue. Clearing the site data drops both the id and the queue. Two tokens of the same user are two writers.
 - **Claim.** A write (`POST events`, `DELETE actions`, `PUT host_state`) to a game nobody leads claims it for the
-  sender. The explicit `POST /writer` claims without writing, so MafHost can lock the game when the host opens it.
+  sender, but only when the sender was the last writer of the game or the game never had one. A released claim stays on
+  record (`released_at`) for that purpose. A client that lost the claim therefore cannot win it back by an implicit
+  write after the new writer released: its write gets `409 writer_conflict` with the released writer in `details`, and
+  it must claim explicitly. The explicit `POST /writer` claims without writing, so MafHost can lock the game when the
+  host opens it.
 - **Conflict.** A write from anyone but the writer is `409 writer_conflict`, unless it changes nothing (see
   "Idempotency").
 - **Take over.** `POST /writer` with `{"take_over": true}` always succeeds for an authorized user and makes the sender
@@ -487,12 +540,16 @@ Only one source writes a game's journal at a time: the web live protocol in one 
 ```
 
 `writer.kind` is `api_token` (with `device`, the token's name) or `web`; `user` is the user's display name. `you` is
-true when the requesting token is the writer.
+true when the requesting token is the writer. `released_at` is present (and not null) when the claim on record was
+released; such a writer leads nothing.
 
-**After losing the claim.** The old writer's next write gets `409 writer_conflict`. Its unsent events were never
-part of the journal and the new writer has moved on from the server's journal, so the old writer must not take back and
-resend blindly: it stops writing, shows who leads, and if the host takes over again, it reads the journal, replays it
-and discards its unsent queue (the host redoes what is missing). The web page does the same in gh-1277.
+**After losing the claim.** The queue is discarded only when another writer actually took the game, never because of
+a reload or a new page instance (those keep the writer id, see above). The old writer learns it from a
+`409 writer_conflict` whose `details.writer` is not itself (`you: false`). Its unsent events were never part of the
+journal and the new writer has moved on from the server's journal, so it must not take back and resend blindly: it
+stops writing, shows who leads, and if the host takes over again (`POST /writer`, with `take_over: true` while someone
+leads, or plain after a release), it reads the journal, replays it and discards its unsent queue (the host redoes what
+is missing). The web page does the same in gh-1277.
 
 **Read-only mode.** A client that is not the writer may read the game and the journal. MafHost polls
 `GET /events` with `If-None-Match` no more often than every 5 s while it shows a game it does not lead. The web page
@@ -517,9 +574,11 @@ part of the journal and has no effect on the game record.
 - `phase`: `deal`, `day`, `night` or `pause` (technical pause). Required.
 - `timer`: `null` when no timer is shown, else `mode` (string, see open questions), `remaining_ms` (0..`total_ms`),
   `total_ms` (> 0), `running` (boolean).
-- `sent_at`: the phone's clock at sending. Used only to order states from the same device: a state whose `sent_at` is
-  not newer than the stored one is ignored (`200` with `"applied": false`), so a late retry cannot roll the overlay
-  back.
+- `sent_at`: the sender's clock at sending. Used only to order states from the same writer. The server stores the
+  writer with the state; when the stored state has the same writer and a `sent_at` not older than the request's, the
+  request is ignored (`200` with `"applied": false`), so a late retry cannot roll the overlay back. A state from
+  another writer than the stored one (after a take over) is always applied and replaces the stored writer, so a new
+  device whose clock is behind the old one's does not freeze the overlay on the old timer.
 
 Response `200`:
 
@@ -532,7 +591,8 @@ Response `200`:
 - Writer rules apply (it is a write). A finished game refuses it with `409 game_finished`.
 - **No cross-device clocks.** The overlay starts ticking from its own clock at the moment the broadcast arrives. On
   page load it gets the stored state with `age_ms = now - received_at` computed by the server and subtracts it from
-  `remaining_ms` when running. The phone's `sent_at` is never compared with another clock.
+  `remaining_ms` when running. A `sent_at` is only ever compared with an earlier `sent_at` of the same writer, never
+  with the server's clock or another device's.
 - **No per-tick traffic.** MafHost sends a state on every change (phase, timer start, pause, reset, mode) and, while a
   timer runs or a phase lasts, a heartbeat with the current state every 30 s. The overlay hides the block when the last
   state is older than 90 s. The exact numbers are confirmed in gh-1280.
@@ -569,6 +629,8 @@ the owner before they are built:
   shows on `409 writer_conflict`.
 - gh-1280: the phase and timer block on the overlay and its `hide_*` display toggle.
 - gh-1281: the phase → OBS scene mapping per table and the optional "game finished" scene.
+- gh-1279: the help page on running a game from MafHost (tokens, connecting MafHost, claim and take over, offline
+  work).
 
 Only the payloads they consume are fixed here: the `writer` object, the `host_state` broadcast, the 409 bodies.
 
@@ -578,18 +640,30 @@ Only the payloads they consume are fixed here: the `writer` object, the `host_st
 |---|---|
 | gh-1274 | Tokens, `Authorization: Bearer`, the 401/404 table, `last_used_at`. |
 | gh-1275 | `GET /games`, `GET /games/:slug`, `GET /games/:slug/events` (with `rules_version`, `ETag`). |
-| gh-1276 | `POST /events`, `DELETE /actions/:id`, finishing through `game_finished`, `rules_version` checks, logic shared with the web controller. |
-| gh-1277 | Writer claim, take over, release, `writer_conflict`, the judge-only channel, the read-only web page. |
+| gh-1276 | `POST /events`, `DELETE /actions/:id`, finishing through `game_finished`, `rules_version` checks, logic shared with the web controller, the deleted client id tombstones, the "Server prerequisites" validations and the 64-character limit. |
+| gh-1277 | Writer claim (implicit and explicit, released claims on record), take over, release, `writer_conflict` on every write endpoint that exists by then, the web writer id in `localStorage`, the judge-only channel, the read-only web page. |
 | gh-1278 | Conformance fixtures carrying `rules_version`; Vitest and RSpec checks against the constants. |
-| gh-1280 | `PUT /host_state`, storage, broadcast, overlay block. |
+| gh-1279 | Help page: tokens, connecting MafHost, claim and take over, offline work. |
+| gh-1280 | `PUT /host_state`, storage with its writer, broadcast, overlay block. Depends on gh-1277 as well as gh-1274 (the issue must be updated): the host state ordering keys on the writer. |
 | gh-1281 | Scene switching from the broadcast phase. |
+
+**Before gh-1277 lands.** gh-1276 ships ahead of the writer claim. Until gh-1277, the write endpoints have no writer
+check and no implicit claim, exactly as the web page today: any authorized client may write, and the `writer_conflict`
+rows do not apply yet. MafHost must not be used to lead a live game alongside the web page until gh-1277 is deployed.
+gh-1277 then adds the writer check to `POST events` and `DELETE actions`, and gh-1280 builds `PUT host_state` with it
+from the start.
 
 ## Testing
 
 Request specs per endpoint: each row of the auth table; each error code; a retry after a lost response for `POST
 events`, `DELETE actions`, `POST writer` and `PUT host_state`, including a retry after the game finished, after a take
-over and after a version bump; batch atomicity; ordering inside a batch; the removable-group rule; the broadcasts of an
-API write equal those of the same web write. A system spec with two writers (web and API) and a take over (gh-1277).
+over and after a version bump; a `POST`, a `DELETE` of its action, then a replay of the same `POST` that writes
+nothing back; an undo followed by a new event changes the ETag; batch atomicity; ordering inside a batch; the
+removable-group rule and deleting a `game_finished` action after a form reset; each "Server prerequisites" refusal as
+`event_invalid` (no 500, no write on an unseated participation); a host state from a new writer with an older `sent_at`
+is applied; an implicit claim after a take over and release is refused; the broadcasts of an API write equal those of
+the same web write. A system spec with two writers (web and API) and a take over, and a web reload that resumes as the
+same writer and sends its queue (gh-1277).
 Evilution per project rules on the new models, services and controllers (`--spec` to the request specs).
 
 ## Decisions
@@ -604,11 +678,19 @@ Evilution per project rules on the new models, services and controllers (`--spec
 - **Rules version** is one integer for the rules and the event contract together, exact match on write, guarded by the
   conformance fixtures. Reads are never blocked by it.
 - **Claim model.** Implicit claim on the first write, explicit claim and take over through `/writer`, no expiry, no
-  lease renewal. Writer = token or web page instance, not user.
+  lease renewal. Writer = token or a browser's web session (id per game in `localStorage`), not user and not page
+  instance, so a reload does not lose the queue. An implicit claim only by the last writer; a displaced writer claims
+  explicitly.
+- **Undo tombstones.** Deleted `client_id`s stay known in a per-game tombstone table, so a late duplicate `POST` cannot
+  resurrect undone events. Rejected: soft-deleting events (every journal read, replay and position rule would have to
+  skip them).
+- **ETag** is a digest of `rules_version`, `result` and the ordered `client_id`s. Rejected: count or last position
+  (unchanged by undo + new event); a stored journal revision (a column to keep in step with every write path, including
+  the form).
 - **Status codes.** 409 for "the request is fine but the game's state refuses it" (finished, another writer, another
   rules version); 422 for "this request is wrong" (invalid event, not removable, too large).
-- **Host state** is a single last-value per game, outside the journal, ordered by the device's `sent_at`, with
-  heartbeat-based staleness and overlay-side ticking.
+- **Host state** is a single last-value per game with its writer, outside the journal, ordered by `sent_at` within one
+  writer and replaced unconditionally on a writer change, with heartbeat-based staleness and overlay-side ticking.
 
 ## Open questions
 
