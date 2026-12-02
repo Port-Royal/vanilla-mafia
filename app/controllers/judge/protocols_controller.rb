@@ -200,7 +200,7 @@ class Judge::ProtocolsController < ApplicationController
   end
 
   def participations_params
-    permitted_keys = (1..10).map { |i| [ i.to_s, [ :player_name, :role_code, :plus, :minus, :best_move, :first_shoot, :notes, :status, { best_move_seats: [] } ] ] }
+    permitted_keys = (1..10).map { |i| [ i.to_s, [ :player_name, :role_code, :plus, :minus, :best_move, :notes, :status ] ] }
     params.require(:participations).permit(permitted_keys.to_h)
   end
 
@@ -236,7 +236,6 @@ class Judge::ProtocolsController < ApplicationController
       gp.plus = attrs[:plus].presence
       gp.minus = attrs[:minus].presence
       gp.best_move = attrs[:best_move].presence
-      gp.first_shoot = attrs[:first_shoot] == "1"
       gp.notes = attrs[:notes].presence
       gp.status = attrs[:status] if GameParticipation.statuses.key?(attrs[:status].to_s)
       gp

@@ -881,4 +881,78 @@ describe("ProtocolAutosaveController", () => {
       expect(status().textContent).toBe("")
     })
   })
+
+  // Autosave takes no list fields: the protocol form has none.
+  describe("on a participation field posted as a list", () => {
+    let fetchMock
+
+    beforeEach(async () => {
+      fetchMock = vi.fn(() => new Promise(() => {}))
+      vi.stubGlobal("fetch", fetchMock)
+      document.querySelector("form").insertAdjacentHTML("beforeend",
+        '<input name="participations[1][best_move_seats][]" value="3">')
+      toggle().click()
+      document.querySelector("[name='participations[1][best_move_seats][]']")
+        .dispatchEvent(new Event("change", { bubbles: true }))
+      await settle()
+    })
+
+    it("does not save it", () => {
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+  })
+
+  describe("on fields named outside the game and participation patterns", () => {
+    let fetchMock
+    let errorSpy
+
+    const changeField = async (name) => {
+      document.querySelector("form").insertAdjacentHTML("beforeend", `<input name="${name}" value="1">`)
+      document.querySelector(`[name='${name}']`).dispatchEvent(new Event("change", { bubbles: true }))
+      await settle()
+    }
+
+    beforeEach(() => {
+      fetchMock = vi.fn(() => new Promise(() => {}))
+      vi.stubGlobal("fetch", fetchMock)
+      errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+      toggle().click()
+    })
+
+    afterEach(() => errorSpy.mockRestore())
+
+    describe("when the name only ends like a participation field", () => {
+      beforeEach(() => changeField("old_participations[1][plus]"))
+
+      it("does not save it", () => {
+        expect(fetchMock).not.toHaveBeenCalled()
+      })
+    })
+
+    describe("when the name matches nothing", () => {
+      beforeEach(() => changeField("search"))
+
+      it("ignores it without an error", () => {
+        expect(errorSpy).not.toHaveBeenCalled()
+      })
+    })
+  })
+
+  describe("on a participation field of a two-digit seat", () => {
+    let fetchMock
+
+    beforeEach(async () => {
+      fetchMock = vi.fn(() => new Promise(() => {}))
+      vi.stubGlobal("fetch", fetchMock)
+      document.querySelector("form").insertAdjacentHTML("beforeend", '<input name="participations[10][plus]" value="1">')
+      toggle().click()
+      document.querySelector("[name='participations[10][plus]']").dispatchEvent(new Event("change", { bubbles: true }))
+      await settle()
+    })
+
+    it("sends the whole seat number", () => {
+      expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual(
+        { scope: "participation", seat: "10", field: "plus", value: "1" })
+    })
+  })
 })

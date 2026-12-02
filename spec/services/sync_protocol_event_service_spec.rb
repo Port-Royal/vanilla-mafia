@@ -112,6 +112,67 @@ RSpec.describe SyncProtocolEventService do
       end
     end
 
+    # The player killed on the first night is the first killed (ПУ) of the game page.
+    context "when the player is killed on the first night" do
+      let(:attrs) { { kind: "player_left", phase: "night", day_number: 0, target_seats: [ 2 ], metadata: { "reason" => "killed" } } }
+
+      it "marks the first killed without broadcasting it" do
+        described_class.apply(event)
+
+        expect([ seat_two.reload.first_shoot, sent ]).to eq([ true, [ message.call("killed_by_mafia") ] ])
+      end
+
+      it "leaves the other players unmarked" do
+        described_class.apply(event)
+
+        expect(seat_one.reload.first_shoot).to be false
+      end
+
+      it "unmarks the first killed on revert" do
+        seat_two.update!(first_shoot: true, status: "killed_by_mafia")
+
+        described_class.revert(event)
+
+        expect([ seat_two.reload.first_shoot, sent ]).to eq([ false, [ message.call("alive") ] ])
+      end
+    end
+
+    context "when the player is killed on a later night" do
+      let(:attrs) { { kind: "player_left", phase: "night", day_number: 1, target_seats: [ 2 ], metadata: { "reason" => "killed" } } }
+
+      it "does not mark the first killed" do
+        described_class.apply(event)
+
+        expect(seat_two.reload.first_shoot).to be false
+      end
+
+      it "keeps the first killed mark on revert" do
+        seat_two.update!(first_shoot: true)
+
+        described_class.revert(event)
+
+        expect(seat_two.reload.first_shoot).to be true
+      end
+    end
+
+    context "when the player leaves day zero for another reason" do
+      let(:attrs) { { kind: "player_left", phase: "day", day_number: 0, target_seats: [ 2 ], metadata: { "reason" => "removed" } } }
+
+      it "does not mark the first killed" do
+        described_class.apply(event)
+
+        expect(seat_two.reload.first_shoot).to be false
+      end
+
+      it "keeps the first killed mark on revert" do
+        seat_two.update!(first_shoot: true)
+
+        described_class.revert(event)
+
+        expect(seat_two.reload.first_shoot).to be true
+      end
+    end
+
     context "when several players leave" do
       let(:attrs) { { kind: "player_left", target_seats: [ 1, 2 ], metadata: { "reason" => "voted" } } }
 
