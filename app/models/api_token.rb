@@ -8,6 +8,7 @@ class ApiToken < ApplicationRecord
 
   belongs_to :user
   has_many :game_writers, dependent: :delete_all
+  has_many :game_host_states, dependent: :delete_all
 
   attr_reader :value
 

@@ -68,7 +68,8 @@ RSpec.describe AutosaveGameProtocolService do
           "games_total" => [ "12", 12 ],
           "hide_roles" => [ "1", true ],
           "hide_game_info" => [ "1", true ],
-          "hide_table_info" => [ "1", true ]
+          "hide_table_info" => [ "1", true ],
+          "hide_host_state" => [ "1", true ]
         }.each do |field, (value, stored)|
           it "updates #{field}" do
             result = described_class.call(game: game, scope: "game", field: field, value: value)

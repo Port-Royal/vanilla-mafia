@@ -59,8 +59,8 @@ RSpec.describe "Games#overlay" do
         expect(document.css("#game-overlay.overlay-canvas").size).to eq(1)
       end
 
-      it "renders the left corner and the info block on the right, with nothing in the centre" do
-        expect(header_slots).to eq(%w[overlay-header-start overlay-info])
+      it "renders the left corner, the host state plate in the centre and the info block on the right" do
+        expect(header_slots).to eq(%w[overlay-header-start overlay-host-state overlay-info])
       end
 
       it "puts the nominees above the night block in the left corner" do
@@ -356,7 +356,7 @@ RSpec.describe "Games#overlay" do
 
     context "with display settings" do
       let(:canvas_classes) { response.parsed_body.at_css("#game-overlay")["class"].split }
-      let(:flags) { %w[overlay-canvas--hide-roles overlay-canvas--hide-game-info overlay-canvas--hide-table-info] }
+      let(:flags) { %w[overlay-canvas--hide-roles overlay-canvas--hide-game-info overlay-canvas--hide-table-info overlay-canvas--hide-host-state] }
 
       before do
         game.update!(settings)
@@ -374,7 +374,8 @@ RSpec.describe "Games#overlay" do
       {
         hide_roles: "overlay-canvas--hide-roles",
         hide_game_info: "overlay-canvas--hide-game-info",
-        hide_table_info: "overlay-canvas--hide-table-info"
+        hide_table_info: "overlay-canvas--hide-table-info",
+        hide_host_state: "overlay-canvas--hide-host-state"
       }.each do |setting, css_class|
         context "when #{setting} is on" do
           let(:settings) { { setting => true } }
@@ -382,6 +383,57 @@ RSpec.describe "Games#overlay" do
           it "marks the canvas with #{css_class} only" do
             expect(canvas_classes & flags).to eq([ css_class ])
           end
+        end
+      end
+    end
+
+    # The page renders the plate hidden; game_overlay_controller.js fills it from the stored state and ticks the timer.
+    context "with the host state" do
+      let(:canvas) { response.parsed_body.at_css("#game-overlay") }
+      let(:plate) { response.parsed_body.at_css("#overlay-host-state") }
+      let(:labels) { JSON.parse(canvas["data-game-overlay-host-state-labels-value"]) }
+
+      context "when MafHost reported one" do
+        let(:now) { Time.utc(2026, 12, 2, 18, 21) }
+        let(:timer) { { "mode" => "speech", "remaining_ms" => 42_000, "total_ms" => 60_000, "running" => true } }
+
+        before do
+          travel_to now
+          create(:game_host_state, game:, phase: "day", timer:, speaker_seat: 2, sent_at: now - 3.seconds, received_at: now - 2.5.seconds)
+          get overlay_game_path(game)
+        end
+
+        it "hands the state over with its age on the server" do
+          expect(JSON.parse(canvas["data-game-overlay-host-state-value"]))
+            .to eq("phase" => "day", "timer" => timer, "speaker_seat" => 2, "age_ms" => 2500)
+        end
+
+        it "renders the plate hidden in the header, between the corners" do
+          expect(response.parsed_body.css(".overlay-header > [id]").map { |block| [ block["id"], block.key?("hidden") ] })
+            .to eq([ [ "overlay-header-start", false ], [ "overlay-host-state", true ], [ "overlay-info", false ] ])
+        end
+      end
+
+      context "when there is none" do
+        before { get overlay_game_path(game) }
+
+        it "hands over an empty state" do
+          expect(canvas["data-game-overlay-host-state-value"]).to eq("{}")
+        end
+
+        it "still renders the hidden plate" do
+          expect(plate.key?("hidden")).to be(true)
+        end
+      end
+
+      context "with the labels" do
+        before { get overlay_game_path(game) }
+
+        it "names the phases and the known timer modes" do
+          expect(labels).to eq(
+            "phases" => { "deal" => "Раздача", "day" => "День", "night" => "Ночь", "pause" => "Техническая пауза" },
+            "modes" => { "speech" => "Речь", "defence" => "Оправдание", "leaving" => "Прощальная речь", "deal" => "Договорка" }
+          )
         end
       end
     end

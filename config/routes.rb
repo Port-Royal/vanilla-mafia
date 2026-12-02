@@ -106,6 +106,7 @@ Rails.application.routes.draw do
           delete "actions/:action_id", to: "game_actions#destroy", as: :action, constraints: { action_id: %r{[^/]+} }, format: false
           post :writer, to: "game_writers#create"
           delete :writer, to: "game_writers#destroy"
+          put :host_state, to: "game_host_states#update"
         end
       end
     end

@@ -577,13 +577,18 @@ part of the journal and has no effect on the game record.
   "rules_version": 2,
   "phase": "day",
   "timer": { "mode": "speech", "remaining_ms": 42000, "total_ms": 60000, "running": true },
+  "speaker_seat": 7,
   "sent_at": "2026-12-02T18:20:31.250Z"
 }
 ```
 
 - `phase`: `deal`, `day`, `night` or `pause` (technical pause). Required.
-- `timer`: `null` when no timer is shown, else `mode` (string, see open questions), `remaining_ms` (0..`total_ms`),
-  `total_ms` (> 0), `running` (boolean).
+- `timer`: `null` when no timer is shown, else `mode` (string, 1..32 characters), `remaining_ms` (integer,
+  0..`total_ms`), `total_ms` (integer > 0), `running` (boolean). Keys beyond these four are dropped. The overlay labels
+  `speech` «Речь», `defence` «Оправдание», `leaving` «Прощальная речь» and `deal` «Договорка»; any other mode (a custom
+  timer) shows no mode label (open question 3, decided by the owner).
+- `speaker_seat`: integer 1..10, or `null` (owner amendment, open question 4). The seat whose speech it is; the overlay
+  highlights that tile while it shows the block and the phase is `day`.
 - `sent_at`: the sender's clock at sending. Used only to order states from the same writer. The server stores the
   writer with the state; when the stored state has the same writer and a `sent_at` not older than the request's, the
   request is ignored (`200` with `"applied": false`), so a late retry cannot roll the overlay back. A state from
@@ -593,21 +598,23 @@ part of the journal and has no effect on the game record.
 Response `200`:
 
 ```json
-{ "applied": true, "host_state": { "phase": "day", "timer": { "mode": "speech", "remaining_ms": 42000, "total_ms": 60000, "running": true }, "sent_at": "2026-12-02T18:20:31.250Z", "received_at": "2026-12-02T18:20:31.410Z" } }
+{ "applied": true, "host_state": { "phase": "day", "timer": { "mode": "speech", "remaining_ms": 42000, "total_ms": 60000, "running": true }, "speaker_seat": 7, "sent_at": "2026-12-02T18:20:31.250Z", "received_at": "2026-12-02T18:20:31.410Z" } }
 ```
 
 - The server stamps `received_at`, keeps the last state per game and broadcasts it on `GameProtocolChannel`:
-  `{scope: "host_state", phase, timer}`.
-- Writer rules apply (it is a write). A finished game refuses it with `409 game_finished`.
+  `{scope: "host_state", phase, timer, speaker_seat}`.
+- Writer rules apply (it is a write). A finished game refuses it with `409 game_finished`. The overlay hides the block
+  once the game is finished, and when the game's `hide_host_state` display setting is on (with the speaker highlight).
 - **No cross-device clocks.** The overlay starts ticking from its own clock at the moment the broadcast arrives. On
   page load it gets the stored state with `age_ms = now - received_at` computed by the server and subtracts it from
   `remaining_ms` when running. A `sent_at` is only ever compared with an earlier `sent_at` of the same writer, never
   with the server's clock or another device's.
 - **No per-tick traffic.** MafHost sends a state on every change (phase, timer start, pause, reset, mode) and, while a
   timer runs or a phase lasts, a heartbeat with the current state every 30 s. The overlay hides the block when the last
-  state is older than 90 s. The exact numbers are confirmed in gh-1280.
+  state is older than 90 s, and shows it again with the next state. The numbers are confirmed by the owner (open
+  question 9).
 - **Safety.** The phase and the timer are what the audience sees in the room anyway; they carry no role, no target and
-  no journal content. The host state does not say whose speech it is (open questions).
+  no journal content. `speaker_seat` says whose speech it is, which the room hears anyway (open question 4).
 
 ## Role and journal safety
 
@@ -619,7 +626,7 @@ protocol spec stay and the API adds nothing to it but the host state:
 - API writes produce exactly the broadcasts web writes produce, through the same shared code: `nominees`, `shots`,
   `fouls`, `participation` statuses and best move, and `checks` and `role_code` only when `Game#roles_public?`.
   `game_finished` reveals the roles through `BroadcastOverlayRolesService` as today.
-- The new broadcast is `{scope: "host_state", phase, timer}`: no seat, no role.
+- The new broadcast is `{scope: "host_state", phase, timer, speaker_seat}`: no role, no target, no journal content.
 - The writer claim (who leads, since when) is judge information and never goes to `GameProtocolChannel`. The read-only
   web page (gh-1277) needs live journal and writer updates; they go through a new channel that requires a signed-in
   user with `can_manage_protocols?` and the `live_protocol` toggle, never through `GameProtocolChannel`.
@@ -654,7 +661,7 @@ Only the payloads they consume are fixed here: the `writer` object, the `host_st
 | gh-1277 | Writer claim (implicit and explicit, released claims on record), take over, release, `writer_conflict` on every write endpoint that exists by then, the web writer id in `localStorage`, the judge-only channel, the read-only web page. |
 | gh-1278 | Conformance fixtures carrying `rules_version`; Vitest and RSpec checks against the constants. |
 | gh-1279 | Help page: tokens, connecting MafHost, claim and take over, offline work. |
-| gh-1280 | `PUT /host_state`, storage with its writer, broadcast, overlay block. Depends on gh-1277 as well as gh-1274 (the issue must be updated): the host state ordering keys on the writer. |
+| gh-1280 | `PUT /host_state` with `speaker_seat`, storage with its writer, broadcast, overlay block with the speaker's tile highlighted, the `hide_host_state` display setting. Depends on gh-1277 as well as gh-1274: the host state ordering keys on the writer, and a host state write goes through the same writer check (`GameWriterService#claim_for_write!`). |
 | gh-1281 | Scene switching from the broadcast phase. |
 
 **Before gh-1277 lands.** gh-1276 ships ahead of the writer claim. Until gh-1277, the write endpoints have no writer

@@ -1,6 +1,7 @@
 import { Controller } from "@hotwired/stimulus"
 import { createConsumer } from "@rails/actioncable"
 import { ObsSceneSwitcher, rememberedPhase, sceneMapping } from "overlay/obs_scenes"
+import { hostStateView } from "overlay/host_state"
 
 // Mirrors Game::TEAMS.
 const TEAMS = { don: "black", mafia: "black", sheriff: "red", peace: "red" }
@@ -9,6 +10,9 @@ const TEAMS = { don: "black", mafia: "black", sheriff: "red", peace: "red" }
 // a name that does not fit even there keeps the minimum and ends in the ellipsis.
 const NAME_FIT_STEP_PERCENT = 5
 const NAME_FIT_MIN_PERCENT = 60
+
+// How often the phase and timer plate redraws while shown: the clock counts down and the state can go stale.
+const HOST_STATE_TICK_MS = 250
 
 export default class extends Controller {
   static values = {
@@ -21,15 +25,19 @@ export default class extends Controller {
     nominees: Array,
     shots: Array,
     checks: Array,
-    phase: String
+    phase: String,
+    hostState: Object,
+    hostStateLabels: Object
   }
-  static targets = ["tile", "photo", "playerName", "roleBadge", "status", "statusIconTemplate", "table", "judge", "tournament", "gameNumber", "bestMove", "nominees", "nomineesList", "night", "nightNumbers", "shotsRow", "shotsCells", "donRow", "donCells", "sheriffRow", "sheriffCells", "fouls"]
+  static targets = ["hostState", "hostStateLabel", "hostStateClock", "hostStateBar", "hostStateProgress", "tile", "photo", "playerName", "roleBadge", "status", "statusIconTemplate", "table", "judge", "tournament", "gameNumber", "bestMove", "nominees", "nomineesList", "night", "nightNumbers", "shotsRow", "shotsCells", "donRow", "donCells", "sheriffRow", "sheriffCells", "fouls"]
 
   connect() {
     this.seatRoles = { ...this.seatRolesValue }
     this.nominees = this.nomineesValue
     this.shots = this.shotsValue
     this.checks = this.checksValue
+    this.phase = this.phaseValue
+    this.receiveHostState(this.hostStateValue, this.hostStateValue.age_ms || 0)
     this.fitNames()
     if (document.fonts) document.fonts.ready.then(() => this.fitNames())
     this.startSceneSwitching()
@@ -55,6 +63,7 @@ export default class extends Controller {
   }
 
   disconnect() {
+    this.stopHostStateTicker()
     if (this.subscription) {
       this.subscription.unsubscribe()
     }
@@ -77,8 +86,51 @@ export default class extends Controller {
     } else if (data.scope === "fouls") {
       this.renderFouls(data.fouls)
     } else if (data.scope === "phase") {
+      this.phase = data.phase
       this.showPhase(data.phase)
+      this.renderHostState()
+    } else if (data.scope === "host_state") {
+      this.receiveHostState(data, 0)
     }
+  }
+
+  // `ageMs`: how long the server has held the state, for the one the page loads with; a broadcast is new.
+  receiveHostState(state, ageMs) {
+    this.hostState = state
+    this.hostStateReceivedAt = Date.now() - ageMs
+    this.renderHostState()
+  }
+
+  // Hidden with no state, a stale one or a finished game; the hide_host_state setting hides it in CSS.
+  renderHostState() {
+    if (!this.hasHostStateTarget) return
+    const view = this.phase === "finished" ? null : hostStateView(this.hostState, Date.now() - this.hostStateReceivedAt, this.hostStateLabelsValue)
+    this.hostStateTarget.hidden = !view
+    this.tileTargets.forEach((tile) => tile.classList.toggle("overlay-tile--speaker", Boolean(view) && parseInt(tile.dataset.seat) === view.speakerSeat))
+    if (!view) {
+      this.stopHostStateTicker()
+      return
+    }
+
+    this.fillHostState(view)
+    this.hostStateTicker ||= setInterval(() => this.renderHostState(), HOST_STATE_TICK_MS)
+  }
+
+  fillHostState(view) {
+    const plate = this.hostStateTarget
+    plate.classList.toggle("overlay-host-state--phase-only", !view.timer)
+    plate.classList.toggle("overlay-host-state--low", view.timer && view.low)
+    plate.classList.toggle("overlay-host-state--paused", view.timer && !view.running)
+    this.hostStateLabelTarget.textContent = view.label
+    this.hostStateClockTarget.hidden = !view.timer
+    this.hostStateBarTarget.hidden = !view.timer
+    this.hostStateClockTarget.textContent = view.timer ? view.clock : ""
+    this.hostStateProgressTarget.style.width = view.timer ? `${view.progress * 100}%` : "0%"
+  }
+
+  stopHostStateTicker() {
+    clearInterval(this.hostStateTicker)
+    this.hostStateTicker = null
   }
 
   // On only when the overlay URL names scenes; see obs_scenes.js.
@@ -100,7 +152,8 @@ export default class extends Controller {
     const displaySettingClasses = {
       hide_roles: "overlay-canvas--hide-roles",
       hide_game_info: "overlay-canvas--hide-game-info",
-      hide_table_info: "overlay-canvas--hide-table-info"
+      hide_table_info: "overlay-canvas--hide-table-info",
+      hide_host_state: "overlay-canvas--hide-host-state"
     }
     if (displaySettingClasses[data.field]) {
       this.element.classList.toggle(displaySettingClasses[data.field], data.value === "1")

@@ -1,7 +1,7 @@
 class AutosaveGameProtocolService
   Result = Data.define(:success, :errors)
 
-  GAME_FIELDS = %w[game_number played_on name result judge competition_id stage_id table_number games_total hide_roles hide_game_info hide_table_info].freeze
+  GAME_FIELDS = %w[game_number played_on name result judge competition_id stage_id table_number games_total hide_roles hide_game_info hide_table_info hide_host_state].freeze
   # The live protocol writes the first killed and the best move seats.
   PARTICIPATION_FIELDS = %w[player_name role_code plus minus best_move notes status].freeze
 

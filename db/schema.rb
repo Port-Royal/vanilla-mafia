@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_02_130000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_02_150100) do
   create_table "action_text_rich_texts", force: :cascade do |t|
     t.text "body"
     t.datetime "created_at", null: false
@@ -246,6 +246,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_130000) do
     t.index ["game_id"], name: "index_game_breakdowns_on_game_id"
   end
 
+  create_table "game_host_states", force: :cascade do |t|
+    t.integer "game_id", null: false
+    t.integer "api_token_id"
+    t.string "phase", null: false
+    t.json "timer"
+    t.integer "speaker_seat"
+    t.datetime "sent_at", null: false
+    t.datetime "received_at", null: false
+    t.index ["api_token_id"], name: "index_game_host_states_on_api_token_id"
+    t.index ["game_id"], name: "index_game_host_states_on_game_id", unique: true
+  end
+
   create_table "game_participations", force: :cascade do |t|
     t.decimal "best_move", precision: 5, scale: 2
     t.json "best_move_seats"
@@ -322,6 +334,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_130000) do
     t.string "slug", null: false
     t.integer "table_number"
     t.datetime "updated_at", null: false
+    t.boolean "hide_host_state", default: false, null: false
     t.index "competition_id, COALESCE(played_on, ''), COALESCE(table_number, 0), game_number", name: "index_games_on_competition_day_table_and_number", unique: true
     t.index ["competition_id"], name: "index_games_on_competition_id"
     t.index ["played_on", "game_number"], name: "index_games_on_played_on_and_game_number"
@@ -550,6 +563,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_130000) do
   add_foreign_key "competitions", "competitions", column: "parent_id"
   add_foreign_key "game_breakdowns", "games"
   add_foreign_key "game_breakdowns", "users", column: "author_id"
+  add_foreign_key "game_host_states", "api_tokens"
+  add_foreign_key "game_host_states", "games"
   add_foreign_key "game_participations", "games"
   add_foreign_key "game_participations", "players"
   add_foreign_key "game_participations", "roles", column: "role_code", primary_key: "code"

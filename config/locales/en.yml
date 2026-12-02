@@ -98,6 +98,7 @@ en:
         hide_roles: "Hide roles"
         hide_game_info: "Hide game number"
         hide_table_info: "Hide table number"
+        hide_host_state: "Hide phase and timer"
         results:
           in_progress: "In progress"
           peace_victory: "Peace victory"
@@ -1002,6 +1003,17 @@ en:
         game_of_total: "%{number}/%{total}"
         tournament: "Tournament"
         judge: "Judge"
+      host_state:
+        phases:
+          deal: "Deal"
+          day: "Day"
+          night: "Night"
+          pause: "Technical pause"
+        modes:
+          speech: "Speech"
+          defence: "Defence"
+          leaving: "Farewell speech"
+          deal: "Deal talk"
       status:
         alive: "Alive"
         killed_by_mafia: "Killed"

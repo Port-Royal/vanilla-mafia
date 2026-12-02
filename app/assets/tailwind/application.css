@@ -246,9 +246,11 @@
     border-radius: var(--overlay-backing-radius);
   }
 
+  /* Three slots: the left corner, the host state plate in the middle and the info block on the right. Each block keeps
+     its column when another is not displayed. */
   .overlay-header {
     display: grid;
-    grid-template-columns: 1fr auto;
+    grid-template-columns: 1fr auto 1fr;
     align-items: start;
     gap: 1em;
   }
@@ -256,6 +258,7 @@
   /* Top-left corner: the nominees above the night block, both on one backing. */
   .overlay-header-start {
     display: grid;
+    grid-column: 1;
     justify-self: start;
     justify-items: start;
     gap: 0.4em;
@@ -266,14 +269,13 @@
     display: none;
   }
 
-  /* Top-right corner: one label column and one value column without visible lines. */
+  /* Top-right corner: labels right-aligned, values left-aligned, one vertical line between the columns. The rows have
+     no gap and pad their cells instead, so the line runs on unbroken whichever rows are shown. */
   .overlay-info {
     display: grid;
     grid-template-columns: auto auto;
-    column-gap: 0.6em;
-    row-gap: 0.15em;
-    /* Stays in the right column when the left corner is not displayed. */
-    grid-column: 2;
+    gap: 0;
+    grid-column: 3;
     justify-self: end;
     font-size: 1.2em;
   }
@@ -295,11 +297,82 @@
   }
 
   .overlay-info-label {
-    opacity: 0.7;
+    color: rgb(255 255 255 / 0.7);
+    text-align: right;
+    padding: 0.07em 0.7em 0.07em 0;
+    border-right: 1px solid rgb(255 255 255 / 0.45);
   }
 
   .overlay-info-value {
     font-weight: 600;
+    text-align: left;
+    padding: 0.07em 0 0.07em 0.7em;
+  }
+
+  /* Top centre: the host's phase and timer from MafHost, filled and shown by the game-overlay controller. */
+  .overlay-host-state {
+    display: flex;
+    grid-column: 2;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.2em;
+    min-width: 16.5em;
+    padding: 0.7em 1.6em 0.9em;
+  }
+
+  .overlay-host-state[hidden],
+  .overlay-host-state-clock[hidden],
+  .overlay-host-state-bar[hidden],
+  .overlay-canvas--hide-host-state .overlay-host-state {
+    display: none;
+  }
+
+  .overlay-host-state-label {
+    font-size: 1.15em;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--color-gold-bright);
+  }
+
+  /* The phase alone: a plate as wide as its name, the name a size up. */
+  .overlay-host-state--phase-only {
+    min-width: 0;
+  }
+
+  .overlay-host-state--phase-only .overlay-host-state-label {
+    font-size: 1.55em;
+  }
+
+  .overlay-host-state-clock {
+    font-size: 4em;
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .overlay-host-state--low .overlay-host-state-clock {
+    color: #ff8a73;
+  }
+
+  .overlay-host-state--paused .overlay-host-state-clock {
+    opacity: 0.6;
+  }
+
+  .overlay-host-state-bar {
+    display: block;
+    width: 100%;
+    height: 0.35em;
+    margin-top: 0.5em;
+    overflow: hidden;
+    border-radius: 0.2em;
+    background: rgb(255 255 255 / 0.2);
+  }
+
+  .overlay-host-state-progress {
+    display: block;
+    height: 100%;
+    background: var(--color-gold-bright);
   }
 
   .overlay-night {
@@ -582,6 +655,21 @@
 
 @keyframes focus-toast-out {
   to { opacity: 0; visibility: hidden; }
+}
+
+/* The overlay speaker's tile while the phase and timer plate is shown in the day: a gold ring and a gold name bar.
+   Outside any @layer, because the bar and the seat cell take their colours from utility classes in the markup, and
+   an unlayered rule beats every layered one. */
+.overlay-canvas:not(.overlay-canvas--hide-host-state) .overlay-tile--speaker {
+  box-shadow: 0 0 0 0.26em var(--color-gold-bright), 0 0 1.6em rgb(243 201 79 / 0.6);
+}
+.overlay-canvas:not(.overlay-canvas--hide-host-state) .overlay-tile--speaker .overlay-bottom {
+  background: var(--color-gold-bright);
+  color: #111;
+  font-weight: 700;
+}
+.overlay-canvas:not(.overlay-canvas--hide-host-state) .overlay-tile--speaker .overlay-seat {
+  background: rgb(0 0 0 / 0.12);
 }
 
 /* Article body on the news article page. Deliberately outside any @layer: Action Text's stylesheet is unlayered,

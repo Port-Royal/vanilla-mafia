@@ -1,6 +1,6 @@
 # A game as the API shows it: `summary` for the games list (no roles), `details` with the seats and their roles for
-# an authorized token. `writer` is who leads the journal, as the requesting token (`viewer`) sees it; `host_state`
-# (gh-1280) does not exist yet and is always null.
+# an authorized token. `writer` is who leads the journal, as the requesting token (`viewer`) sees it; `host_state` is
+# the last accepted host state, or null.
 # Contract: docs/superpowers/specs/2026-12-02-mafhost-api-design.md
 class Api::V1::GameSerializer
   def initialize(game, journal_started:, viewer:)
@@ -16,12 +16,17 @@ class Api::V1::GameSerializer
   end
 
   def details
-    summary.merge(hide_roles: game.hide_roles, rules_version: GameProtocolEvent::RULES_VERSION, seats:, host_state: nil)
+    summary.merge(hide_roles: game.hide_roles, rules_version: GameProtocolEvent::RULES_VERSION, seats:, host_state:)
   end
 
   private
 
   attr_reader :game, :journal_started, :viewer
+
+  def host_state
+    state = game.game_host_state
+    state.as_api if state
+  end
 
   def seats
     game.seated_participations.map do |participation|

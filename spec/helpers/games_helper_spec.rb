@@ -274,11 +274,12 @@ RSpec.describe GamesHelper do
     end
 
     context "when everything is hidden" do
-      let(:settings) { { hide_roles: true, hide_game_info: true, hide_table_info: true } }
+      let(:settings) { { hide_roles: true, hide_game_info: true, hide_table_info: true, hide_host_state: true } }
 
       it "adds a class per hidden block" do
         expect(classes).to eq(%w[
           overlay-canvas text-white overlay-canvas--hide-roles overlay-canvas--hide-game-info overlay-canvas--hide-table-info
+          overlay-canvas--hide-host-state
         ])
       end
     end
@@ -286,7 +287,8 @@ RSpec.describe GamesHelper do
     {
       hide_roles: "overlay-canvas--hide-roles",
       hide_game_info: "overlay-canvas--hide-game-info",
-      hide_table_info: "overlay-canvas--hide-table-info"
+      hide_table_info: "overlay-canvas--hide-table-info",
+      hide_host_state: "overlay-canvas--hide-host-state"
     }.each do |setting, css_class|
       context "when only #{setting} is on" do
         let(:settings) { { setting => true } }
