@@ -520,6 +520,15 @@ RSpec.describe Game, type: :model do
       end
     end
 
+    context 'with a game saved first but started later' do
+      let_it_be(:started_later) { create(:game, table_number: 1, played_on: today, created_at: 1.hour.ago) }
+      let_it_be(:started_earlier) { create(:game, table_number: 1, played_on: today, created_at: 2.hours.ago) }
+
+      it 'picks it by the start time, not the record order' do
+        expect(current).to eq(started_later)
+      end
+    end
+
     context 'with games started at the same moment' do
       let_it_be(:moment) { 1.hour.ago }
       let_it_be(:first) { create(:game, table_number: 1, played_on: today, created_at: moment) }

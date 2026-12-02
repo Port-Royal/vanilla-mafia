@@ -57,7 +57,7 @@ class Game < ApplicationRecord
   # The game an overlay of the table shows: the latest started game in progress today, otherwise
   # the last game of today, so the final reveal stays on screen until the next game starts.
   def self.current_at_table(number)
-    today = at_table(number).where(played_on: Date.current).order(created_at: :desc, id: :desc)
+    today = at_table(number).played_today.order(created_at: :desc, id: :desc)
     today.in_progress.first || today.first
   end
 
