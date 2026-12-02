@@ -149,6 +149,39 @@ describe("LiveProtocolController numpad Enter", () => {
     })
   })
 
+  describe("with another speaker picked by a click after an actor", () => {
+    beforeEach(async () => {
+      await mount(events)
+      press("KeyA")
+      press("Digit9")
+      document.querySelector('[data-seat="3"]').click()
+    })
+
+    it("moves the speech", () => {
+      expect(controller.state.speaker).toBe(3)
+    })
+
+    it("drops the actor", () => {
+      expect(controller.ui.actor).toBeNull()
+    })
+  })
+
+  describe("with a seat clicked while a move is typed", () => {
+    beforeEach(async () => {
+      await mount(events)
+      press("KeyS")
+      document.querySelector('[data-seat="3"]').click()
+    })
+
+    it("takes the seat into the move", () => {
+      expect(controller.ui.pending.seats).toEqual([3])
+    })
+
+    it("keeps the speech", () => {
+      expect(controller.state.speaker).toBe(1)
+    })
+  })
+
   describe("in the pending text field", () => {
     beforeEach(async () => {
       await mount(events)
@@ -265,6 +298,17 @@ describe("LiveProtocolController numpad Enter", () => {
       it("keeps the will to be corrected", () => {
         expect(controller.ui.will).toMatchObject({ sheriff: 5, text: "план" })
       })
+    })
+  })
+
+  describe("with a seat clicked while the roles are given", () => {
+    beforeEach(async () => {
+      await mount(journal(actions.slice(0, 1)))
+      document.querySelector('[data-seat="5"]').click()
+    })
+
+    it("marks it", () => {
+      expect(controller.ui.marks).toEqual([5])
     })
   })
 

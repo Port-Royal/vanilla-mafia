@@ -10,6 +10,11 @@ const BEST_MOVE_SEATS = 3
 // The parts of a will: a sheriff and a wheel take a seat each, the red and black take a list.
 const WILL_PARTS = { KeyS: ["sheriff", "one"], KeyW: ["wheel", "one"], KeyR: ["red", "multi"], KeyM: ["black", "multi"] }
 const OTHER_COLOR = { red: "black", black: "red" }
+// A claim takes the role, a shown check the result for each seat.
+const CLAIM_KEYS = { KeyS: "sheriff", KeyD: "don" }
+const SHOWN_RESULT_KEYS = { KeyR: "red", KeyM: "black", KeyS: "sheriff", KeyN: "not_sheriff" }
+// Moves another player can make on the speech. The rest stay the speaker's.
+const ACTOR_MOVES = [...Object.values(SPEECH_MULTI), "claim", "shown_check"]
 
 const emptyWill = () => ({ text: "", sheriff: null, wheel: null, red: [], black: [] })
 
@@ -20,6 +25,7 @@ export function emptyUi() {
     deal: { mode: null, sheriff: null, text: "" },
     will: emptyWill(),
     miss: false,
+    actor: null,
     reveal: false,
     tab: "log",
     filter: null
@@ -39,7 +45,55 @@ export function keyCode(code) {
 
 const toggle = (seats, seat) => (seats.includes(seat) ? seats.filter((other) => other !== seat) : [...seats, seat])
 const open = (ui, type, mode, focus) => ({ ui: { ...ui, pending: { type, mode, seats: [] } }, ...(focus ? { focus } : {}) })
-const fire = (ui, action) => ({ ui: { ...ui, pending: null, marks: [], miss: false }, action })
+const fire = (ui, action) => ({
+  ui: { ...ui, pending: null, marks: [], miss: false, actor: null },
+  action: ui.actor && ACTOR_MOVES.includes(action.type) ? { ...action, actor: ui.actor } : action
+})
+const close = (ui) => ({ ui: { ...ui, pending: null } })
+
+function seatRefusal(state, seat) {
+  const player = state.players[seat]
+  if (!player) return "seat_empty"
+  return player.out ? "not_alive" : null
+}
+
+// The player who makes the next move on the speech, when that is not the speaker.
+function actorKey(ui, key, state) {
+  const seat = digitOf(key.code)
+  if (seat === null) return key.code === "Enter" ? close(ui) : { ui }
+  const refusal = seatRefusal(state, seat)
+  if (refusal) return { ui, hint: refusal }
+  return { ui: { ...ui, pending: null, actor: ui.actor === seat ? null : seat } }
+}
+
+function roleKey(ui, key) {
+  if (CLAIM_KEYS[key.code]) return fire(ui, { type: "claim", role: CLAIM_KEYS[key.code] })
+  return key.code === "Enter" ? close(ui) : { ui }
+}
+
+// A seat, then its result; the same seat again changes the result. Enter saves them all. A seat the
+// machine would refuse is refused as it is typed, so the list already typed is never lost.
+function checksKey(ui, key, state) {
+  const { pending } = ui
+  const seat = digitOf(key.code)
+  const shown = pending.checks.map((check) => check.seat)
+  if (seat !== null) {
+    if (!state.players[seat]) return { ui, hint: "seat_empty" }
+    if (seat === (ui.actor ?? state.speaker)) return { ui, hint: "own_check" }
+    return { ui: { ...ui, pending: { ...pending, seat, seats: [...shown.filter((other) => other !== seat), seat] } } }
+  }
+  const result = SHOWN_RESULT_KEYS[key.code]
+  if (result) {
+    if (pending.seat === null) return { ui, hint: "choose_seat" }
+    const checks = [...pending.checks.filter((check) => check.seat !== pending.seat), { seat: pending.seat, result }]
+    return { ui: { ...ui, pending: { ...pending, checks, seat: null, seats: checks.map((check) => check.seat) } } }
+  }
+  if (key.code !== "Enter") return { ui }
+  if (pending.seat !== null) return { ui, hint: "result_required" }
+  return pending.checks.length ? fire(ui, { type: "shown_check", checks: pending.checks }) : close(ui)
+}
+
+const PENDING_MODES = { actor: actorKey, role: roleKey, checks: checksKey }
 
 // A seat is red or black, never both: listing it in one colour takes it out of the other.
 function setWill(ui, part, value) {
@@ -73,6 +127,7 @@ const willWritten = (will) => Boolean(will.text.trim() || will.sheriff || will.w
 function pendingKey(ui, key, state) {
   const { pending } = ui
   if (pending.will) return willPartKey(ui, key, state)
+  if (PENDING_MODES[pending.mode]) return PENDING_MODES[pending.mode](ui, key, state)
   const seat = digitOf(key.code)
   if (seat !== null) {
     if (pending.mode === "one") return fire(ui, { type: pending.type, seats: [seat] })
@@ -112,6 +167,9 @@ const STAGES = {
     if (key.shift) return key.code === "KeyN" ? open(ui, "cancel_nomination", "one") : { ui }
     if (SPEECH_MULTI[key.code]) return open(ui, SPEECH_MULTI[key.code], "multi")
     if (key.code === "KeyN") return open(ui, "nominate", "one")
+    if (key.code === "KeyA") return open(ui, "actor", "actor")
+    if (key.code === "KeyO") return open(ui, "claim", "role")
+    if (key.code === "KeyP") return { ui: { ...ui, pending: { type: "shown_check", mode: "checks", seats: [], checks: [], seat: null } } }
     if (key.code === "KeyM") return open(ui, "note", "text", "pending_text")
     if (key.code === "Space") return fire(ui, { type: "next_speaker" })
     if (key.code === "KeyV") return fire(ui, { type: "start_vote" })
@@ -183,7 +241,7 @@ export function handleKey(ui, state, pressed) {
   const key = { ...pressed, code: keyCode(pressed.code) }
   if (key.ctrl) return key.code === "KeyZ" ? { ui, undo: true } : { ui }
   if (key.code === "KeyH") return { ui: { ...ui, reveal: true } }
-  if (key.code === "Escape") return { ui: { ...ui, pending: null, marks: [], miss: false, filter: null } }
+  if (key.code === "Escape") return { ui: { ...ui, pending: null, marks: [], miss: false, actor: null, filter: null } }
   if (ui.pending) return pendingKey(ui, key, state)
 
   const general = sanctionKey(ui, state, key)
@@ -213,7 +271,7 @@ export function undoGroup(events) {
   }
 }
 
-const DELETABLE_FROM_MIDDLE = ["suspect", "red", "team", "check_request", "note", "will", "best_move"]
+const DELETABLE_FROM_MIDDLE = ["suspect", "red", "team", "check_request", "claim", "shown_check", "note", "will", "best_move"]
 
 // Mirrors GameProtocolEvent.removable_group? so the judge hears the answer at once.
 export function canDelete(events, actionId) {

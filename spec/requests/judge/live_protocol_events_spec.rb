@@ -462,6 +462,28 @@ RSpec.describe "Judge live protocol" do
     end
   end
 
+  describe "moves by another player on the speech" do
+    let(:sent) { [] }
+    let(:claim) { event.merge(kind: "claim", actor_seat: 2, text: nil, metadata: { role: "sheriff", speech_seat: 6 }) }
+    let(:shown) { event.merge(client_id: "c2", kind: "shown_check", actor_seat: 2, text: nil, target_seats: [ 5 ], metadata: { result: "black", speech_seat: 6 }) }
+
+    before do
+      allow(GameProtocolChannel).to receive(:broadcast_to) { |target, payload| sent << [ target, payload ] }
+      post_events.call(claim, shown)
+    end
+
+    it "saves the claim and the shown check with the speech they were made on" do
+      expect(journal.map { |saved| [ saved.kind, saved.actor_seat, saved.target_seats, saved.metadata ] }).to eq([
+        [ "claim", 2, [], { "role" => "sheriff", "speech_seat" => 6 } ],
+        [ "shown_check", 2, [ 5 ], { "result" => "black", "speech_seat" => 6 } ]
+      ])
+    end
+
+    it "sends nothing to the overlay" do
+      expect(sent).to be_empty
+    end
+  end
+
   describe "DELETE /judge/protocols/:id/live/events/:action_id" do
     let(:delete_action) { ->(action_id) { delete live_event_judge_protocol_path(game, action_id), as: :json } }
 
