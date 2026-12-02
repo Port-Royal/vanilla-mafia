@@ -1,6 +1,4 @@
 module CompetitionsHelper
-  include GamesHelper
-
   SUMMARY_SUITS = { "peace_victory" => "heart", "mafia_victory" => "spade" }.freeze
 
   def win_percentage(player)
