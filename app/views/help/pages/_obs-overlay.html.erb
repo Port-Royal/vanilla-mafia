@@ -1,4 +1,6 @@
 <% scope = "help.pages.obs-overlay" %>
+<%# MafHost drives the phase, the timer and the pause; with its help page hidden it cannot reach the site either. %>
+<% mafhost = page_available?("mafhost") %>
 
 <%= help_heading "setup", t("setup_title", scope:) %>
 
@@ -50,7 +52,7 @@
 <div class="help-table vm-panel">
   <table class="vm-table">
     <tbody>
-      <% %i[hide_roles hide_game_info hide_table_info].each do |setting| %>
+      <% %i[hide_roles hide_game_info hide_table_info hide_host_state].each do |setting| %>
         <tr>
           <td class="font-medium"><%= Game.human_attribute_name(setting) %></td>
           <td><%= t("display_#{setting}", scope:) %></td>
@@ -61,6 +63,13 @@
 </div>
 
 <p><%= t("display_game_number", scope:) %></p>
+
+<% if mafhost %>
+  <%= help_heading "timer", t("timer_title", scope:) %>
+
+  <p><%= t("timer_description_html", scope:, mafhost: link_to(t("mafhost_link", scope:), help_path(slug: "mafhost"), class: "vm-link")) %></p>
+  <p><%= t("timer_offline", scope:) %></p>
+<% end %>
 
 <%= help_heading "judge", t("judge_title", scope:) %>
 
@@ -113,10 +122,19 @@
           <td><code>scene_<%= phase %></code></td>
         </tr>
       <% end %>
+      <% if mafhost %>
+        <tr>
+          <td><%= t("scenes_phase_pause", scope:) %></td>
+          <td><code>scene_pause</code></td>
+        </tr>
+      <% end %>
     </tbody>
   </table>
 </div>
 
+<% if mafhost %>
+  <p><%= t("scenes_pause_html", scope:, param: tag.code("scene_pause")) %></p>
+<% end %>
 <p class="help-note"><%= t("scenes_source", scope:) %></p>
 <p class="help-note"><%= t("scenes_manual", scope:) %></p>
 <p class="help-note"><%= t("scenes_limits", scope:) %></p>

@@ -399,11 +399,87 @@ RSpec.describe "Help pages" do
       end
 
       it "describes every protocol display setting by its form label" do
-        expect(main.text).to include(*%i[hide_roles hide_game_info hide_table_info].map { |setting| Game.human_attribute_name(setting) })
+        expect(main.text).to include(*%i[hide_roles hide_game_info hide_table_info hide_host_state].map { |setting| Game.human_attribute_name(setting) })
+      end
+
+      it "describes the phase and timer setting in the display table" do
+        expect(document.css("#help-body table.vm-table")[1].css("tr").map { |row| row.css("td").map { |cell| cell.text.strip } })
+          .to include([ "Скрыть фазу и таймер", "Убирает блок фазы и таймера сверху по центру и подсветку места говорящего." ])
       end
 
       it "lists the overlay blocks" do
         expect(main.text).to include(I18n.t("help.pages.obs-overlay.block_night"))
+      end
+    end
+
+    # MafHost drives the phase, the timer and the pause, and it only reaches the site while the live protocol is on.
+    context "with the OBS overlay page and the live protocol on" do
+      let(:scene_rows) { document.css("#help-body table.vm-table").last.css("tbody tr").map { |row| row.css("td").map { |cell| cell.text.strip } } }
+      let(:timer_section) { document.at_css("#help-body h2#timer") }
+
+      before do
+        toggle("live_protocol")
+        get help_path(slug: "obs-overlay")
+      end
+
+      it "puts the phase and timer section right after the display settings" do
+        expect(section_headings.map { |heading| heading.text.strip })
+          .to eq(%w[setup recommended display timer judge blocks realtime scenes].map { |key| I18n.t("help.pages.obs-overlay.#{key}_title") })
+      end
+
+      it "titles the phase and timer section" do
+        expect(timer_section.text.strip).to eq("Фаза и таймер")
+      end
+
+      it "describes the block MafHost shows" do
+        expect(main.text.squish).to include("Когда игру ведёт MafHost, сверху по центру оверлея появляется блок: фаза (раздача, день, ночь, техническая пауза), " \
+                                             "таймер речи с полосой оставшегося времени, а плитка говорящего игрока подсвечивается.")
+      end
+
+      it "explains that the timer runs on the overlay and when the block goes away" do
+        expect(main.text).to include("Таймер идёт на самом оверлее, поэтому OBS не нужна связь с телефоном судьи. " \
+                                     "Если от MafHost 90 секунд нет вестей, блок пропадает и вернётся, как только связь появится. При игре из браузера блока нет.")
+      end
+
+      it "links MafHost to its help page" do
+        expect(timer_section.next_element.css("a").map { |link| [ link.text, link["href"] ] }).to eq([ [ "MafHost", help_path(slug: "mafhost") ] ])
+      end
+
+      it "adds the pause scene after the protocol phases" do
+        expect(scene_rows).to eq(GameProtocolEvent::Phase::ALL.map { |phase| [ I18n.t("help.pages.obs-overlay.scenes_phase_#{phase}"), "scene_#{phase}" ] } +
+                                 [ [ "Техническая пауза (из MafHost)", "scene_pause" ] ])
+      end
+
+      it "explains how the pause overrides the scene" do
+        expect(main.text).to include("Техническую паузу объявляет судья в MafHost. На время паузы оверлей переключает на сцену scene_pause, " \
+                                     "после паузы — на сцену текущей фазы игры. Без параметра scene_pause пауза сцену не меняет.")
+      end
+
+      it "shows the pause parameter as code" do
+        expect(document.css("#help-body p code").map(&:text)).to eq(%w[scene_pause scene_pause])
+      end
+    end
+
+    context "with the OBS overlay page and the live protocol off" do
+      before do
+        FeatureToggle.create!(key: "live_protocol", enabled: false)
+        get help_path(slug: "obs-overlay")
+      end
+
+      it "leaves out the phase and timer section" do
+        expect(section_headings.map { |heading| heading["id"] }).to eq(%w[setup recommended display judge blocks realtime scenes])
+      end
+
+      it "does not link to the hidden MafHost page" do
+        expect(document.css("#help-body a").map { |link| link["href"] }).not_to include(help_path(slug: "mafhost"))
+      end
+
+      it "lists no pause scene" do
+        expect(main.text).not_to include("scene_pause")
+      end
+
+      it "still describes the phase and timer setting of the protocol form" do
+        expect(main.text).to include(Game.human_attribute_name(:hide_host_state))
       end
     end
 
