@@ -24,6 +24,10 @@ class User < ApplicationRecord
   validates :password, password_strength: true, if: :password_required?
   validates :player_id, uniqueness: true, allow_nil: true
 
+  # API tokens are managed on /profile/edit, which needs a claimed player: losing the player revokes them, so no
+  # working token is left that its owner cannot see or revoke.
+  after_update :revoke_api_tokens, if: -> { saved_change_to_player_id? && player_id.nil? }
+
   scope :telegram_stubs, -> { where(stub_source: "telegram") }
 
   def self.find_or_create_telegram_stub!(player)
@@ -109,5 +113,12 @@ class User < ApplicationRecord
 
   def pending_dispute?
     player_claims.disputes.pending.exists?
+  end
+
+  private
+
+  def revoke_api_tokens
+    now = Time.current
+    api_tokens.active.update_all(revoked_at: now, updated_at: now)
   end
 end

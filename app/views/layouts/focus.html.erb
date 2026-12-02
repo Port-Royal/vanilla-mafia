@@ -10,7 +10,7 @@
       <%= yield %>
     </main>
 
-    <% if flash.any? { |_type, message| message.present? } %>
+    <% if flash.any? { |_type, message| message.is_a?(String) && message.present? } %>
       <div class="focus-toast fixed top-4 right-4 z-50 max-w-sm shadow-lg" role="status">
         <%= render "devise/shared/flash" %>
       </div>

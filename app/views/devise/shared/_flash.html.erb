@@ -1,5 +1,6 @@
 <% flash.each do |type, message| %>
-  <% next if message.blank? %>
+  <%# Only text messages: structured entries (a new API token for the profile) are rendered by their own page. %>
+  <% next unless message.is_a?(String) && message.present? %>
   <div class="mb-4 rounded-md px-4 py-3 text-sm <%= type.to_s == 'alert' ? 'bg-red-50 text-red-800 border border-red-200' : 'bg-emerald-50 text-emerald-800 border border-emerald-200' %>">
     <%= message %>
   </div>
