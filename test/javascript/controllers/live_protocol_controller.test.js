@@ -2,12 +2,13 @@ import { Application } from "@hotwired/stimulus"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import LiveProtocolController from "../../../app/javascript/controllers/live_protocol_controller.js"
 import { decide, replay } from "../../../app/javascript/live_protocol/machine.js"
+import { emptyUi } from "../../../app/javascript/live_protocol/console.js"
 
 const players = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((seat) => ({ seat, name: `И${seat}`, role_code: null }))
 const texts = new Proxy({}, { get: (_target, name) => (name === "seats" ? "" : new Proxy({}, { get: (_t, inner) => `${String(name)}.${String(inner)}` })) })
 const actions = [{ type: "finish_deal", mode: "static", seats: [5], text: "план" }, { type: "assign_roles", seats: [1, 3, 4, 2] }]
-const journal = (list) => list.reduce((done, action) => [...done, ...decide(replay(players, done), action).events], [])
-  .map((event, index) => ({ ...event, action_id: `a${index}` }))
+const journal = (list) => list.reduce((done, action, index) =>
+  [...done, ...decide(replay(players, done), action).events.map((event) => ({ ...event, action_id: `a${index}` }))], [])
 const events = journal(actions)
 
 class TestController extends LiveProtocolController {
@@ -117,6 +118,7 @@ describe("LiveProtocolController numpad Enter", () => {
   const press = (code, target = document) => target.dispatchEvent(new KeyboardEvent("keydown", { code, bubbles: true, cancelable: true }))
   const field = (id) => document.getElementById(id)
   const lastKind = () => controller.events.at(-1).kind
+  const undo = () => document.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyZ", ctrlKey: true, bubbles: true, cancelable: true }))
 
   beforeEach(() => {
     window.localStorage.clear()
@@ -213,6 +215,55 @@ describe("LiveProtocolController numpad Enter", () => {
         press("Escape", field("lp-will"))
 
         expect([document.activeElement === field("lp-will"), controller.ui.will.text]).toEqual([false, "план"])
+      })
+
+      it("clears the will once it is saved", () => {
+        press("Enter", field("lp-will"))
+
+        expect(controller.ui.will).toEqual(emptyUi().will)
+      })
+
+      it("keeps the will through a foul in the leaving speech", () => {
+        press("Escape", field("lp-will"))
+        press("KeyF")
+        press("Digit2")
+
+        expect([lastKind(), controller.ui.will.sheriff]).toEqual(["foul", 9])
+      })
+
+      it("keeps the will when only the best move is undone", () => {
+        undo()
+
+        expect(controller.ui.will).toMatchObject({ sheriff: 9, text: "план" })
+      })
+
+      it("drops the will when the night is undone", () => {
+        undo()
+        undo()
+
+        expect(controller.ui.will).toEqual(emptyUi().will)
+      })
+
+      it("drops the will when the leaving speech ends", () => {
+        press("Escape", field("lp-will"))
+        press("Space")
+
+        expect(controller.ui.will).toEqual(emptyUi().will)
+      })
+    })
+
+    describe("with a will the machine refuses", () => {
+      beforeEach(() => {
+        controller.ui = { ...controller.ui, will: { ...controller.ui.will, sheriff: 5, text: "план" } }
+        press("Enter")
+      })
+
+      it("saves nothing", () => {
+        expect(lastKind()).toBe("best_move")
+      })
+
+      it("keeps the will to be corrected", () => {
+        expect(controller.ui.will).toMatchObject({ sheriff: 5, text: "план" })
       })
     })
   })

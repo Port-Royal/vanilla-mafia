@@ -177,11 +177,23 @@ export default class extends Controller {
   }
 
   apply(result) {
+    const { leaver } = this
     this.ui = result.ui
     this.hint = result.hint ? this.textsValue.errors[result.hint] : ""
     if (result.undo) this.undo()
     if (result.action) this.perform(result.action)
+    if (this.leaver !== leaver) this.dropWill()
     this.render(result.focus)
+  }
+
+  // The will being put together belongs to one leaving player. It stays until the machine saves it,
+  // so a refused will can be corrected, and goes once that player's speech is over, however it ended.
+  get leaver() {
+    return this.state.leaving[0]
+  }
+
+  dropWill() {
+    this.ui = { ...this.ui, will: emptyUi().will }
   }
 
   perform(action) {
@@ -193,6 +205,7 @@ export default class extends Controller {
     const stamped = stamp(events, () => crypto.randomUUID())
     this.events = [...this.events, ...stamped]
     this.finishing = stamped.some((event) => event.kind === "game_finished")
+    if (action.type === "will") this.dropWill()
     this.send(stamped)
   }
 

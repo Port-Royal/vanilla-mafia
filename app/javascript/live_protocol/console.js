@@ -151,9 +151,8 @@ const STAGES = {
     if (key.code === "KeyB") return open(ui, "best_move", "three")
     if (key.code === "KeyT") return { ui, focus: "will_text" }
     if (WILL_PARTS[key.code]) return openWillPart(ui, WILL_PARTS[key.code])
-    const cleared = { ...ui, will: emptyWill() }
-    if (key.code === "Enter" && willWritten(ui.will)) return fire(cleared, { type: "will", ...ui.will })
-    return key.code === "Enter" || key.code === "Space" ? fire(cleared, { type: "finish_leaving" }) : { ui }
+    if (key.code === "Enter" && willWritten(ui.will)) return fire(ui, { type: "will", ...ui.will })
+    return key.code === "Enter" || key.code === "Space" ? fire(ui, { type: "finish_leaving" }) : { ui }
   }
 }
 

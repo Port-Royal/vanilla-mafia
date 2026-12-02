@@ -586,7 +586,7 @@ function willRefusal(state, parts, text) {
   const named = [...singles, ...parts.red, ...parts.black]
   if (!text && named.length === 0) return "will_empty"
   if (!singles.every(Number.isInteger)) return "one_seat_required"
-  if (!named.every((seat) => state.players[seat])) return "seat_empty"
+  if (!named.every((seat) => Number.isInteger(seat) && state.players[seat])) return "seat_empty"
   if (named.includes(state.leaving[0])) return "own_seat"
   return parts.red.some((seat) => parts.black.includes(seat)) ? "red_and_black" : null
 }
