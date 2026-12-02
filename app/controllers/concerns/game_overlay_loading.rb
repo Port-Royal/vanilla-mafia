@@ -11,5 +11,6 @@ module GameOverlayLoading
     @checks = game.public_checks
     @shots = game.public_shots
     @fouls = game.public_fouls
+    @phase = game.overlay_phase
   end
 end

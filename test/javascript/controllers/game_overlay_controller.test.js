@@ -648,3 +648,89 @@ describe("GameOverlayController info block", () => {
     })
   })
 })
+
+describe("GameOverlayController OBS scenes", () => {
+  let application
+  let controller
+
+  const mount = async (search, phase = "day") => {
+    window.history.replaceState({}, "", `/games/g/overlay${search}`)
+    document.body.innerHTML = `
+      <div id="game-overlay"
+           data-controller="game-overlay"
+           data-game-overlay-game-id-value="7"
+           data-game-overlay-phase-value="${phase}"></div>
+    `
+    application = Application.start()
+    application.register("game-overlay", GameOverlayController)
+    await Promise.resolve()
+    controller = application.getControllerForElementAndIdentifier(document.getElementById("game-overlay"), "game-overlay")
+  }
+
+  beforeEach(() => {
+    window.obsstudio = {
+      getControlLevel: vi.fn((callback) => callback(4)),
+      getScenes: vi.fn((callback) => callback(["День", "Голосование", "Ночь"])),
+      setCurrentScene: vi.fn()
+    }
+  })
+
+  afterEach(() => {
+    application.stop()
+    document.body.innerHTML = ""
+    delete window.obsstudio
+    window.localStorage.clear()
+    window.history.replaceState({}, "", "/")
+  })
+
+  describe("when the URL opts in", () => {
+    beforeEach(() => mount("?obs_scenes=1"))
+
+    it("switches to the scene of the phase on load", () => {
+      expect(window.obsstudio.setCurrentScene.mock.calls).toEqual([["День"]])
+    })
+
+    it("remembers the phase under this game", () => {
+      expect(window.localStorage.getItem("obs-scene-phase:7")).toBe("day")
+    })
+
+    it("switches on a phase broadcast", () => {
+      controller.handleUpdate({ scope: "phase", phase: "voting" })
+
+      expect(window.obsstudio.setCurrentScene.mock.calls.at(-1)).toEqual(["Голосование"])
+    })
+  })
+
+  describe("when the URL renames a scene", () => {
+    beforeEach(() => mount("?scene_day=Голосование"))
+
+    it("uses the name from the URL", () => {
+      expect(window.obsstudio.setCurrentScene.mock.calls).toEqual([["Голосование"]])
+    })
+  })
+
+  describe("when the phase was already shown before a reload", () => {
+    beforeEach(() => {
+      window.localStorage.setItem("obs-scene-phase:7", "day")
+      return mount("?obs_scenes=1")
+    })
+
+    it("leaves the operator's scene alone", () => {
+      expect(window.obsstudio.setCurrentScene).not.toHaveBeenCalled()
+    })
+  })
+
+  describe("when the URL does not opt in", () => {
+    beforeEach(() => mount(""))
+
+    it("does not switch on load", () => {
+      expect(window.obsstudio.getControlLevel).not.toHaveBeenCalled()
+    })
+
+    it("ignores phase broadcasts", () => {
+      controller.handleUpdate({ scope: "phase", phase: "night" })
+
+      expect(window.obsstudio.getControlLevel).not.toHaveBeenCalled()
+    })
+  })
+})

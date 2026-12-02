@@ -44,8 +44,8 @@ class Judge::LiveProtocolEventsController < Judge::LiveProtocolBaseController
     :no_content
   end
 
-  # Viewers see who stands for the vote, the shots and, with roles public, the checks. A change
-  # to any of them goes out once the write commits.
+  # Viewers see who stands for the vote, the shots and, with roles public, the checks; the overlay
+  # also follows the phase to switch OBS scenes. A change to any of them goes out once the write commits.
   def with_overlay_broadcasts
     before = overlay_lists
     result = yield
@@ -59,7 +59,7 @@ class Judge::LiveProtocolEventsController < Judge::LiveProtocolBaseController
 
   def overlay_lists
     { "nominees" => { seats: @game.current_nominees }, "shots" => { shots: @game.public_shots }, "checks" => { checks: @game.public_checks },
-      "fouls" => { fouls: @game.public_fouls } }
+      "fouls" => { fouls: @game.public_fouls }, "phase" => { phase: @game.overlay_phase } }
   end
 
   def event_params

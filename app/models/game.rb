@@ -101,6 +101,13 @@ class Game < ApplicationRecord
     GameProtocolEvent::Nominees.call(game_protocol_events.order(:position))
   end
 
+  # What the overlay tells OBS to show. A game finished on the paper form has no journal to replay.
+  def overlay_phase
+    return "finished" unless in_progress?
+
+    GameProtocolEvent::Phase.call(game_protocol_events.order(:position))
+  end
+
   def journal_started?
     game_protocol_events.exists?
   end

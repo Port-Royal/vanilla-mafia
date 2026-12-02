@@ -535,4 +535,17 @@ RSpec.describe "Games#overlay" do
       expect(pips.(4)).to eq([])
     end
   end
+
+  describe "phase on load" do
+    let(:voting_game) { create(:game) }
+
+    before do
+      create(:game_protocol_event, game: voting_game, position: 1, kind: "speaker", actor_seat: nil)
+      get overlay_game_path(voting_game)
+    end
+
+    it "hands the phase to the overlay controller" do
+      expect(response.parsed_body.at_css("#game-overlay")["data-game-overlay-phase-value"]).to eq("voting")
+    end
+  end
 end
