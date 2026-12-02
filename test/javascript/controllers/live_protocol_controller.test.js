@@ -15,6 +15,15 @@ class TestController extends LiveProtocolController {
   get textsValue() { return texts }
 }
 
+// Application#stop leaves connected controllers in place, with their listeners on document and
+// window, so a controller from an earlier example would still answer the keys of the next one.
+// Unloading the identifier disconnects each controller before the application stops.
+const teardown = (application) => {
+  application.unload("live-protocol")
+  application.stop()
+  document.body.innerHTML = ""
+}
+
 describe("LiveProtocolController scroll positions", () => {
   let application
 
@@ -37,8 +46,7 @@ describe("LiveProtocolController scroll positions", () => {
   })
 
   afterEach(() => {
-    application.stop()
-    document.body.innerHTML = ""
+    teardown(application)
   })
 
   describe("when the log is scrolled and H is held and released", () => {
@@ -126,9 +134,8 @@ describe("LiveProtocolController numpad Enter", () => {
   })
 
   afterEach(() => {
-    application.stop()
+    teardown(application)
     vi.unstubAllGlobals()
-    document.body.innerHTML = ""
   })
 
   describe("on the page", () => {
