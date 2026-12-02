@@ -42,7 +42,7 @@ RSpec.describe "API v1: game events" do
     end
 
     it "carries an ETag built from the rules version, the result and the client ids in order" do
-      key = ActiveSupport::Cache.expand_cache_key([ GameProtocolEvent::RULES_VERSION, "in_progress", %w[9b4e8c1e 2e8d 1d7c] ])
+      key = ActiveSupport::Cache.expand_cache_key([ GameProtocolEvent::RULES_VERSION, "in_progress", %w[9b4e8c1e 2e8d 1d7c].to_json ])
       expect(response.headers["ETag"]).to eq(%(W/"#{ActiveSupport::Digest.hexdigest(key)}"))
     end
 
@@ -159,6 +159,18 @@ RSpec.describe "API v1: game events" do
     context "when the events are reordered" do
       before do
         game.game_protocol_events.find_by!(client_id: "2e8d").update_columns(position: 10)
+        request!(headers.merge("If-None-Match" => etag))
+      end
+
+      it "answers 200 with a new ETag" do
+        expect([ response.status, response.headers["ETag"] == etag ]).to eq([ 200, false ])
+      end
+    end
+
+    context "when the client ids change but join to the same text" do
+      before do
+        game.game_protocol_events.find_by!(client_id: "2e8d").update_columns(client_id: "2e8d/1d7c")
+        game.game_protocol_events.find_by!(client_id: "1d7c").destroy!
         request!(headers.merge("If-None-Match" => etag))
       end
 

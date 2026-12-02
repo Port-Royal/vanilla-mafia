@@ -324,6 +324,59 @@ RSpec.describe User, type: :model do
     end
   end
 
+  describe "API tokens when the claimed player is unlinked" do
+    let!(:user) { create(:user, :judge, player: create(:player)) }
+    let!(:active) { create(:api_token, user:) }
+    let!(:revoked) { create(:api_token, user:, revoked_at: Time.zone.local(2026, 1, 1)) }
+    let!(:foreign) { create(:api_token) }
+
+    context "when the player is unlinked" do
+      before { user.update!(player: nil) }
+
+      it "revokes the active tokens of the user" do
+        expect(active.reload.revoked_at).to be_within(5.seconds).of(Time.current)
+      end
+
+      it "records the change on the token" do
+        expect(active.reload.updated_at).to eq(active.reload.revoked_at)
+      end
+
+      it "keeps the first revocation time of a revoked token" do
+        expect(revoked.reload.revoked_at).to eq(Time.zone.local(2026, 1, 1))
+      end
+
+      it "keeps the tokens of other users active" do
+        expect(foreign.reload.revoked_at).to be_nil
+      end
+    end
+
+    context "when the user is linked to another player" do
+      before { user.update!(player: create(:player)) }
+
+      it "keeps the tokens active" do
+        expect(active.reload.revoked_at).to be_nil
+      end
+    end
+
+    context "when another attribute changes" do
+      before { user.update!(locale: "en") }
+
+      it "keeps the tokens active" do
+        expect(active.reload.revoked_at).to be_nil
+      end
+    end
+
+    context "when a user without a player is updated" do
+      let!(:user) { create(:user, :judge) }
+
+      before { user.update!(locale: "en") }
+
+      it "keeps the tokens active" do
+        expect(active.reload.revoked_at).to be_nil
+      end
+    end
+  end
+
   describe "#can_manage_news?" do
     let(:user) { create(:user) }
 

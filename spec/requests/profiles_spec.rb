@@ -95,13 +95,13 @@ RSpec.describe ProfilesController do
     before { sign_in current_user }
 
     context "when the judge has tokens" do
-      let!(:newer) do
+      let_it_be(:newer) do
         create(:api_token, user: judge, name: "Pixel 8 · стол 1", created_at: Time.utc(2026, 11, 28, 12),
                            last_used_at: Time.utc(2026, 11, 29, 18, 4))
       end
-      let!(:older) { create(:api_token, user: judge, name: "Планшет зала", created_at: Time.utc(2026, 11, 20, 12)) }
-      let!(:revoked) { create(:api_token, user: judge, name: "Старый телефон", revoked_at: 1.day.ago) }
-      let!(:foreign) { create(:api_token, name: "Чужой токен") }
+      let_it_be(:older) { create(:api_token, user: judge, name: "Планшет зала", created_at: Time.utc(2026, 11, 20, 12)) }
+      let_it_be(:revoked) { create(:api_token, user: judge, name: "Старый телефон", revoked_at: 1.day.ago) }
+      let_it_be(:foreign) { create(:api_token, name: "Чужой токен") }
       let(:rows) { css_select("#api-tokens li") }
 
       before { get edit_profile_path }
@@ -150,8 +150,8 @@ RSpec.describe ProfilesController do
     end
 
     context "when two tokens were created at the same moment" do
-      let!(:first) { create(:api_token, user: judge, name: "Первый", created_at: Time.utc(2026, 11, 20, 12)) }
-      let!(:second) { create(:api_token, user: judge, name: "Второй", created_at: Time.utc(2026, 11, 20, 12)) }
+      let_it_be(:first) { create(:api_token, user: judge, name: "Первый", created_at: Time.utc(2026, 11, 20, 12)) }
+      let_it_be(:second) { create(:api_token, user: judge, name: "Второй", created_at: Time.utc(2026, 11, 20, 12)) }
 
       before { get edit_profile_path }
 
@@ -169,7 +169,7 @@ RSpec.describe ProfilesController do
     end
 
     context "when the profile update fails" do
-      let!(:token) { create(:api_token, user: judge, name: "Pixel 8") }
+      let_it_be(:token) { create(:api_token, user: judge, name: "Pixel 8") }
 
       before { patch profile_path, params: { player: { name: "" } } }
 
@@ -219,7 +219,7 @@ RSpec.describe ProfilesController do
     end
 
     context "right after a token is created" do
-      let!(:older) { create(:api_token, user: judge, name: "Pixel 8 · стол 1", created_at: 2.days.ago) }
+      let_it_be(:older) { create(:api_token, user: judge, name: "Pixel 8 · стол 1", created_at: 2.days.ago) }
       let(:created) { judge.api_tokens.find_by!(name: "Pixel 9 · стол 2") }
       let(:status) { css_select("#api-tokens [role='status']").first }
       let(:value_field) { status.at_css("input[readonly][data-clipboard-target='source']") }
@@ -305,6 +305,27 @@ RSpec.describe ProfilesController do
       end
     end
 
+    context "when the user lost the protocol grant with active tokens left" do
+      let_it_be(:former_judge) { create(:user, player: create(:player)) }
+      let_it_be(:left) { create(:api_token, user: former_judge, name: "Pixel 8") }
+      let_it_be(:revoked) { create(:api_token, user: former_judge, revoked_at: 1.day.ago) }
+      let(:current_user) { former_judge }
+
+      before { get edit_profile_path }
+
+      it "lists the active tokens" do
+        expect(css_select("#api-tokens li").map { |row| row["id"] }).to eq([ "api_token_#{left.id}" ])
+      end
+
+      it "lets the user revoke them" do
+        expect(css_select("#api-tokens form[action='#{profile_api_token_path(left)}'] input[name='_method'][value='delete']")).to be_present
+      end
+
+      it "does not offer to create a token" do
+        expect(css_select("#api-tokens form[action='#{profile_api_tokens_path}']")).to be_empty
+      end
+    end
+
     context "when the live_protocol toggle is off" do
       let!(:toggle) { create(:feature_toggle, key: "live_protocol", enabled: false) }
 
@@ -312,6 +333,18 @@ RSpec.describe ProfilesController do
 
       it "does not render the panel" do
         expect(panel).to be_nil
+      end
+
+      context "with an active token of the judge" do
+        let_it_be(:token) { create(:api_token, user: judge) }
+
+        it "lets the judge revoke it" do
+          expect(css_select("#api-tokens form[action='#{profile_api_token_path(token)}']")).to be_present
+        end
+
+        it "does not offer to create a token" do
+          expect(css_select("#api-tokens form[action='#{profile_api_tokens_path}']")).to be_empty
+        end
       end
     end
 

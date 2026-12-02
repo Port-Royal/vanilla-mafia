@@ -178,6 +178,30 @@ RSpec.describe "API v1: games" do
       it_behaves_like "an invalid parameter", "table"
     end
 
+    context "with a table number with an underscore" do
+      let(:params) { { table: "1_0" } }
+
+      before { request!(headers) }
+
+      it_behaves_like "an invalid parameter", "table"
+    end
+
+    context "with a table that starts with a letter" do
+      let(:params) { { table: "a1" } }
+
+      before { request!(headers) }
+
+      it_behaves_like "an invalid parameter", "table"
+    end
+
+    context "with a table given as a list" do
+      let(:params) { { table: [ "1" ] } }
+
+      before { request!(headers) }
+
+      it_behaves_like "an invalid parameter", "table"
+    end
+
     context "with table 0" do
       let(:params) { { table: "0" } }
 
@@ -271,6 +295,18 @@ RSpec.describe "API v1: games" do
 
       it "reports the journal as started" do
         expect(json["journal_started"]).to be(true)
+      end
+    end
+
+    context "with a game without seated players" do
+      let_it_be(:unseated_game) { create(:game, competition:) }
+      let_it_be(:unseated_only) { create(:game_participation, game: unseated_game, seat: nil, role: don) }
+      let(:slug) { unseated_game.slug }
+
+      before { request!(headers) }
+
+      it "returns no seats and no role of the unseated player" do
+        expect([ json["seats"], response.body.include?("role_code") ]).to eq([ [], false ])
       end
     end
 

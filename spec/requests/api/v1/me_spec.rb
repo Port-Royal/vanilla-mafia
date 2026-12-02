@@ -100,6 +100,22 @@ RSpec.describe "API v1: me" do
     end
   end
 
+  context "with the scheme in lower case" do
+    let(:authorization) { "bearer #{value}" }
+
+    it "answers 200" do
+      expect(response).to have_http_status(:ok)
+    end
+  end
+
+  context "with the scheme in upper case" do
+    let(:authorization) { "BEARER #{value}" }
+
+    it "answers 200" do
+      expect(response).to have_http_status(:ok)
+    end
+  end
+
   context "with another scheme" do
     let(:authorization) { "Token #{value}" }
 
@@ -140,12 +156,20 @@ RSpec.describe "API v1: me" do
     it "forbids caching" do
       expect(response.headers["Cache-Control"]).to eq("private, no-store")
     end
+
+    it "records the use of the token" do
+      expect(user_token.reload.last_used_at).to be_within(5.seconds).of(Time.current)
+    end
   end
 
   context "when the live_protocol toggle is off" do
     let!(:toggle) { create(:feature_toggle, key: "live_protocol", enabled: false) }
 
     it_behaves_like "a request without access"
+
+    it "records the use of the token" do
+      expect(token.reload.last_used_at).to be_within(5.seconds).of(Time.current)
+    end
   end
 
   context "with a signed-in web session and no token" do
