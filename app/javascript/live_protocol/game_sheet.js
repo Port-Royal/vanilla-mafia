@@ -35,6 +35,13 @@ function checks(state) {
   return [...byNight.values()]
 }
 
+const TIES = ["repeat", "lift"]
+export const ROUND_ENDS = ["round_closed", "round_cancelled"]
+
+// The kind of the round that follows a round's end: a tie brings a repeat, then a lift. A cancelled
+// round, even a repeat cut short before its first vote, leaves the next one a main round.
+export const roundAfter = (end) => (end.kind === "round_closed" && TIES.includes(end.metadata.outcome) ? end.metadata.outcome : "main")
+
 export function rounds(state) {
   const all = []
   let current = null
@@ -51,13 +58,12 @@ export function rounds(state) {
         all.push(current)
       }
       current.votes.push({ candidates: event.target_seats, voters: event.metadata.voters, auto: event.metadata.auto })
-    } else if (event.kind === "round_closed") {
-      const { outcome, leaders, reason = null } = event.metadata
-      close({ outcome, leaders, reason })
-      nextType = ["repeat", "lift"].includes(outcome) ? outcome : "main"
-    } else if (event.kind === "round_cancelled" && current) {
-      close({ outcome: "cancelled" })
-      nextType = "main"
+    } else if (ROUND_ENDS.includes(event.kind)) {
+      if (event.kind === "round_closed") {
+        const { outcome, leaders, reason = null } = event.metadata
+        close({ outcome, leaders, reason })
+      } else if (current) close({ outcome: "cancelled" })
+      nextType = roundAfter(event)
     }
   })
   return all

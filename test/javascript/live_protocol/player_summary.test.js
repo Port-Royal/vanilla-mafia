@@ -5,14 +5,14 @@ import { departures, gameSummary, outcomeOf, playerSummary } from "../../../app/
 const players = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((seat) => ({ seat, name: `И${seat}`, role_code: null }))
 
 // A will saved before its parts were stored is only text: { legacy: true } writes one like that.
-function stateAfter(actions) {
+function stateAfter(actions, table = players) {
   const events = []
   actions.forEach((action) => {
-    const { events: produced, error } = decide(replay(players, events), action)
+    const { events: produced, error } = decide(replay(table, events), action)
     expect(error).toBeNull()
     events.push(...produced.map((event) => (action.legacy ? { ...event, metadata: {} } : event)))
   })
-  return replay(players, events)
+  return replay(table, events)
 }
 
 // The don is 1, the mafia 3 and 4, the sheriff 2.
@@ -226,6 +226,13 @@ describe("playerSummary", () => {
 
     it("reads a will written as text only", () => {
       expect(playerSummary(game, 7).will).toEqual({ sheriff: [sheriff], wheel: [], red: [], black: [mafia(3), mafia(4)], plan: "" })
+    })
+
+    // A text-only will was not checked against the table, so it may name a seat nobody sat at.
+    it("names an empty seat in a text-only will without a role", () => {
+      const nineSeated = stateAfter([...start, ...zero.slice(0, -2), { type: "will", text: "10к 2ш", legacy: true }], players.slice(0, 9))
+
+      expect(playerSummary(nineSeated, 6).will).toEqual({ sheriff: [sheriff], wheel: [], red: [{ seat: 10, role: null }], black: [], plan: "" })
     })
 
     it("names the wheel", () => {

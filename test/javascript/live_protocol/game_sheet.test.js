@@ -109,6 +109,13 @@ describe("the rounds", () => {
     expect(sheet.rounds.map((round) => [round.type, round.outcome])).toEqual([["main", "repeat"], ["repeat", "lift"], ["lift", "leave"]])
   })
 
+  it("keep a repeat over a foul between the rounds", () => {
+    const tie = [{ type: "vote_for", seats: [1, 2, 3, 4, 7] }]
+    const sheet = hidden([...voting, ...tie, { type: "foul", seats: [10] }, ...tie])
+
+    expect(sheet.rounds.map((round) => round.type)).toEqual(["main", "repeat"])
+  })
+
   it("give the voters of a lift against all the leaders", () => {
     const tie = [{ type: "vote_for", seats: [1, 2, 3, 4, 7] }]
     const sheet = hidden([...voting, ...tie, ...tie, { type: "vote_for", seats: [1, 2, 3, 4, 7, 8] }])
@@ -151,6 +158,15 @@ describe("the rounds", () => {
     ])
 
     expect(sheet.rounds[1].type).toBe("main")
+  })
+
+  it("start as a main round after a repeat cancelled before its first vote", () => {
+    const sheet = hidden([
+      ...voting, { type: "vote_for", seats: [1, 2, 3, 4, 7] }, { type: "remove_player", seats: [10] },
+      ...Array(3).fill({ type: "miss_shot", miss: "no_shot" }), ...quietChecks, ...nominate(8), { type: "start_vote" }
+    ])
+
+    expect(sheet.rounds.map((round) => [round.day, round.type])).toEqual([[0, "main"], [1, "main"]])
   })
 
   it("are empty before a vote", () => {

@@ -1,7 +1,7 @@
 // A player's game at a glance, for the judge after the game: whom they nominated, voted for,
 // suspected and called red, what they left in the will, and the same moves aimed at them, by day.
 // Only data: the live protocol and the protocol form render it each in their own way.
-import { rounds } from "live_protocol/game_sheet"
+import { ROUND_ENDS, roundAfter, rounds } from "live_protocol/game_sheet"
 import { playerEvents } from "live_protocol/player_events"
 import { readWill } from "live_protocol/will_parser"
 
@@ -12,11 +12,10 @@ const RECEIVED = ["nominate", "vote", "suspect", "red", "team", "check_request",
 const NOT_ON_ZERO = ["nominate", "vote"]
 const WILL_PARTS = ["sheriff", "wheel", "red", "black"]
 const BLACK_ROLES = ["don", "mafia"]
-const TIES = ["repeat", "lift"]
-const ROUND_ENDS = ["round_closed", "round_cancelled"]
 
-// A seat with its real role, so a hit and a miss tell apart at a glance.
-const mark = (state, seat) => ({ seat, role: state.players[seat].role })
+// A seat with its real role, so a hit and a miss tell apart at a glance. An old text-only will may
+// name a seat nobody sat at: it keeps the number, with no role.
+const mark = (state, seat) => ({ seat, role: seat in state.players ? state.players[seat].role : null })
 const marks = (state, seats) => seats.map((seat) => mark(state, seat))
 
 const finishedEvent = (state) => state.log.findLast((event) => event.kind === "game_finished")
@@ -43,13 +42,13 @@ export function departures(state) {
   return [...gone.values()]
 }
 
-// The kind of round each vote was cast in: a tie brings a repeat, then a lift.
+// The kind of round each vote was cast in, by the same rule as the rounds of the sheet.
 function roundTypes(state) {
   const types = new Map()
   let next = "main"
   state.log.forEach((event) => {
     if (event.kind === "vote") types.set(event, next)
-    else if (ROUND_ENDS.includes(event.kind)) next = TIES.includes(event.metadata.outcome) ? event.metadata.outcome : "main"
+    else if (ROUND_ENDS.includes(event.kind)) next = roundAfter(event)
   })
   return types
 }
