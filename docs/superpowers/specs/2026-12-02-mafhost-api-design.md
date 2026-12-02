@@ -404,7 +404,8 @@ Notes for the port, all current behaviour:
 
 - It is bumped on any change a second implementation must follow: a kind added or removed, a field or metadata key
   added, removed or reinterpreted, or a change in which events an action produces (the conformance fixtures change).
-  A change to the web screen only (texts, layout, keys) does not bump it.
+  A change to the web screen only (texts, layout, keys) does not bump it, and neither does adding or extending a
+  conformance fixture for behaviour that did not change.
 - It is defined once in Ruby (`GameProtocolEvent::RULES_VERSION`) and once in `machine.js` (`export const
   RULES_VERSION`). The conformance fixtures (gh-1278) carry it in their schema; Vitest checks the JS constant against
   the fixtures and RSpec checks the Ruby one, so a bump that skips a side fails CI.
