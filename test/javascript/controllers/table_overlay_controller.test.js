@@ -38,7 +38,7 @@ describe("TableOverlayController", () => {
   })
 
   afterEach(() => {
-    if (application) teardown(application)
+    teardown(application)
   })
 
   describe("with a game on screen", () => {

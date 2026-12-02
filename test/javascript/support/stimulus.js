@@ -8,8 +8,9 @@ export const stopApplication = (application) => {
   application.stop()
 }
 
-// Disconnects every controller, stops the application and clears the page.
+// Disconnects every controller, stops the application and clears the page. The page is cleared even when no
+// application was started, so a failed start doesn't leave its markup to the next example.
 export const teardown = (application) => {
-  stopApplication(application)
+  if (application) stopApplication(application)
   document.body.innerHTML = ""
 }
