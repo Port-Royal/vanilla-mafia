@@ -1,14 +1,28 @@
-# The journal of a game, ordered by position. The ETag follows only what a client compares journals by: the rules
-# version, the result and the client ids in order. An undo followed by a new event keeps the count and the last
-# position, so neither may be part of it; events are never edited, so their ids and order are enough.
+# The journal of a game, ordered by position, and appending to it. The ETag follows only what a client compares
+# journals by: the rules version, the result and the client ids in order. An undo followed by a new event keeps the
+# count and the last position, so neither may be part of it; events are never edited, so their ids and order are enough.
 class Api::V1::GameEventsController < Api::V1::BaseController
-  before_action :set_game
+  MAX_BATCH = 500
+
+  include Api::V1::JournalWrites
+
+  skip_around_action :write_in_english, only: :index
+  skip_before_action :require_rules_version!, only: :index
 
   def index
     events = @game.game_protocol_events.order(:position).to_a
     return unless stale?(etag: [ GameProtocolEvent::RULES_VERSION, @game.result, events.map(&:client_id) ])
 
     render json: { rules_version: GameProtocolEvent::RULES_VERSION, result: @game.result, events: events.map { |event| event_json(event) } }
+  end
+
+  # A batch is atomic and kept in order; every distinct client id of it is answered as saved, the ones the game
+  # already knew included.
+  def create
+    events = params.permit(events: ProtocolJournalService::EVENT_FIELDS).fetch(:events, [])
+    return render_error(:unprocessable_content, "batch_too_large", "A batch holds at most #{MAX_BATCH} events", { limit: MAX_BATCH }) if events.size > MAX_BATCH
+
+    render json: { saved: journal.write(events) }
   end
 
   private

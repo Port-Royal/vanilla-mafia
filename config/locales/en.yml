@@ -109,6 +109,10 @@ en:
         status: "Status"
         published_at: "Published at"
         game_id: "Game"
+    errors:
+      models:
+        game_protocol_event:
+          not_seated: "names an empty seat"
   avo:
     competition:
       slug_hint: "Leave blank to auto-generate from name"
