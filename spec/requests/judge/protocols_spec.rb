@@ -914,6 +914,38 @@ RSpec.describe "Judge::Protocols" do
           expect(log).to be_present
         end
       end
+
+      context "when saving a finished result for a running game fails" do
+        let_it_be(:still_running_game) { create(:game, result: "in_progress") }
+        let_it_be(:running_event) { create(:game_protocol_event, game: still_running_game, position: 1) }
+
+        before do
+          patch judge_protocol_path(still_running_game), params: {
+            game: { game_number: "", played_on: "2025-01-01", result: "mafia_victory", competition_id: competition.id },
+            participations: valid_participations_params
+          }
+        end
+
+        it "leaves the block out, since the game is still running" do
+          expect(log).to be_nil
+        end
+      end
+
+      context "when reopening a finished game fails to save" do
+        let_it_be(:reopened_game) { create(:game, result: "mafia_victory") }
+        let_it_be(:reopened_event) { create(:game_protocol_event, game: reopened_game, position: 1) }
+
+        before do
+          patch judge_protocol_path(reopened_game), params: {
+            game: { game_number: "", played_on: "2025-01-01", result: "in_progress", competition_id: competition.id },
+            participations: valid_participations_params
+          }
+        end
+
+        it "keeps the block, since the game is still finished" do
+          expect(log).to be_present
+        end
+      end
     end
 
     context "with a saved game number" do
