@@ -49,6 +49,21 @@ RSpec.describe ProtocolJournalService do
       end
     end
 
+    context "when the game knows a client id that is sent as a number" do
+      before { create(:game_protocol_event, game:, client_id: "5", position: 1) }
+
+      it "counts it as known and lists it as stored" do
+        expect([ service.write([ note.merge(client_id: 5) ]), journal.pluck(:client_id) ]).to eq([ [ "5" ], [ "5" ] ])
+      end
+    end
+
+    context "with a client id sent both as a number and as text" do
+      it "saves the first and lists it once" do
+        expect([ service.write([ note.merge(client_id: 5), note.merge(client_id: "5", text: "again") ]), journal.pluck(:text) ])
+          .to eq([ [ "5" ], [ "hello" ] ])
+      end
+    end
+
     context "when the write is rolled back by an outer transaction" do
       before do
         ActiveRecord::Base.transaction do

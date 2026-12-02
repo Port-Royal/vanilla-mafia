@@ -19,6 +19,8 @@ class Api::V1::GameEventsController < Api::V1::BaseController
   # A batch is atomic and kept in order; every distinct client id of it is answered as saved, the ones the game
   # already knew included.
   def create
+    return render_error(:unprocessable_content, "batch_invalid", "events must be an array") unless params[:events].nil? || params[:events].is_a?(Array)
+
     events = params.permit(events: ProtocolJournalService::EVENT_FIELDS).fetch(:events, [])
     return render_error(:unprocessable_content, "batch_too_large", "A batch holds at most #{MAX_BATCH} events", { limit: MAX_BATCH }) if events.size > MAX_BATCH
 

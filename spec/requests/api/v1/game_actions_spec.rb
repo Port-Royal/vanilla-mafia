@@ -182,6 +182,17 @@ RSpec.describe "API v1: deleting a game action" do
     end
   end
 
+  context "with an action id that holds a dot" do
+    let(:action_id) { "a1.b2" }
+    let!(:dotted) { create(:game_protocol_event, game:, client_id: "c2", action_id: "a1.b2", position: 3) }
+
+    before { request!(headers) }
+
+    it "deletes that action only" do
+      expect([ response.status, journal.to_a ]).to eq([ 204, [ kept, left ] ])
+    end
+  end
+
   context "with an unknown slug" do
     let(:slug) { "no-such-game" }
 

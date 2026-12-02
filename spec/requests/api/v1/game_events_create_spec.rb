@@ -284,6 +284,66 @@ RSpec.describe "API v1: writing game events" do
     end
   end
 
+  context "with events sent as an object" do
+    let(:body) { { rules_version: version, events: note } }
+
+    before { request!(headers) }
+
+    it "answers 422 batch_invalid" do
+      expect([ response.status, json ]).to eq([ 422, error_body("batch_invalid", "events must be an array") ])
+    end
+
+    it "saves nothing" do
+      expect(journal.count).to eq(0)
+    end
+  end
+
+  context "with events sent as text" do
+    let(:body) { { rules_version: version, events: "c1" } }
+
+    before { request!(headers) }
+
+    it "answers 422 batch_invalid" do
+      expect([ response.status, json.dig("error", "code") ]).to eq([ 422, "batch_invalid" ])
+    end
+  end
+
+  context "with events sent as null" do
+    let(:body) { { rules_version: version, events: nil } }
+
+    before { request!(headers) }
+
+    it "answers an empty list" do
+      expect([ response.status, json ]).to eq([ 200, { "saved" => [] } ])
+    end
+  end
+
+  context "when a batch with a client id sent as a number is retried" do
+    let(:body) { { rules_version: version, events: [ note.merge(client_id: 5) ] } }
+
+    before do
+      2.times { request!(headers) }
+    end
+
+    it "answers 200 with the client id as stored" do
+      expect([ response.status, json ]).to eq([ 200, { "saved" => [ "5" ] } ])
+    end
+
+    it "saves it once" do
+      expect(journal.pluck(:client_id)).to eq([ "5" ])
+    end
+  end
+
+  context "with a client id sent both as a number and as text" do
+    let(:body) { { rules_version: version, events: [ note.merge(client_id: 5), note.merge(client_id: "5", text: "again") ] } }
+
+    before { request!(headers) }
+
+    it "saves it once and lists it once" do
+      expect([ json, journal.pluck(:text) ]).to eq([ { "saved" => [ "5" ] }, [ "hello" ] ])
+    end
+  end
+
   context "when one event of the batch is invalid" do
     let(:body) { { rules_version: version, events: [ note, left, note.merge(client_id: "c3", kind: "bogus", target_seats: [ 11 ]) ] } }
 
@@ -325,6 +385,9 @@ RSpec.describe "API v1: writing game events" do
     "a best move by an empty seat" => [ { kind: "best_move", actor_seat: 7, target_seats: [ 1, 2, 3 ] }, { "actor_seat" => [ "not_seated" ] } ],
     "roles for an empty seat" => [ { kind: "roles", phase: "deal", metadata: { roles: { "2" => "don", "7" => nil } } }, { "metadata" => [ "not_seated" ] } ],
     "roles with an unknown role" => [ { kind: "roles", phase: "deal", metadata: { roles: { "2" => "nobody" } } }, { "metadata" => [ "invalid" ] } ],
+    "previous roles that are text" => [ { kind: "roles", phase: "deal", metadata: { roles: { "2" => "don" }, previous_roles: "x" } }, { "metadata" => [ "invalid" ] } ],
+    "previous roles for an empty seat" => [ { kind: "roles", phase: "deal", metadata: { roles: { "2" => "don" }, previous_roles: { "7" => "don" } } }, { "metadata" => [ "not_seated" ] } ],
+    "previous roles with an unknown role" => [ { kind: "roles", phase: "deal", metadata: { roles: { "2" => "don" }, previous_roles: { "2" => "nobody" } } }, { "metadata" => [ "invalid" ] } ],
     "a departure of an empty seat" => [ { kind: "player_left", target_seats: [ 7 ], metadata: { reason: "killed" } }, { "target_seats" => [ "not_seated" ] } ],
     "a return of an empty seat" => [ { kind: "player_restored", target_seats: [ 7 ] }, { "target_seats" => [ "not_seated" ] } ]
   }.each do |name, (given, errors)|

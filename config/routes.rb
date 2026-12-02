@@ -101,7 +101,7 @@ Rails.application.routes.draw do
         member do
           get :events, to: "game_events#index"
           post :events, to: "game_events#create"
-          delete "actions/:action_id", to: "game_actions#destroy", as: :action
+          delete "actions/:action_id", to: "game_actions#destroy", as: :action, constraints: { action_id: %r{[^/]+} }, format: false
         end
       end
     end
