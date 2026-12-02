@@ -441,7 +441,7 @@ ru:
     redesign:
       first_shoot: "ПУ"
       first_shoot_full: "первый убитый"
-      best_move_seats_html: "%{label}: %{seats}"
+      best_move_points_html: "%{label}: +%{points}"
       best_move_short: "ЛХ"
       best_move_full: "лучший ход"
       legend: "ПУ — первый убитый · ЛХ — лучший ход · Итого = Балл − Минус + баллы за ЛХ"

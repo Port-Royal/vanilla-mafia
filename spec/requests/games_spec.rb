@@ -245,12 +245,13 @@ RSpec.describe "Game page" do
     it { expect(details.(2).text).to include("Заголосован") }
     it { expect(details.(3).text).to include(I18n.t("games.overlay.status.banned")) }
     it { expect(details.(4).text).not_to include(I18n.t("games.overlay.status.alive")) }
-    it { expect(details.(1).text).to include("#{I18n.t('games.redesign.best_move_short')}: 2, 5, 7") }
-    it { expect(details.(4).text).to include("#{I18n.t('games.redesign.best_move_short')}: 3") }
+    it { expect(details.(1).text).to include("#{I18n.t('games.redesign.best_move_short')}: +0.4") }
+    it { expect(details.(1).text).not_to include("2, 5, 7") }
+    it { expect(details.(4).text).not_to include(I18n.t("games.redesign.best_move_short")) }
     it { expect(details.(2).text).not_to include(I18n.t("games.redesign.best_move_short")) }
     it { expect(score_parts_line.(1).text.strip).to eq("· 1") }
     it { expect(score_parts_line.(1)["class"]).to include("lg:hidden") }
-    it { expect(score_parts_line.(4).text.strip).to eq("· 1") }
+    it { expect(score_parts_line.(4).text.strip).to eq("1") }
   end
 
   describe "a player with no details" do
@@ -265,13 +266,13 @@ RSpec.describe "Game page" do
     it { expect(row.(5)["class"].to_s).not_to include("vm-row--highlight") }
   end
 
-  describe "a first-killed player still alive with no best move seats" do
+  describe "a first-killed player still alive with best move points and no seats" do
     let_it_be(:odd_game) { create(:game, competition: series, game_number: 45, result: "draw") }
     let_it_be(:odd) { create(:game_participation, game: odd_game, seat: 6, role: nil, plus: 1, best_move: 0.4, first_shoot: true) }
 
     before { get game_path(odd_game) }
 
-    it { expect(details.(6).text.squish).to eq("#{I18n.t('games.redesign.first_shoot')} · 1") }
+    it { expect(details.(6).text.squish).to eq("#{I18n.t('games.redesign.first_shoot')} #{I18n.t('games.redesign.best_move_short')}: +0.4 · 1") }
     it { expect(score_parts_line.(6).text.strip).to eq("· 1") }
     it { expect(cell.(6, "total").text.strip).to eq("1.4") }
   end
@@ -341,10 +342,10 @@ RSpec.describe "Game page" do
     it { expect(score_parts_line.(1)).to be_nil }
     it { expect(legend).to be_nil }
     it { expect(details.(1).text).to include(I18n.t("games.overlay.status.killed_by_mafia")) }
-    it { expect(details.(1).text).to include("#{I18n.t('games.redesign.best_move_short')}: 4") }
+    it { expect(details.(1).text).not_to include(I18n.t("games.redesign.best_move_short")) }
     it { expect(details.(1).at_css("[data-part='first-shoot']")).to be_present }
     it { expect(details.(1).at_css("abbr[title='#{I18n.t('games.redesign.first_shoot_full')}']")).to be_present }
-    it { expect(details.(1).at_css("abbr[title='#{I18n.t('games.redesign.best_move_full')}']")).to be_present }
+    it { expect(details.(1).at_css("abbr[title='#{I18n.t('games.redesign.best_move_full')}']")).to be_nil }
     it { expect(details.(1)["class"]).not_to include("lg:hidden") }
     it { expect(table.css("img[src*='roles/']")).to be_empty }
     it { expect(neighbours.css("a[href*='/games/']")).to be_empty }
