@@ -435,3 +435,19 @@ describe("the deal sheriff highlight", () => {
     expect(picked(renderScreen(stateAfter(dayActions), { ...dealUi, marks: [3] }, texts))).toEqual([3])
   })
 })
+
+describe("the night checks", () => {
+  const nightTexts = new Proxy(texts.night, { get: (base, key) => (key === "check_who" ? "checks %{seat}" : base[key]) })
+  const checkTexts = new Proxy(texts, { get: (base, name) => (name === "night" ? nightTexts : base[name]) })
+  const night = [...dayActions, { type: "start_vote" }]
+
+  it("names the don killed this night as the one who checks", () => {
+    expect(renderScreen(stateAfter([...night, { type: "shoot", seats: [1] }]), emptyUi(), checkTexts)).toContain("checks 1")
+  })
+
+  it("names the sheriff killed this night as the one who checks", () => {
+    const state = stateAfter([...night, { type: "shoot", seats: [2] }, { type: "don_check" }])
+
+    expect(renderScreen(state, emptyUi(), checkTexts)).toContain("checks 2")
+  })
+})
