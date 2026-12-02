@@ -236,10 +236,22 @@ RSpec.describe GameProtocolEvent do
       end
 
       context "with no leaving player" do
-        let(:attrs) { { kind: "will", metadata: parts.merge("sheriff" => 9) } }
+        let(:attrs) { { kind: "will", text: "план", metadata: parts.merge("sheriff" => 9) } }
 
-        it "is valid" do
-          expect(event).to be_valid
+        it "calls the leaving player blank" do
+          event.valid?
+
+          expect(event.errors.details).to eq(actor_seat: [ { error: :blank } ])
+        end
+      end
+
+      context "with no leaving player and nothing else either" do
+        let(:attrs) { { kind: "will", metadata: parts } }
+
+        it "names only the leaving player" do
+          event.valid?
+
+          expect(event.errors.details).to eq(actor_seat: [ { error: :blank } ])
         end
       end
     end
@@ -272,7 +284,7 @@ RSpec.describe GameProtocolEvent do
   end
 
   describe ".removable_group?" do
-    let!(:first) { create(:game_protocol_event, game:, position: 1, action_id: "a", kind:, day_number: 2, text: "текст") }
+    let!(:first) { create(:game_protocol_event, game:, position: 1, action_id: "a", kind:, day_number: 2, actor_seat: 5, text: "текст") }
     let!(:last) { create(:game_protocol_event, game:, position: 2, action_id: "b", kind: "speaker", day_number: 2) }
     let(:kind) { "foul" }
 

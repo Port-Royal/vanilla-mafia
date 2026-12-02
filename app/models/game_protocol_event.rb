@@ -76,8 +76,10 @@ class GameProtocolEvent < ApplicationRecord
 
   # A will names a seat each for the sheriff and the wheel and lists the red and black seats, never
   # the leaving player and never a seat both red and black. A will that names nobody needs its text.
-  # Older wills are only text and have none of these parts.
+  # Older wills are only text and have none of these parts. The leaving player is always known.
   def will_names_other_seats
+    return errors.add(:actor_seat, :blank) if actor_seat.nil?
+
     red, black = metadata.values_at(*WILL_LISTS).map { |seats| seats || [] }
     return errors.add(:metadata, :invalid) unless red.is_a?(Array) && black.is_a?(Array)
 

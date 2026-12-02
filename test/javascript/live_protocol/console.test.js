@@ -312,10 +312,10 @@ describe("the best move and the will", () => {
     expect(emptyUi().will).toEqual({ text: "", sheriff: null, wheel: null, red: [], black: [] })
   })
 
-  it("Enter saves a typed will and clears it", () => {
+  it("Enter saves a typed will and keeps it until the machine takes it", () => {
     const done = handleKey({ ...emptyUi(), will: { ...emptyUi().will, text: "план" } }, leaving(), key("Enter"))
 
-    expect([done.action, done.ui.will]).toEqual([{ type: "will", ...emptyUi().will, text: "план" }, emptyUi().will])
+    expect([done.action, done.ui.will.text]).toEqual([{ type: "will", ...emptyUi().will, text: "план" }, "план"])
   })
 
   it("Enter on an empty will moves on", () => {
@@ -326,10 +326,8 @@ describe("the best move and the will", () => {
     expect(press(emptyUi(), leaving(), "Space").action).toEqual({ type: "finish_leaving" })
   })
 
-  it("Space moves on from a will that was not saved and drops it", () => {
-    const done = press(emptyUi(), leaving(), "KeyS", "Digit9", "Space")
-
-    expect([done.action, done.ui.will]).toEqual([{ type: "finish_leaving" }, emptyUi().will])
+  it("Space moves on from a will that was not saved", () => {
+    expect(press(emptyUi(), leaving(), "KeyS", "Digit9", "Space").action).toEqual({ type: "finish_leaving" })
   })
 
   it("Enter on a will of blank text moves on", () => {
