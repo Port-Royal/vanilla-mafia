@@ -117,4 +117,24 @@ RSpec.describe CompetitionsHelper do
       end
     end
   end
+
+  describe "#summary_score" do
+    it { expect(helper.summary_score(BigDecimal("1.5"))).to eq("1.5") }
+    it { expect(helper.summary_score(BigDecimal("-0.25"))).to eq("\u22120.25") }
+    it { expect(helper.summary_score(BigDecimal("0"))).to eq("-") }
+  end
+
+  describe "#nomination_points" do
+    it { expect(helper.nomination_points(BigDecimal("1.5"))).to eq("+1.5") }
+    it { expect(helper.nomination_points(BigDecimal("2"))).to eq("+2") }
+    it { expect(helper.nomination_points(BigDecimal("0"))).to eq("0") }
+    it { expect(helper.nomination_points(BigDecimal("-0.3"))).to eq("\u22120.3") }
+  end
+
+  describe "#summary_suit" do
+    it { expect(helper.summary_suit(build_stubbed(:game, result: "peace_victory"))).to eq("heart") }
+    it { expect(helper.summary_suit(build_stubbed(:game, result: "mafia_victory"))).to eq("spade") }
+    it { expect(helper.summary_suit(build_stubbed(:game, result: "draw"))).to be_nil }
+    it { expect(helper.summary_suit(build_stubbed(:game, result: "in_progress"))).to be_nil }
+  end
 end

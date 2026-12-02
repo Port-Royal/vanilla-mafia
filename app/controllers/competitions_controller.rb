@@ -13,6 +13,8 @@ class CompetitionsController < ApplicationController
       @games = result.games
       @participations_by_player = result.participations_by_player
       @players_sorted = result.players_sorted
+      @places = CompetitionPlaces.call(@players_sorted, @participations_by_player)
+      @nominations = CompetitionNominations.call(games: @games, participations_by_player: @participations_by_player)
     end
 
     @child_winners = overview.child_winners
