@@ -26,7 +26,8 @@ const texts = {
   dropped_other: "%{count} действия?"
 }
 const mafhost = { kind: "api_token", device: "Pixel <8>", user: "Mr. Wolf", claimed_at: "2026-12-02T15:00:00.000Z" }
-const browser = { kind: "web", user: "Анна", claimed_at: "2026-12-02T14:58:00.000Z", web_id: "w1" }
+const browser = { kind: "web", user: "Анна", claimed_at: "2026-12-02T14:58:00.000Z", web_id: "w1", user_id: 3 }
+const self = { webId: "w1", userId: 3 }
 const options = { hour12: false, locale: "ru", timeZone: "Europe/Moscow" }
 
 describe("writerId", () => {
@@ -59,23 +60,33 @@ describe("who leads", () => {
     expect([leads(browser), leads({ ...browser, released_at: "2026-12-02T15:00:00.000Z" }), leads(null)]).toEqual([true, false, false])
   })
 
-  it("knows its own web id only", () => {
-    expect([isMine(browser, "w1"), isMine(browser, "w2"), isMine({ ...mafhost, web_id: "w1" }, "w1"), isMine(null, "w1")])
-      .toEqual([true, false, false, false])
+  it("knows itself by its web id and its user", () => {
+    expect([
+      isMine(browser, self),
+      isMine(browser, { ...self, webId: "w2" }),
+      isMine(browser, { ...self, userId: 4 }),
+      isMine({ ...mafhost, web_id: "w1", user_id: 3 }, self),
+      isMine(null, self)
+    ]).toEqual([true, false, false, false, false])
   })
 
   it("is read-only only while another writer leads", () => {
-    expect([readOnlyFor(mafhost, "w1"), readOnlyFor(browser, "w1"), readOnlyFor({ ...mafhost, released_at: "x" }, "w1"), readOnlyFor(null, "w1")])
+    expect([readOnlyFor(mafhost, self), readOnlyFor(browser, self), readOnlyFor({ ...mafhost, released_at: "x" }, self), readOnlyFor(null, self)])
       .toEqual([true, false, false, false])
+  })
+
+  it("is read-only while another user leads from this browser", () => {
+    expect(readOnlyFor(browser, { ...self, userId: 4 })).toBe(true)
   })
 
   it("claims first only a free game another writer led last", () => {
     expect([
-      claimNeeded({ ...mafhost, released_at: "x" }, "w1"),
-      claimNeeded({ ...browser, released_at: "x" }, "w1"),
-      claimNeeded(mafhost, "w1"),
-      claimNeeded(null, "w1")
-    ]).toEqual([true, false, false, false])
+      claimNeeded({ ...mafhost, released_at: "x" }, self),
+      claimNeeded({ ...browser, released_at: "x" }, self),
+      claimNeeded({ ...browser, released_at: "x" }, { ...self, userId: 4 }),
+      claimNeeded(mafhost, self),
+      claimNeeded(null, self)
+    ]).toEqual([true, false, true, false, false])
   })
 })
 

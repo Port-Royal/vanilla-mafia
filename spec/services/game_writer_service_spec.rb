@@ -202,6 +202,42 @@ RSpec.describe GameWriterService do
       end
     end
 
+    context "when the game is finished" do
+      let(:game) { create(:game, result: "draw") }
+
+      context "when the game is free" do
+        it "refuses as finished" do
+          expect { service.claim!(take_over: true) }.to raise_error(ProtocolJournalService::GameFinished)
+        end
+
+        it "claims nothing" do
+          expect { service.claim!(take_over: true) }.to raise_error(ProtocolJournalService::GameFinished)
+          expect(GameWriter.where(game:)).to be_empty
+        end
+
+        it "tells nobody" do
+          expect { service.claim!(take_over: true) }.to raise_error(ProtocolJournalService::GameFinished)
+          expect(sent).to be_empty
+        end
+      end
+
+      context "when another writer leads" do
+        before { create(:game_writer, game:, user:, web_id: "w1") }
+
+        it "refuses as finished, not as a conflict" do
+          expect { service.claim!(take_over: false) }.to raise_error(ProtocolJournalService::GameFinished)
+        end
+      end
+
+      context "when the sender leads" do
+        before { create(:game_writer, :api, game:, user:, api_token: token, claimed_at: 1.hour.ago) }
+
+        it "returns the writer: nothing new" do
+          expect(service.claim!(take_over: false)).to eq(writer)
+        end
+      end
+    end
+
     context "when the game is locked by another request" do
       before { allow(game).to receive(:with_lock).and_call_original }
 

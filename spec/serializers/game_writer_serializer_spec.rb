@@ -53,9 +53,9 @@ RSpec.describe GameWriterSerializer do
     end
 
     context "with a web writer" do
-      it "carries the web id for the page to know itself" do
+      it "carries the web id and the user id for the page to know itself" do
         expect(described_class.new(web_writer).for_judges)
-          .to eq(kind: "web", user: "Mr. Wolf", claimed_at: "2026-12-02T18:00:02.004Z", web_id: "w1")
+          .to eq(kind: "web", user: "Mr. Wolf", claimed_at: "2026-12-02T18:00:02.004Z", web_id: "w1", user_id: user.id)
       end
     end
 

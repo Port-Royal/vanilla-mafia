@@ -80,7 +80,7 @@ RSpec.describe GameWriter do
 
   describe "#held_by?" do
     context "with a token writer" do
-      let(:writer) { build(:game_writer, :api, api_token: token) }
+      let(:writer) { build(:game_writer, :api, user:, api_token: token) }
 
       it "is held by the same token" do
         expect(writer.held_by?(GameWriter::Sender.api(token))).to be(true)
@@ -100,10 +100,14 @@ RSpec.describe GameWriter do
     end
 
     context "with a web writer" do
-      let(:writer) { build(:game_writer, web_id: "w1") }
+      let(:writer) { build(:game_writer, user:, web_id: "w1") }
 
-      it "is held by the same web id" do
+      it "is held by the same web id of the same user" do
         expect(writer.held_by?(GameWriter::Sender.web(user, "w1"))).to be(true)
+      end
+
+      it "is not held by another user sending the same web id" do
+        expect(writer.held_by?(GameWriter::Sender.web(create(:user), "w1"))).to be(false)
       end
 
       it "is not held by another web id" do

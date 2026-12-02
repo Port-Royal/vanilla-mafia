@@ -1,6 +1,7 @@
 # The writer of a game (GameWriter) as clients see it. `for_api` is the contract's writer object, with `you` for the
 # requesting token. `for_judges` is what the web live protocol gets, on the page and over LiveProtocolChannel: a page
-# knows itself by its web id, which the server cannot know when it renders the page, so the id goes along instead.
+# knows itself by its web id and its signed-in user, which the server cannot know when it renders the page, so both go
+# along instead.
 # Contract: "One writer per game" in docs/superpowers/specs/2026-12-02-mafhost-api-design.md
 class GameWriterSerializer
   def initialize(writer)
@@ -16,7 +17,7 @@ class GameWriterSerializer
   def for_judges
     return unless writer
 
-    with_release(identity).merge(writer.kind == "web" ? { web_id: writer.web_id } : {})
+    with_release(identity).merge(writer.kind == "web" ? { web_id: writer.web_id, user_id: writer.user_id } : {})
   end
 
   private

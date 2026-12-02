@@ -26,6 +26,7 @@
      data-live-protocol-journal-url-value="<%= live_journal_judge_protocol_path(@game) %>"
      data-live-protocol-writer-url-value="<%= live_writer_judge_protocol_path(@game) %>"
      data-live-protocol-writer-value="<%= @writer.to_json %>"
+     data-live-protocol-user-id-value="<%= current_user.id %>"
      data-live-protocol-hour12-value="<%= Current.datetime_format == "us_12h" %>"
      data-live-protocol-players-value="<%= @players.to_json %>"
      data-live-protocol-events-value="<%= @events.to_json %>"

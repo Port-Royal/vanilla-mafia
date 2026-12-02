@@ -1,7 +1,7 @@
 // One writer per game: the journal is written by one browser or one MafHost device at a time. A browser is
 // known by a random id kept per game in localStorage, next to the send queue it owns, so a reload or another
 // tab of the same browser is the same writer. The writer comes from the server as
-// { kind: "web" | "api_token", device?, user, claimed_at, released_at?, web_id? }.
+// { kind: "web" | "api_token", device?, user, claimed_at, released_at?, web_id?, user_id? }.
 import { escapeHtml, fill } from "live_protocol/html"
 
 const PHONE_ICON = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"></rect><line x1="11" y1="18" x2="13" y2="18"></line></svg>'
@@ -21,14 +21,17 @@ export function writerId(storage, gameId, random = () => crypto.randomUUID()) {
 }
 
 export const leads = (writer) => Boolean(writer) && !writer.released_at
-export const isMine = (writer, id) => Boolean(writer) && writer.kind === "web" && writer.web_id === id
+
+// The page is `{ webId, userId }`: its browser's id for the game and the signed-in user. The server holds a
+// web claim for that user only, since the web id is no secret among judges.
+export const isMine = (writer, self) => Boolean(writer) && writer.kind === "web" && writer.web_id === self.webId && writer.user_id === self.userId
 
 // The page writes unless another writer leads.
-export const readOnlyFor = (writer, id) => leads(writer) && !isMine(writer, id)
+export const readOnlyFor = (writer, self) => leads(writer) && !isMine(writer, self)
 
 // A write claims a free game only for its last writer, so a game another writer released is claimed
 // explicitly before the first write.
-export const claimNeeded = (writer, id) => Boolean(writer) && !leads(writer) && !isMine(writer, id)
+export const claimNeeded = (writer, self) => Boolean(writer) && !leads(writer) && !isMine(writer, self)
 
 // The judge actions still in the queue: what is lost when another writer took the game.
 export function droppedActions(items) {

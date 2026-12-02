@@ -27,11 +27,13 @@ class GameWriterService
     take(writer) unless writer && writer.leads?
   end
 
-  # An explicit claim: a free game, or any game with a take over. Returns the writer.
+  # An explicit claim: a free game, or any game with a take over. Returns the writer. A finished game is refused
+  # (ProtocolJournalService::GameFinished) before the writer is, unless the sender already leads it: nothing new.
   def claim!(take_over:)
     @game.with_lock do
       writer = @game.game_writer
       next if writer && writer.leads? && writer.held_by?(@sender)
+      raise ProtocolJournalService::GameFinished unless @game.in_progress?
       raise Conflict, writer if writer && writer.leads? && !take_over
 
       take(writer)

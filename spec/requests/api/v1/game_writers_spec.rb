@@ -107,6 +107,44 @@ RSpec.describe "API v1: the writer of a game" do
       end
     end
 
+    context "when the game is finished" do
+      let(:game) { create(:game, result: "draw") }
+
+      context "when the game is free" do
+        before { request!(headers) }
+
+        it "answers 409 game_finished with the result" do
+          expect([ response.status, json ]).to eq([ 409, { "error" => { "code" => "game_finished", "message" => "The game is finished", "details" => { "result" => "draw" } } } ])
+        end
+
+        it "claims nothing and tells nobody" do
+          expect([ writer, judges ]).to eq([ nil, [] ])
+        end
+      end
+
+      context "when another writer leads" do
+        before do
+          create(:game_writer, game:, user: other_token.user, web_id: "w1")
+          request!(headers)
+        end
+
+        it "answers 409 game_finished, not writer_conflict" do
+          expect([ response.status, json.dig("error", "code") ]).to eq([ 409, "game_finished" ])
+        end
+      end
+
+      context "when the sender already leads" do
+        before do
+          create(:game_writer, :api, game:, user: judge, api_token:, claimed_at: now - 1.hour)
+          request!(headers)
+        end
+
+        it "answers 200: nothing new" do
+          expect(response.status).to eq(200)
+        end
+      end
+    end
+
     context "when another writer took over in between a retry" do
       before do
         request!(headers)

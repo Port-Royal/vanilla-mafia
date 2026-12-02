@@ -32,8 +32,10 @@ class GameWriter < ApplicationRecord
     api_token_id ? "api_token" : "web"
   end
 
+  # A web id is no secret: judges see it on the page and over LiveProtocolChannel. A browser holds the claim only for the
+  # user who signed in when it claimed.
   def held_by?(sender)
-    sender.api_token ? api_token_id == sender.api_token.id : api_token_id.nil? && web_id == sender.web_id
+    sender.api_token ? api_token_id == sender.api_token.id : api_token_id.nil? && web_id == sender.web_id && user_id == sender.user.id
   end
 
   # The sender leads from `now`.

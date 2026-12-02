@@ -29,7 +29,7 @@ RSpec.describe "Judge live protocol: taking over and reading the journal" do
 
       it "answers with this browser as the writer" do
         expect([ response.status, response.parsed_body ])
-          .to eq([ 200, { "writer" => { "kind" => "web", "user" => "Анна", "claimed_at" => "2026-12-02T18:22:00.000Z", "web_id" => "web-writer-1" } } ])
+          .to eq([ 200, { "writer" => { "kind" => "web", "user" => "Анна", "claimed_at" => "2026-12-02T18:22:00.000Z", "web_id" => "web-writer-1", "user_id" => judge.id } } ])
       end
 
       it "makes this browser the writer" do
@@ -83,6 +83,29 @@ RSpec.describe "Judge live protocol: taking over and reading the journal" do
 
       it "claims it" do
         expect([ response.status, game.reload.game_writer.web_id ]).to eq([ 200, "web-writer-1" ])
+      end
+    end
+
+    context "when the game is finished" do
+      let(:game) { create(:game, result: "draw") }
+
+      context "when the game is free" do
+        before { take_over.call }
+
+        it "answers a bare 409 and claims nothing" do
+          expect([ response.status, response.body, game.reload.game_writer ]).to eq([ 409, "", nil ])
+        end
+      end
+
+      context "when MafHost leads" do
+        before do
+          create(:game_writer, :api, game:, user: judge, api_token: token)
+          claim.call
+        end
+
+        it "answers a bare 409, not the writer" do
+          expect([ response.status, response.body ]).to eq([ 409, "" ])
+        end
       end
     end
 

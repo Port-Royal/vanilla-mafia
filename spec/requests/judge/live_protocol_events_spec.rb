@@ -134,7 +134,11 @@ RSpec.describe "Judge live protocol" do
 
     context "when the game is in progress" do
       it "hands over the writer for the page to know whether it leads" do
-        expect(writer_value).to eq("kind" => "web", "user" => judge.email, "claimed_at" => "2026-12-02T17:58:40.000Z", "web_id" => "w1")
+        expect(writer_value).to eq("kind" => "web", "user" => judge.email, "claimed_at" => "2026-12-02T17:58:40.000Z", "web_id" => "w1", "user_id" => judge.id)
+      end
+
+      it "hands over the signed-in user for the page to know itself" do
+        expect(css_select("#live-protocol").first["data-live-protocol-user-id-value"]).to eq(judge.id.to_s)
       end
     end
 
@@ -870,6 +874,17 @@ RSpec.describe "Judge live protocol" do
 
       it "keeps the action" do
         expect(journal.count).to eq(1)
+      end
+    end
+
+    context "when another judge sends the web id of the browser that leads" do
+      before do
+        create(:game_writer, game:, user: create(:user, :judge), web_id: writer_id)
+        post_events.call(event)
+      end
+
+      it "answers 409 with the writer and saves nothing" do
+        expect([ response.status, response.parsed_body.dig("writer", "web_id"), journal.count ]).to eq([ 409, writer_id, 0 ])
       end
     end
 

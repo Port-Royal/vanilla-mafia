@@ -19,6 +19,7 @@ export default class extends Controller {
     journalUrl: String,
     writerUrl: String,
     writer: String,
+    userId: Number,
     hour12: Boolean
   }
 
@@ -27,8 +28,9 @@ export default class extends Controller {
   connect() {
     this.connection = "saved"
     this.writerId = writerId(window.localStorage, this.gameIdValue)
+    this.self = { webId: this.writerId, userId: this.userIdValue }
     this.writer = JSON.parse(this.writerValue || "null")
-    this.readOnly = readOnlyFor(this.writer, this.writerId)
+    this.readOnly = readOnlyFor(this.writer, this.self)
     this.lost = null
     this.confirming = false
     this.queue = new SendQueue({
@@ -40,8 +42,10 @@ export default class extends Controller {
       onStatus: (status) => this.connectionChanged(status)
     })
     // Unsent actions left from before mean this page wrote last: the server tells it whether it still may.
-    this.claimFirst = claimNeeded(this.writer, this.writerId) && this.queue.items.length === 0
-    const { events, removed } = applyQueued(this.eventsValue, this.readOnly ? [] : this.queue.items)
+    this.claimFirst = claimNeeded(this.writer, this.self) && this.queue.items.length === 0
+    // Opening read-only with unsent actions means another writer took the game before they reached the server.
+    if (this.readOnly && this.queue.items.length > 0) this.drop(this.writer)
+    const { events, removed } = applyQueued(this.eventsValue, this.queue.items)
     this.players = restorePlayers(this.playersValue, removed)
     this.events = events
     this.ui = emptyUi()
@@ -60,7 +64,8 @@ export default class extends Controller {
     if (!this.readOnly) this.queue.flush()
     this.subscription = createConsumer().subscriptions.create(
       { channel: "LiveProtocolChannel", game_id: this.gameIdValue },
-      { received: (data) => this.received(data) }
+      // A (re)subscription hears nothing of what changed before it, so a page that only shows reads the journal again.
+      { connected: () => { if (this.readOnly) this.refresh() }, received: (data) => this.received(data) }
     )
   }
 
@@ -125,24 +130,34 @@ export default class extends Controller {
       this.refresh()
       return
     }
-    if (readOnlyFor(writer, this.writerId)) this.lose(writer)
+    if (readOnlyFor(writer, this.self)) this.lose(writer)
   }
 
-  // Another writer took the game. Its unsent actions were never part of the journal and the new writer
-  // has moved on from the server's one, so they go, and the page shows the server's journal.
+  // Another writer took the game: the page says so at once and then shows the server's journal. The
+  // channel and a refused write in flight can both tell of one take over: the first one counts.
   lose(writer) {
+    if (this.lost) return
+    this.drop(writer)
+    this.render()
+    this.refresh()
+  }
+
+  // Unsent actions were never part of the journal and the new writer has moved on from the server's
+  // one, so they go. A page that only shows has nothing unsent from here on.
+  drop(writer) {
     this.lost = { writer, dropped: droppedActions(this.queue.items) }
     this.queue.discard()
     this.writer = writer
     this.readOnly = true
-    this.claimFirst = false
     this.ui = emptyUi()
     this.hint = ""
-    this.refresh()
   }
 
   // The journal as the server has it. A page that lost the game stays read-only until it takes it back.
+  // Only the latest read counts: an older answer arriving late would show an older journal.
   async refresh() {
+    const ticket = {}
+    this.latestRefresh = ticket
     let journal
     try {
       const response = await this.fetchJson(this.journalUrlValue)
@@ -151,12 +166,13 @@ export default class extends Controller {
     } catch {
       return
     }
+    if (ticket !== this.latestRefresh) return
     this.players = journal.players
     this.events = journal.events
     this.writer = journal.writer
     if (!this.lost) {
-      this.readOnly = readOnlyFor(this.writer, this.writerId)
-      this.claimFirst = claimNeeded(this.writer, this.writerId) && this.queue.items.length === 0
+      this.readOnly = readOnlyFor(this.writer, this.self)
+      this.claimFirst = claimNeeded(this.writer, this.self)
     }
     this.render()
   }
@@ -176,10 +192,12 @@ export default class extends Controller {
       this.render()
       return
     }
-    this.queue.discard()
+    // A page that only shows has nothing unsent: the queue went when the game was lost, so nothing is
+    // left to report as refused either.
     this.lost = null
     this.hint = ""
     this.ui = emptyUi()
+    this.connection = "saved"
     await this.refresh()
   }
 

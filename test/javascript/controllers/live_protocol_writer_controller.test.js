@@ -28,7 +28,8 @@ const deal = journal(actions.slice(0, 1))
 
 const MY_ID = "my-browser"
 const mafhost = { kind: "api_token", device: "Pixel", user: "Mr. Wolf", claimed_at: "2026-12-02T15:00:00.000Z" }
-const me = { kind: "web", user: "Анна", claimed_at: "2026-12-02T14:00:00.000Z", web_id: MY_ID }
+const MY_USER = 7
+const me = { kind: "web", user: "Анна", claimed_at: "2026-12-02T14:00:00.000Z", web_id: MY_ID, user_id: MY_USER }
 const queueKey = "live_protocol_queue_1"
 
 class TestController extends LiveProtocolController {
@@ -38,6 +39,12 @@ class TestController extends LiveProtocolController {
 const json = (status, body) => Promise.resolve(new Response(body === undefined ? "" : JSON.stringify(body), { status }))
 const flushPromises = async () => { for (let step = 0; step < 10; step += 1) await Promise.resolve() }
 const tick = () => new Promise((resolve) => { setTimeout(resolve, 0) })
+const deferred = () => {
+  let resolve
+  const promise = new Promise((done) => { resolve = done })
+  return { promise, resolve }
+}
+const oldQueue = () => JSON.stringify([{ type: "post", events: [{ client_id: "old", action_id: "old", kind: "note", phase: "day", day_number: 1, actor_seat: null, target_seats: [], text: "x", metadata: {} }] }])
 
 describe("LiveProtocolController and the writer of the game", () => {
   let application
@@ -50,6 +57,7 @@ describe("LiveProtocolController and the writer of the game", () => {
       data-live-protocol-players-value='${JSON.stringify(players)}'
       data-live-protocol-events-value='${JSON.stringify(list)}'
       data-live-protocol-game-id-value="1"
+      data-live-protocol-user-id-value="${MY_USER}"
       data-live-protocol-events-url-value="/events"
       data-live-protocol-journal-url-value="/journal"
       data-live-protocol-writer-url-value="/writer"
@@ -157,9 +165,18 @@ describe("LiveProtocolController and the writer of the game", () => {
     })
   })
 
+  describe("on a game this browser leads for another user", () => {
+    beforeEach(async () => {
+      await mount({ writer: { ...me, user_id: MY_USER + 1 } })
+    })
+
+    it("only shows the game", () => {
+      expect([banner().querySelector(".lp-writer-title").textContent, document.querySelector("#lp-work")]).toEqual(["writer.read_only_web", null])
+    })
+  })
+
   describe("on a game MafHost leads", () => {
     beforeEach(async () => {
-      window.localStorage.setItem(queueKey, JSON.stringify([{ type: "post", events: [{ client_id: "old", action_id: "old", kind: "note", phase: "day", day_number: 1, actor_seat: null, target_seats: [], text: "x", metadata: {} }] }]))
       await mount({ writer: mafhost })
     })
 
@@ -220,8 +237,42 @@ describe("LiveProtocolController and the writer of the game", () => {
       expect(document.querySelector(".lp-sheet")).not.toBeNull()
     })
 
-    it("keeps its old queue unsent and off the screen", () => {
-      expect([sent("/events"), queued().length, controller.events.length]).toEqual([[], 1, events.length])
+    describe("when the channel (re)subscribes", () => {
+      beforeEach(async () => {
+        respond = (url) => (url === "/journal" ? json(200, { players, events: deal, writer: mafhost }) : new Promise(() => {}))
+        cable.callbacks.connected()
+        await flushPromises()
+      })
+
+      it("reads the journal it may have missed", () => {
+        expect([sent("/journal").length, controller.events]).toEqual([1, deal])
+      })
+    })
+
+    describe("when journal answers come back out of order", () => {
+      let older
+      let newer
+
+      beforeEach(async () => {
+        older = deferred()
+        newer = deferred()
+        const answers = [older, newer]
+        respond = (url) => (url === "/journal" ? answers.shift().promise : new Promise(() => {}))
+        cable.callbacks.received({ scope: "journal" })
+        cable.callbacks.received({ scope: "journal" })
+        newer.resolve(new Response(JSON.stringify({ players, events: deal, writer: mafhost }), { status: 200 }))
+        await flushPromises()
+        older.resolve(new Response(JSON.stringify({ players, events, writer: { ...mafhost, released_at: "2026-12-02T16:00:00.000Z" } }), { status: 200 }))
+        await flushPromises()
+      })
+
+      it("keeps the latest journal", () => {
+        expect(controller.events).toEqual(deal)
+      })
+
+      it("keeps the latest writer", () => {
+        expect(banner()).not.toBeNull()
+      })
     })
 
     describe("when the journal changes", () => {
@@ -252,11 +303,6 @@ describe("LiveProtocolController and the writer of the game", () => {
         expect([banner(), document.querySelector("#lp-work") !== null]).toEqual([null, true])
       })
 
-      it("sends its old queue first, without a claim: it wrote last", () => {
-        suspect(2)
-
-        expect([calls.map((call) => call.url).filter((url) => url !== "/journal"), queued().some((item) => item.type === "claim")]).toEqual([["/events"], false])
-      })
     })
 
     describe("when taking over", () => {
@@ -314,10 +360,6 @@ describe("LiveProtocolController and the writer of the game", () => {
           expect(controller.events).toEqual(deal)
         })
 
-        it("discards its unsent queue", () => {
-          expect(queued()).toEqual([])
-        })
-
         it("hides the banner and writes again", () => {
           expect([banner(), document.querySelector("#lp-work") !== null]).toEqual([null, true])
         })
@@ -347,10 +389,6 @@ describe("LiveProtocolController and the writer of the game", () => {
         it("closes the question", () => {
           expect(document.querySelector("[role='dialog']")).toBeNull()
         })
-
-        it("keeps the queue", () => {
-          expect(queued().length).toBe(1)
-        })
       })
 
       describe("and the server refuses the take over", () => {
@@ -363,6 +401,35 @@ describe("LiveProtocolController and the writer of the game", () => {
         it("stays read-only and says so", () => {
           expect([banner() !== null, document.querySelector(".lp-flash").textContent]).toEqual([true, "connection.rejected"])
         })
+      })
+    })
+  })
+
+  describe("on a game MafHost leads, with unsent actions left", () => {
+    beforeEach(async () => {
+      window.localStorage.setItem(queueKey, oldQueue())
+      await mount({ writer: mafhost })
+    })
+
+    it("alerts that MafHost took the game and the actions are dropped", () => {
+      expect([document.querySelector(".lp-writer--lost .lp-writer-title").textContent, document.querySelector(".lp-writer--lost .lp-writer-hint") !== null])
+        .toEqual(["writer.lost", true])
+    })
+
+    it("discards the queue without sending it", () => {
+      expect([queued(), sent("/events"), controller.events]).toEqual([[], [], events])
+    })
+
+    describe("when MafHost releases the game", () => {
+      beforeEach(async () => {
+        const released = { ...mafhost, released_at: "2026-12-02T16:00:00.000Z" }
+        respond = (url) => (url === "/journal" ? json(200, { players, events, writer: released }) : new Promise(() => {}))
+        cable.callbacks.received({ scope: "writer", writer: released })
+        await flushPromises()
+      })
+
+      it("keeps the alert and stays read-only", () => {
+        expect([document.querySelector(".lp-writer--lost") !== null, document.querySelector("#lp-work")]).toEqual([true, null])
       })
     })
   })
@@ -442,6 +509,10 @@ describe("LiveProtocolController and the writer of the game", () => {
       it("writes again without the alert", () => {
         expect([banner(), document.querySelector("#lp-work") !== null]).toEqual([null, true])
       })
+
+      it("shows the connection as saved, not as the refusal", () => {
+        expect([document.querySelector(".lp-status").textContent, document.querySelector(".lp-status--bad")]).toEqual(["connection.saved", null])
+      })
     })
   })
 
@@ -460,6 +531,75 @@ describe("LiveProtocolController and the writer of the game", () => {
 
     it("alerts without a dropped line for an empty queue", () => {
       expect([document.querySelector(".lp-writer--lost") !== null, document.querySelector(".lp-writer-hint")]).toEqual([true, null])
+    })
+  })
+
+  describe("when another writer took the game while this page wrote, and the journal cannot be read", () => {
+    beforeEach(async () => {
+      await mount({ writer: me })
+      respond = (url) => (url === "/events" ? json(409, { writer: mafhost }) : Promise.reject(new TypeError("offline")))
+      suspect(2)
+      await flushPromises()
+      await tick()
+    })
+
+    it("does not show the refusal as a broken connection", () => {
+      expect([document.querySelector(".lp-writer--lost") !== null, document.querySelector(".lp-status--bad")]).toEqual([true, null])
+    })
+  })
+
+  describe("when the server refuses a write for another reason, naming a writer", () => {
+    beforeEach(async () => {
+      await mount({ writer: me })
+      respond = () => json(422, { writer: mafhost })
+      suspect(2)
+      await flushPromises()
+      await tick()
+    })
+
+    it("keeps writing: only a conflict means another writer", () => {
+      expect([banner(), document.querySelector(".lp-status--bad").textContent]).toEqual([null, "connection.rejected"])
+    })
+  })
+
+  describe("when the channel says another writer took the game while a write is on its way", () => {
+    let pending
+
+    beforeEach(async () => {
+      await mount({ writer: me })
+      pending = deferred()
+      respond = (url) => {
+        if (url === "/events") return pending.promise
+        if (url === "/journal") return json(200, { players, events, writer: mafhost })
+        return new Promise(() => {})
+      }
+      suspect(2)
+      suspect(3)
+      cable.callbacks.received({ scope: "writer", writer: mafhost })
+      await flushPromises()
+      pending.resolve(new Response(JSON.stringify({ writer: mafhost }), { status: 409 }))
+      await flushPromises()
+      await tick()
+    })
+
+    it("keeps saying the unsent actions are dropped", () => {
+      expect(document.querySelector(".lp-writer--lost .lp-writer-hint")).not.toBeNull()
+    })
+
+    it("reads the journal once", () => {
+      expect(sent("/journal")).toHaveLength(1)
+    })
+  })
+
+  describe("when a writing page's channel (re)subscribes", () => {
+    beforeEach(async () => {
+      await mount({ writer: me })
+      cable.callbacks.connected()
+      await flushPromises()
+    })
+
+    it("reads nothing: its own journal is ahead of the server's", () => {
+      expect(sent("/journal")).toEqual([])
     })
   })
 
@@ -542,7 +682,7 @@ describe("LiveProtocolController and the writer of the game", () => {
 
   describe("on a game another writer released, with unsent actions left", () => {
     beforeEach(async () => {
-      window.localStorage.setItem(queueKey, JSON.stringify([{ type: "post", events: [{ client_id: "old", action_id: "old", kind: "note", phase: "day", day_number: 1, actor_seat: null, target_seats: [], text: "x", metadata: {} }] }]))
+      window.localStorage.setItem(queueKey, oldQueue())
       await mount({ writer: { ...mafhost, released_at: "2026-12-02T16:00:00.000Z" } })
     })
 
