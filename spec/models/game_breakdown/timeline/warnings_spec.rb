@@ -251,6 +251,7 @@ RSpec.describe GameBreakdown::Timeline::Warnings do
       end
     end
 
+    # 6.11.4 as ruled by the judge (gh-1299): the best move stands, it only gives no points.
     context "when two players left the zero round" do
       let!(:second_day) { day(2) }
       let!(:move) { best_move(second_day, 4) }
@@ -258,6 +259,22 @@ RSpec.describe GameBreakdown::Timeline::Warnings do
       before do
         remove(zero_round, 9, 10)
         night(1, killed: 4)
+      end
+
+      it "does not warn" do
+        expect(timeline.warnings_for(move)).to be_empty
+      end
+    end
+
+    context "when two players left the zero round and the victim was killed on a later night (the departures do not lift 6.11.4)" do
+      let!(:fourth_day) { day(4) }
+      let!(:move) { best_move(fourth_day, 4) }
+
+      before do
+        remove(zero_round, 9, 10)
+        night(1)
+        day(2)
+        night(3, killed: 4)
       end
 
       it "warns about the move" do
@@ -308,6 +325,15 @@ RSpec.describe GameBreakdown::Timeline::Warnings do
 
         it "does not warn" do
           expect(timeline.warnings_for(move)).to be_empty
+        end
+
+        # The day best move scores whoever else left the zero round (gh-1299).
+        context "when another player was removed after the voting" do
+          before { remove(zero_round, 9, kind: "farewell") }
+
+          it "does not warn" do
+            expect(timeline.warnings_for(move)).to be_empty
+          end
         end
       end
 

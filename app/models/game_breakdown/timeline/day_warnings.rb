@@ -2,12 +2,10 @@
 class GameBreakdown::Timeline::DayWarnings
   TARGETED_KINDS = %w[nomination check_request protection split_break].freeze
   FIRST_DAY_POSITION = 2
-  EARLY_LEAVERS_LIMIT = 2
 
-  def initialize(state, zero_round:)
+  def initialize(state)
     @state = state
     @phase = state.phase
-    @zero_round = zero_round
   end
 
   def all
@@ -67,7 +65,8 @@ class GameBreakdown::Timeline::DayWarnings
     end
   end
 
-  # Night best move: the first night-killed player, unless two or more players left the zero round (4.5.10, 6.11.4).
+  # Night best move: the player killed on the first night (4.5.10); none after a first-night miss (6.11.4).
+  # When two or more players left the zero round it still stands, only without points (6.11.4, gh-1299).
   # Day best move: a player leaving the zero round after a broken vote (4.4.20), unless they broke it
   # onto themselves and so engineered their own exit (7.5.8).
   def best_move_warning(move, speech)
@@ -85,7 +84,7 @@ class GameBreakdown::Timeline::DayWarnings
   end
 
   def first_night_farewell?(speech)
-    @phase.position == FIRST_DAY_POSITION && opening_farewell?(speech) && @zero_round.eliminations.size < EARLY_LEAVERS_LIMIT
+    @phase.position == FIRST_DAY_POSITION && opening_farewell?(speech)
   end
 
   def split_break_farewell?(speech)

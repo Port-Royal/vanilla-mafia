@@ -16,7 +16,7 @@ class GameBreakdown::Timeline::Warnings
   def phase_warnings(state)
     return GameBreakdown::Timeline::NightWarnings.new(state, role_seats: role_seats).all if state.phase.night?
 
-    GameBreakdown::Timeline::DayWarnings.new(state, zero_round: @phases.first).all +
+    GameBreakdown::Timeline::DayWarnings.new(state).all +
       GameBreakdown::Timeline::VotingWarnings.new(state).all
   end
 
