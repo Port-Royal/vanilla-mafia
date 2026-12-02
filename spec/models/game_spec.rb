@@ -255,6 +255,30 @@ RSpec.describe Game, type: :model do
     end
   end
 
+  describe '#overlay_phase' do
+    context "with a game in progress" do
+      let_it_be(:played_game) { create(:game) }
+
+      before do
+        create(:game_protocol_event, game: played_game, position: 2, kind: "vote_skipped")
+        create(:game_protocol_event, game: played_game, position: 1, kind: "speaker", actor_seat: nil)
+        create(:game_protocol_event, position: 3, kind: "night_closed", phase: "night")
+      end
+
+      it "replays this game's journal in position order" do
+        expect(played_game.overlay_phase).to eq("night")
+      end
+    end
+
+    context "with a game finished without a journal" do
+      let_it_be(:finished_game) { create(:game, result: "draw") }
+
+      it "is finished" do
+        expect(finished_game.overlay_phase).to eq("finished")
+      end
+    end
+  end
+
   describe '#live_protocol_players' do
     let_it_be(:seated_game) { create(:game) }
     let_it_be(:first) { create(:player, name: "Первый") }

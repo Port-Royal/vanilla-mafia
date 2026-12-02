@@ -63,6 +63,7 @@ class Judge::ProtocolsController < ApplicationController
 
   def autosave
     roles_were_public = @game.roles_public?
+    was_in_progress = @game.in_progress?
     result = AutosaveGameProtocolService.call(
       game: @game,
       scope: params[:scope],
@@ -73,6 +74,7 @@ class Judge::ProtocolsController < ApplicationController
 
     if result.success
       broadcast_protocol_update
+      broadcast_phase_change(was_in_progress)
       broadcast_role_visibility_change(roles_were_public)
 
       render json: { success: true }
@@ -83,6 +85,7 @@ class Judge::ProtocolsController < ApplicationController
 
   def update
     roles_were_public = @game.roles_public?
+    was_in_progress = @game.in_progress?
     resolved_params = resolve_competition(game_params)
     result = SaveGameProtocolService.call(
       game: @game,
@@ -91,6 +94,7 @@ class Judge::ProtocolsController < ApplicationController
     )
 
     if result.success
+      broadcast_phase_change(was_in_progress)
       broadcast_role_visibility_change(roles_were_public)
       redirect_to after_save_path(@game), notice: t("game_protocols.update.success")
     else
@@ -132,6 +136,14 @@ class Judge::ProtocolsController < ApplicationController
     when "hide_roles" then false
     else true
     end
+  end
+
+  # The overlay switches OBS scenes on the phase. Setting or clearing the result here moves it to
+  # or from "finished" without a journal write, so it goes out from here.
+  def broadcast_phase_change(was_in_progress)
+    return if @game.in_progress? == was_in_progress
+
+    GameProtocolChannel.broadcast_to(@game, { scope: "phase", phase: @game.overlay_phase })
   end
 
   def broadcast_role_visibility_change(roles_were_public)

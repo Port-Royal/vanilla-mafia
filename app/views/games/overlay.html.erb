@@ -7,6 +7,7 @@
      data-game-overlay-nominees-value="<%= @nominees.to_json %>"
      data-game-overlay-shots-value="<%= @shots.to_json %>"
      data-game-overlay-checks-value="<%= @checks.to_json %>"
+     data-game-overlay-phase-value="<%= @phase %>"
      data-game-overlay-role-badges-value="<%= GamesHelper::OVERLAY_ROLE_BADGE_CODES.index_with { |code| overlay_role_badge(code) }.to_json %>"
      data-game-overlay-default-photo-value="<%= Player::DEFAULT_PHOTO_PATH %>"
      data-game-overlay-seat-roles-value="<%= seat_roles.to_json %>"

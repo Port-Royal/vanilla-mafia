@@ -114,6 +114,18 @@ RSpec.describe HelpController do
           expect(page_text).to include("https://vanilla-mafia.ru/overlay", "/overlay/tables/2")
         end
 
+        it "explains the page permissions and naming the scenes in the URL" do
+          expect(page_text).to include(I18n.t("help.pages.obs-overlay.scenes_step_permissions"), I18n.t("help.pages.obs-overlay.scenes_step_url"))
+        end
+
+        it "has no built-in scene names to turn on" do
+          expect(page_text).not_to include("obs_scenes")
+        end
+
+        it "tells to keep the source running in every switched scene" do
+          expect(page_text).to include(I18n.t("help.pages.obs-overlay.scenes_source"))
+        end
+
         it "explains how the table overlay follows the games" do
           expect(page_text).to include(I18n.t("help.pages.obs-overlay.table_follow"))
         end
@@ -126,8 +138,8 @@ RSpec.describe HelpController do
           expect(page_text).to include(*%i[hide_roles hide_game_info hide_table_info].map { |setting| Game.human_attribute_name(setting) })
         end
 
-        it "no longer mentions URL parameters" do
-          expect(page_text).not_to match(/font_size|color=|hide_seats|hide_status|hide_roles=|overlay\?/)
+        it "no longer mentions the old display URL parameters" do
+          expect(page_text).not_to match(/font_size|color=|hide_seats|hide_status|hide_roles=|overlay\?(?!scene_)/)
         end
       end
     end
@@ -297,7 +309,7 @@ RSpec.describe "Help pages" do
 
       it "renders every section heading" do
         expect(section_headings.map { |heading| heading.text.strip })
-          .to eq(%w[setup recommended display judge blocks realtime].map { |key| I18n.t("help.pages.obs-overlay.#{key}_title") })
+          .to eq(%w[setup recommended display judge blocks realtime scenes].map { |key| I18n.t("help.pages.obs-overlay.#{key}_title") })
       end
 
       it "labels the contents" do
@@ -318,11 +330,17 @@ RSpec.describe "Help pages" do
 
       it "shows the URL examples as code blocks" do
         expect(document.css("#help-body pre").map { |pre| pre.text.strip })
-          .to eq([ I18n.t("help.pages.obs-overlay.url_example"), I18n.t("help.pages.obs-overlay.game_url_example") ])
+          .to eq(%w[url_example game_url_example scenes_url_example].map { |key| I18n.t("help.pages.obs-overlay.#{key}") })
       end
 
       it "renders the settings tables in the new style" do
-        expect(document.css("#help-body table.vm-table").size).to eq(2)
+        expect(document.css("#help-body table.vm-table").size).to eq(3)
+      end
+
+      it "lists a scene parameter for every phase, without default names" do
+        expect(document.css("#help-body table.vm-table").last.css("tr").map { |row| row.css("th, td").map { |cell| cell.text.strip } })
+          .to eq([ %w[scenes_column_phase scenes_column_param].map { |key| I18n.t("help.pages.obs-overlay.#{key}") } ] +
+                 GameProtocolEvent::Phase::ALL.map { |phase| [ I18n.t("help.pages.obs-overlay.scenes_phase_#{phase}"), "scene_#{phase}" ] })
       end
 
       it "describes every protocol display setting by its form label" do

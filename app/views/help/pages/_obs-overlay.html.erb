@@ -84,3 +84,39 @@
 <%= help_heading "realtime", t("realtime_title", scope:) %>
 
 <p><%= t("realtime_description", scope:) %></p>
+
+<%= help_heading "scenes", t("scenes_title", scope:) %>
+
+<p><%= t("scenes_description", scope:) %></p>
+
+<ol>
+  <li><%= t("scenes_step_permissions", scope:) %></li>
+  <li>
+    <%= t("scenes_step_url", scope:) %>
+    <pre><%= t("scenes_url_example", scope:) %></pre>
+    <p class="help-note"><%= t("scenes_url_hint", scope:) %></p>
+  </li>
+</ol>
+
+<div class="help-table vm-panel">
+  <table class="vm-table">
+    <thead>
+      <tr>
+        <th><%= t("scenes_column_phase", scope:) %></th>
+        <th><%= t("scenes_column_param", scope:) %></th>
+      </tr>
+    </thead>
+    <tbody>
+      <% GameProtocolEvent::Phase::ALL.each do |phase| %>
+        <tr>
+          <td><%= t("scenes_phase_#{phase}", scope:) %></td>
+          <td><code>scene_<%= phase %></code></td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+</div>
+
+<p class="help-note"><%= t("scenes_source", scope:) %></p>
+<p class="help-note"><%= t("scenes_manual", scope:) %></p>
+<p class="help-note"><%= t("scenes_limits", scope:) %></p>
