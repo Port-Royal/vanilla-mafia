@@ -1,21 +1,23 @@
 // Keeps the judge's actions on their way to the server, strictly in order and one request at a
 // time. An item stays in storage until the server has answered, so a lost connection or a reload
-// loses nothing. Sending again is safe: the server recognises events by client_id.
+// loses nothing. Sending again is safe: the server recognises events by client_id. A claim of the
+// game, when the page needs one before writing, goes through the queue too, ahead of the writes.
 
 const RETRY_DELAYS = [1000, 2000, 5000]
 
 export class PermanentError extends Error {
-  constructor(status) {
+  constructor(status, body = null) {
     super(`The server refused the request: ${status}`)
     this.status = status
+    this.body = body
   }
 }
 
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
 
 export class SendQueue {
-  constructor({ post, remove, storage, storageKey, onStatus, sleep = wait }) {
-    Object.assign(this, { post, remove, storage, storageKey, onStatus, sleep })
+  constructor({ post, remove, claim, storage, storageKey, onStatus, sleep = wait }) {
+    Object.assign(this, { post, remove, claim, storage, storageKey, onStatus, sleep })
     this.items = this.load()
     this.current = null
     this.draining = null
@@ -32,6 +34,18 @@ export class SendQueue {
     if (!this.dropUnsent(actionId)) this.items.push({ type: "delete", actionId })
     this.persist()
     this.flush()
+  }
+
+  enqueueClaim() {
+    this.items.push({ type: "claim" })
+    this.persist()
+    this.flush()
+  }
+
+  // Another writer took the game: nothing unsent may reach it any more.
+  discard() {
+    this.items = []
+    this.persist()
   }
 
   flush() {
@@ -83,6 +97,7 @@ export class SendQueue {
   }
 
   deliver(item) {
+    if (item.type === "claim") return this.claim()
     return item.type === "post" ? this.post(item.events) : this.remove(item.actionId)
   }
 
@@ -112,7 +127,7 @@ export function applyQueued(serverEvents, items) {
     if (item.type === "post") {
       const known = new Set(events.map((event) => event.client_id))
       events = [...events, ...item.events.filter((event) => !known.has(event.client_id))]
-    } else {
+    } else if (item.type === "delete") {
       removed.push(...events.filter((event) => event.action_id === item.actionId))
       events = events.filter((event) => event.action_id !== item.actionId)
     }

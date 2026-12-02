@@ -1,24 +1,47 @@
 import { Controller } from "@hotwired/stimulus"
+import { createConsumer } from "@rails/actioncable"
 import { decide, replay } from "live_protocol/machine"
 import { canDelete, emptyUi, handleKey, keyCode, restorePlayers, stamp, undoGroup } from "live_protocol/console"
 import { renderScreen, willPreview } from "live_protocol/screen"
 import { applyQueued, PermanentError, SendQueue } from "live_protocol/send_queue"
+import { claimNeeded, droppedActions, readOnlyFor, writerHtml, writerId } from "live_protocol/writer"
 
 const FOCUS_TARGETS = { deal_text: "lp-deal-text", pending_text: "lp-pending-text", will_text: "lp-will" }
 
 export default class extends Controller {
-  static values = { players: Array, events: Array, texts: Object, gameId: Number, eventsUrl: String, afterFinishUrl: String }
+  static values = {
+    players: Array,
+    events: Array,
+    texts: Object,
+    gameId: Number,
+    eventsUrl: String,
+    afterFinishUrl: String,
+    journalUrl: String,
+    writerUrl: String,
+    writer: String,
+    hour12: Boolean
+  }
 
+  // One writer per game: the page writes unless another writer (a MafHost device or another browser)
+  // leads. Then it only shows the journal, read again on every change the judges' channel signals.
   connect() {
     this.connection = "saved"
+    this.writerId = writerId(window.localStorage, this.gameIdValue)
+    this.writer = JSON.parse(this.writerValue || "null")
+    this.readOnly = readOnlyFor(this.writer, this.writerId)
+    this.lost = null
+    this.confirming = false
     this.queue = new SendQueue({
       post: (events) => this.request(this.eventsUrlValue, "POST", { events }),
       remove: (actionId) => this.request(`${this.eventsUrlValue}/${encodeURIComponent(actionId)}`, "DELETE"),
+      claim: () => this.request(this.writerUrlValue, "POST", { take_over: false }),
       storage: window.localStorage,
       storageKey: `live_protocol_queue_${this.gameIdValue}`,
       onStatus: (status) => this.connectionChanged(status)
     })
-    const { events, removed } = applyQueued(this.eventsValue, this.queue.items)
+    // Unsent actions left from before mean this page wrote last: the server tells it whether it still may.
+    this.claimFirst = claimNeeded(this.writer, this.writerId) && this.queue.items.length === 0
+    const { events, removed } = applyQueued(this.eventsValue, this.readOnly ? [] : this.queue.items)
     this.players = restorePlayers(this.playersValue, removed)
     this.events = events
     this.ui = emptyUi()
@@ -34,10 +57,15 @@ export default class extends Controller {
     this.element.addEventListener("click", this.onClick)
     this.element.addEventListener("input", this.onInput)
     this.render()
-    this.queue.flush()
+    if (!this.readOnly) this.queue.flush()
+    this.subscription = createConsumer().subscriptions.create(
+      { channel: "LiveProtocolChannel", game_id: this.gameIdValue },
+      { received: (data) => this.received(data) }
+    )
   }
 
   disconnect() {
+    this.subscription.unsubscribe()
     document.removeEventListener("keydown", this.onKeydown)
     document.removeEventListener("keyup", this.onKeyup)
     window.removeEventListener("blur", this.onBlur)
@@ -50,25 +78,118 @@ export default class extends Controller {
   }
 
   send(events) {
+    this.claimIfNeeded()
     this.queue.enqueue(events)
   }
 
   remove(actionId) {
+    this.claimIfNeeded()
     this.queue.enqueueDelete(actionId)
   }
 
+  // A game another writer released is claimed before the first write: a write alone would not win it.
+  claimIfNeeded() {
+    if (!this.claimFirst) return
+    this.claimFirst = false
+    this.queue.enqueueClaim()
+  }
+
   // A network failure or a server error is worth repeating. Anything else the server refused
-  // will be refused again, so the queue stops and the screen says so.
-  async request(url, method, body) {
+  // will be refused again, so the queue stops and the screen says so. A refusal naming the writer
+  // means another writer took the game.
+  async request(url, method, body = {}) {
+    const response = await this.fetchJson(url, method, { ...body, writer_id: this.writerId })
+    if (response.ok) return
+    if (response.status >= 500) throw new Error(`Server error: ${response.status}`)
+    const refusal = response.status === 409 ? await response.json().catch(() => null) : null
+    if (refusal && refusal.writer) this.lose(refusal.writer)
+    throw new PermanentError(response.status, refusal)
+  }
+
+  fetchJson(url, method = "GET", body = null) {
     const token = document.querySelector("meta[name='csrf-token']")?.content
-    const response = await fetch(url, {
+    return fetch(url, {
       method,
       headers: { "Content-Type": "application/json", Accept: "application/json", "X-CSRF-Token": token },
       body: body && JSON.stringify(body)
     })
-    if (response.ok) return
-    if (response.status < 500) throw new PermanentError(response.status)
-    throw new Error(`Server error: ${response.status}`)
+  }
+
+  received(data) {
+    if (data.scope === "writer") this.writerChanged(data.writer)
+    else if (data.scope === "journal" && this.readOnly) this.refresh()
+  }
+
+  writerChanged(writer) {
+    if (this.readOnly) {
+      this.refresh()
+      return
+    }
+    if (readOnlyFor(writer, this.writerId)) this.lose(writer)
+  }
+
+  // Another writer took the game. Its unsent actions were never part of the journal and the new writer
+  // has moved on from the server's one, so they go, and the page shows the server's journal.
+  lose(writer) {
+    this.lost = { writer, dropped: droppedActions(this.queue.items) }
+    this.queue.discard()
+    this.writer = writer
+    this.readOnly = true
+    this.claimFirst = false
+    this.ui = emptyUi()
+    this.hint = ""
+    this.refresh()
+  }
+
+  // The journal as the server has it. A page that lost the game stays read-only until it takes it back.
+  async refresh() {
+    let journal
+    try {
+      const response = await this.fetchJson(this.journalUrlValue)
+      if (!response.ok) return
+      journal = await response.json()
+    } catch {
+      return
+    }
+    this.players = journal.players
+    this.events = journal.events
+    this.writer = journal.writer
+    if (!this.lost) {
+      this.readOnly = readOnlyFor(this.writer, this.writerId)
+      this.claimFirst = claimNeeded(this.writer, this.writerId) && this.queue.items.length === 0
+    }
+    this.render()
+  }
+
+  async takeOver() {
+    this.confirming = false
+    let response
+    try {
+      response = await this.fetchJson(this.writerUrlValue, "POST", { writer_id: this.writerId, take_over: true })
+    } catch {
+      this.hint = this.textsValue.connection.offline
+      this.render()
+      return
+    }
+    if (!response.ok) {
+      this.hint = this.textsValue.connection.rejected
+      this.render()
+      return
+    }
+    this.queue.discard()
+    this.lost = null
+    this.hint = ""
+    this.ui = emptyUi()
+    await this.refresh()
+  }
+
+  writerAction(action) {
+    if (action === "confirm") {
+      this.takeOver()
+      return
+    }
+    this.confirming = action === "take_over"
+    this.render()
   }
 
   connectionChanged(status) {
@@ -83,12 +204,16 @@ export default class extends Controller {
   // Rebuilding the screen would take the cursor out of the field the judge is typing in.
   renderStatus() {
     const badge = this.element.querySelector(".lp-status")
-    if (!badge) return
+    if (!badge || this.readOnly) return
     badge.textContent = this.textsValue.connection[this.connection]
     badge.classList.toggle("lp-status--bad", ["offline", "rejected"].includes(this.connection))
   }
 
   keydown(event) {
+    if (this.readOnly) {
+      if (this.confirming && event.code === "Escape") this.writerAction("cancel")
+      return
+    }
     if (event.target.matches?.("input")) {
       this.keydownInField(event)
       return
@@ -141,12 +266,18 @@ export default class extends Controller {
   }
 
   click(event) {
+    const writer = event.target.closest("[data-writer]")
+    if (writer) {
+      this.writerAction(writer.dataset.writer)
+      return
+    }
     const tab = event.target.closest("[data-tab]")
     if (tab) {
       this.ui = { ...this.ui, tab: tab.dataset.tab }
       this.render()
       return
     }
+    if (this.readOnly) return
     const cancel = event.target.closest("[data-cancel]")
     if (cancel) {
       event.preventDefault()
@@ -233,7 +364,10 @@ export default class extends Controller {
 
   render(focus) {
     this.saveScroll()
-    this.element.innerHTML = renderScreen(this.state, this.ui, this.textsValue, this.hint, this.connection)
+    const view = { writer: this.writer, readOnly: this.readOnly, lost: this.lost, confirming: this.confirming }
+    const clock = { hour12: this.hour12Value, locale: document.documentElement.lang || undefined }
+    this.element.innerHTML = writerHtml(view, this.textsValue.writer, clock)
+      + renderScreen(this.state, this.ui, this.textsValue, this.hint, this.connection, { readOnly: this.readOnly })
     this.restoreScroll()
     const field = this.fieldToFocus(focus)
     if (field) {

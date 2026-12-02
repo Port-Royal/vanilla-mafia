@@ -358,15 +358,19 @@ function logPanel(state, ui, texts, log) {
   return `<div class="lp-log">${log}</div>`
 }
 
-export function renderScreen(state, ui, texts, hint = "", connection = "saved") {
+// A page that only shows the game (another writer leads) has no work panel and nothing to send: the
+// seats and the journal stay, dimmed.
+export function renderScreen(state, ui, texts, hint = "", connection = "saved", { readOnly = false } = {}) {
   const log = state.log.map((event) => logEntry(state, ui, texts, event)).join("")
   const status = rolesShown(state, ui) ? texts.common.roles_shown : texts.common.roles_hidden
-  const problem = connection === "offline" || connection === "rejected"
-  return `<div class="lp-top"><span class="lp-status${problem ? " lp-status--bad" : ""}" role="status">${escapeHtml(texts.connection[connection])}</span><span class="lp-meta">${escapeHtml(status)}</span></div>
-    <div class="lp-steps">${stripHtml(state, texts)}</div>
-    <div class="lp-main">
+  const problem = !readOnly && (connection === "offline" || connection === "rejected")
+  const dim = readOnly ? " lp-dim" : ""
+  const work = readOnly ? "" : `<div class="lp-col lp-work" id="lp-work">${STAGE_VIEWS[state.stage](state, ui, texts)}</div>`
+  return `<div class="lp-top"><span class="lp-status${problem ? " lp-status--bad" : ""}" role="status">${readOnly ? "" : escapeHtml(texts.connection[connection])}</span><span class="lp-meta">${escapeHtml(status)}</span></div>
+    <div class="lp-steps${dim}">${stripHtml(state, texts)}</div>
+    <div class="lp-main${readOnly ? " lp-main--read-only" : ""}${dim}">
       <div class="lp-col" data-scroll="seats">${SEATS.map((seat) => seatHtml(state, ui, texts, seat)).join("")}</div>
-      <div class="lp-col lp-work" id="lp-work">${STAGE_VIEWS[state.stage](state, ui, texts)}</div>
+      ${work}
       <div class="lp-col" data-scroll="${ui.tab}">${tabsHtml(ui, texts)}${ui.tab === "sheet" ? renderSheet(state, ui, texts) : logPanel(state, ui, texts, log)}</div>
     </div>
     ${hint ? `<div class="lp-flash" role="status">${escapeHtml(hint)}</div>` : ""}`

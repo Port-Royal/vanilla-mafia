@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_02_094621) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_02_130000) do
   create_table "action_text_rich_texts", force: :cascade do |t|
     t.text "body"
     t.datetime "created_at", null: false
@@ -295,6 +295,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_094621) do
     t.index ["game_id", "client_id"], name: "index_game_protocol_tombstones_on_game_id_and_client_id", unique: true
   end
 
+  create_table "game_writers", force: :cascade do |t|
+    t.integer "game_id", null: false
+    t.integer "user_id", null: false
+    t.integer "api_token_id"
+    t.string "web_id", limit: 64
+    t.datetime "claimed_at", null: false
+    t.datetime "released_at"
+    t.index ["api_token_id"], name: "index_game_writers_on_api_token_id"
+    t.index ["game_id"], name: "index_game_writers_on_game_id", unique: true
+    t.index ["user_id"], name: "index_game_writers_on_user_id"
+  end
+
   create_table "games", force: :cascade do |t|
     t.integer "competition_id", null: false
     t.datetime "created_at", null: false
@@ -543,6 +555,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_094621) do
   add_foreign_key "game_participations", "roles", column: "role_code", primary_key: "code"
   add_foreign_key "game_protocol_events", "games"
   add_foreign_key "game_protocol_tombstones", "games"
+  add_foreign_key "game_writers", "api_tokens"
+  add_foreign_key "game_writers", "games"
+  add_foreign_key "game_writers", "users"
   add_foreign_key "games", "competitions"
   add_foreign_key "news", "competitions"
   add_foreign_key "news", "games"

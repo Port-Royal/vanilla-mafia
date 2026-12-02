@@ -366,4 +366,83 @@ RSpec.describe "API v1: writing game events" do
       expect([ response.status, json ]).to eq([ 404, error_body("not_found", "Not found") ])
     end
   end
+  describe "one writer per game" do
+    let_it_be(:other_token) { create(:api_token, user: create(:user, :judge, player: create(:player, name: "Анна")), name: "Tablet") }
+
+    let(:other) { GameWriter::Sender.api(other_token) }
+
+    context "when the game never had a writer" do
+      before { post_events(note) }
+
+      it "claims the game for the token" do
+        expect(game.reload.game_writer.api_token).to eq(api_token)
+      end
+    end
+
+    context "when another writer leads" do
+      before do
+        create(:game_writer, game:, user: other_token.user, web_id: "w1", claimed_at: Time.utc(2026, 12, 2, 17, 58, 40))
+        post_events(note)
+      end
+
+      it "answers 409 writer_conflict with the writer" do
+        expect([ response.status, json ])
+          .to eq([ 409, error_body("writer_conflict", "Another writer leads this game",
+                                   { "writer" => { "kind" => "web", "user" => "Анна", "claimed_at" => "2026-12-02T17:58:40.000Z", "you" => false } }) ])
+      end
+
+      it "saves nothing" do
+        expect(journal.count).to eq(0)
+      end
+    end
+
+    context "when a retry arrives after a take over" do
+      before do
+        post_events(note)
+        GameWriterService.new(game, other).claim!(take_over: true)
+        post_events(note)
+      end
+
+      it "answers 200: the retry changes nothing" do
+        expect([ response.status, json ]).to eq([ 200, { "saved" => %w[c1] } ])
+      end
+    end
+
+    context "when the old writer writes something new after a take over and a release" do
+      before do
+        post_events(note)
+        GameWriterService.new(game, other).claim!(take_over: true)
+        GameWriterService.new(game, other).release!
+        post_events(left)
+      end
+
+      it "refuses the implicit claim with the released writer" do
+        expect([ response.status, json.dig("error", "code"), json.dig("error", "details", "writer", "device"), json.dig("error", "details", "writer").key?("released_at") ])
+          .to eq([ 409, "writer_conflict", "Tablet", true ])
+      end
+    end
+
+    context "when the game is finished and another writer leads" do
+      before do
+        create(:game_writer, :api, game:, user: other_token.user, api_token: other_token)
+        game.update!(result: "draw")
+        post_events(note)
+      end
+
+      it "names the finished game first" do
+        expect(json.dig("error", "code")).to eq("game_finished")
+      end
+    end
+
+    context "when another writer leads and the rules version differs" do
+      before do
+        create(:game_writer, :api, game:, user: other_token.user, api_token: other_token)
+        post_events(note, rules_version: version + 1)
+      end
+
+      it "names the rules version first" do
+        expect(json.dig("error", "code")).to eq("rules_version_mismatch")
+      end
+    end
+  end
 end

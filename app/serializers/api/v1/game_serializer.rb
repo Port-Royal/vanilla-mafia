@@ -1,16 +1,18 @@
 # A game as the API shows it: `summary` for the games list (no roles), `details` with the seats and their roles for
-# an authorized token. `writer` (gh-1277) and `host_state` (gh-1280) do not exist yet and are always null.
+# an authorized token. `writer` is who leads the journal, as the requesting token (`viewer`) sees it; `host_state`
+# (gh-1280) does not exist yet and is always null.
 # Contract: docs/superpowers/specs/2026-12-02-mafhost-api-design.md
 class Api::V1::GameSerializer
-  def initialize(game, journal_started:)
+  def initialize(game, journal_started:, viewer:)
     @game = game
     @journal_started = journal_started
+    @viewer = viewer
   end
 
   def summary
     { slug: game.slug, competition: { slug: game.competition.slug, name: game.competition.name }, played_on: game.played_on,
       table: game.table_key, game_number: game.game_number, games_total: game.games_total, judge: game.judge,
-      result: game.result, journal_started:, writer: nil }
+      result: game.result, journal_started:, writer: GameWriterSerializer.new(game.game_writer).for_api(viewer) }
   end
 
   def details
@@ -19,7 +21,7 @@ class Api::V1::GameSerializer
 
   private
 
-  attr_reader :game, :journal_started
+  attr_reader :game, :journal_started, :viewer
 
   def seats
     game.seated_participations.map do |participation|

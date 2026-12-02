@@ -1,0 +1,242 @@
+import { describe, expect, it } from "vitest"
+import {
+  claimNeeded, clock, droppedActions, isMine, leads, readOnlyFor, writerHtml, writerId, writerName
+} from "../../../app/javascript/live_protocol/writer.js"
+
+function memoryStorage(initial = {}) {
+  const data = { ...initial }
+  return { getItem: (key) => data[key] ?? null, setItem: (key, value) => { data[key] = value }, data }
+}
+
+const texts = {
+  read_only_api: "API %{device} (%{user}) с %{time}",
+  read_only_web: "WEB %{user} с %{time}",
+  read_only_hint: "только просмотр",
+  take_over: "Взять ведение",
+  take_back: "Взять ведение обратно",
+  confirm_title: "Взять ведение игры?",
+  confirm_text: "%{writer} перестанет записывать",
+  cancel: "Отмена",
+  name_api: "MafHost «%{device}»",
+  name_web: "%{user}",
+  lost: "Перехватил %{writer} в %{time}",
+  dropped_one: "%{count} действие",
+  dropped_few: "%{count} действия",
+  dropped_many: "%{count} действий",
+  dropped_other: "%{count} действия?"
+}
+const mafhost = { kind: "api_token", device: "Pixel <8>", user: "Mr. Wolf", claimed_at: "2026-12-02T15:00:00.000Z" }
+const browser = { kind: "web", user: "Анна", claimed_at: "2026-12-02T14:58:00.000Z", web_id: "w1" }
+const options = { hour12: false, locale: "ru", timeZone: "Europe/Moscow" }
+
+describe("writerId", () => {
+  it("draws an id once per game and keeps it", () => {
+    const storage = memoryStorage()
+    const first = writerId(storage, 7, () => "new-id")
+
+    expect([first, writerId(storage, 7, () => "other"), storage.data.live_protocol_writer_7]).toEqual(["new-id", "new-id", "new-id"])
+  })
+
+  it("keeps one id per game", () => {
+    const storage = memoryStorage({ live_protocol_writer_7: "seven" })
+
+    expect(writerId(storage, 8, () => "eight")).toBe("eight")
+  })
+
+  it("still gives an id when the storage is blocked", () => {
+    const blocked = { getItem: () => { throw new Error("blocked") }, setItem: () => { throw new Error("blocked") } }
+
+    expect(writerId(blocked, 7, () => "page-id")).toBe("page-id")
+  })
+
+  it("draws a random UUID by default", () => {
+    expect(writerId(memoryStorage(), 7)).toMatch(/^[0-9a-f-]{36}$/)
+  })
+})
+
+describe("who leads", () => {
+  it("leads while not released", () => {
+    expect([leads(browser), leads({ ...browser, released_at: "2026-12-02T15:00:00.000Z" }), leads(null)]).toEqual([true, false, false])
+  })
+
+  it("knows its own web id only", () => {
+    expect([isMine(browser, "w1"), isMine(browser, "w2"), isMine({ ...mafhost, web_id: "w1" }, "w1"), isMine(null, "w1")])
+      .toEqual([true, false, false, false])
+  })
+
+  it("is read-only only while another writer leads", () => {
+    expect([readOnlyFor(mafhost, "w1"), readOnlyFor(browser, "w1"), readOnlyFor({ ...mafhost, released_at: "x" }, "w1"), readOnlyFor(null, "w1")])
+      .toEqual([true, false, false, false])
+  })
+
+  it("claims first only a free game another writer led last", () => {
+    expect([
+      claimNeeded({ ...mafhost, released_at: "x" }, "w1"),
+      claimNeeded({ ...browser, released_at: "x" }, "w1"),
+      claimNeeded(mafhost, "w1"),
+      claimNeeded(null, "w1")
+    ]).toEqual([true, false, false, false])
+  })
+})
+
+describe("droppedActions", () => {
+  it("counts the judge actions still in the queue", () => {
+    const items = [
+      { type: "claim" },
+      { type: "post", events: [{ client_id: "c1", action_id: "a1" }, { client_id: "c2", action_id: "a1" }] },
+      { type: "post", events: [{ client_id: "c3", action_id: "a2" }] },
+      { type: "delete", actionId: "a0" },
+      { type: "delete", actionId: "a2" },
+      { type: "delete", actionId: "a3" }
+    ]
+
+    expect(droppedActions(items)).toBe(4)
+  })
+
+  it("is zero for an empty queue", () => {
+    expect(droppedActions([])).toBe(0)
+  })
+})
+
+describe("clock", () => {
+  it("shows hours and minutes in the browser's zone", () => {
+    expect(clock("2026-12-02T15:00:00.000Z", options)).toBe("18:00")
+  })
+
+  it("pads the hour on the 24-hour clock", () => {
+    expect(clock("2026-12-02T05:07:00.000Z", { ...options, timeZone: "UTC" })).toBe("05:07")
+  })
+
+  it("follows the 12-hour clock", () => {
+    expect(clock("2026-12-02T15:00:00.000Z", { ...options, hour12: true, locale: "en" })).toBe("6:00 PM")
+  })
+})
+
+describe("writerName", () => {
+  it("names MafHost by its device", () => {
+    expect(writerName(mafhost, texts)).toBe("MafHost «Pixel <8>»")
+  })
+
+  it("names a browser by its user", () => {
+    expect(writerName(browser, texts)).toBe("Анна")
+  })
+})
+
+describe("writerHtml", () => {
+  const html = (view) => {
+    document.body.innerHTML = writerHtml(view, texts, options)
+    return document.body
+  }
+
+  it("is empty for the writer", () => {
+    expect(writerHtml({ writer: browser, readOnly: false, lost: null, confirming: false }, texts, options)).toBe("")
+  })
+
+  describe("while MafHost leads", () => {
+    const page = () => html({ writer: mafhost, readOnly: true, lost: null, confirming: false })
+
+    it("says who leads and since when", () => {
+      expect(page().querySelector(".lp-writer[role='status'] .lp-writer-title").textContent).toBe("API Pixel <8> (Mr. Wolf) с 18:00")
+    })
+
+    it("says the page only shows", () => {
+      expect(page().querySelector(".lp-writer-hint").textContent).toBe("только просмотр")
+    })
+
+    it("offers to take over", () => {
+      expect(page().querySelector("button.vm-btn.vm-btn--primary[data-writer='take_over']").textContent).toBe("Взять ведение")
+    })
+
+    it("shows a phone", () => {
+      expect(page().querySelector(".lp-writer svg[aria-hidden='true'] rect")).not.toBeNull()
+    })
+
+    it("has no dialog", () => {
+      expect(page().querySelector("[role='dialog']")).toBeNull()
+    })
+
+    it("is the banner alone", () => {
+      expect([page().childElementCount, page().lastChild.nodeType]).toEqual([1, Node.ELEMENT_NODE])
+    })
+  })
+
+  describe("while another browser leads", () => {
+    it("names its user", () => {
+      expect(html({ writer: browser, readOnly: true, lost: null, confirming: false }).querySelector(".lp-writer-title").textContent).toBe("WEB Анна с 17:58")
+    })
+  })
+
+  describe("while confirming the take over", () => {
+    const dialog = () => html({ writer: mafhost, readOnly: true, lost: null, confirming: true }).querySelector(".lp-dialog-backdrop [role='dialog'][aria-modal='true']")
+
+    it("asks", () => {
+      expect(dialog().querySelector("h2").textContent).toBe("Взять ведение игры?")
+    })
+
+    it("names who stops writing", () => {
+      expect(dialog().querySelector("p").textContent).toBe("MafHost «Pixel <8>» перестанет записывать")
+    })
+
+    it("is labelled by its title", () => {
+      expect(dialog().getAttribute("aria-labelledby")).toBe("lp-dialog-title")
+    })
+
+    it("offers to cancel and to confirm", () => {
+      expect([...dialog().querySelectorAll("button")].map((button) => [button.className, button.dataset.writer, button.textContent]))
+        .toEqual([["vm-btn vm-btn--ghost", "cancel", "Отмена"], ["vm-btn vm-btn--primary", "confirm", "Взять ведение"]])
+    })
+  })
+
+  describe("after losing the claim with unsent actions", () => {
+    const page = () => html({ writer: mafhost, readOnly: true, lost: { writer: mafhost, dropped: 2 }, confirming: false })
+
+    it("alerts who took over and when", () => {
+      expect(page().querySelector(".lp-writer.lp-writer--lost[role='alert'] .lp-writer-title").textContent).toBe("Перехватил MafHost «Pixel <8>» в 18:00")
+    })
+
+    it("says how many actions are dropped", () => {
+      expect(page().querySelector(".lp-writer--lost .lp-writer-hint").textContent).toBe("2 действия")
+    })
+
+    it("offers to take it back", () => {
+      expect(page().querySelector("button.vm-btn.vm-btn--danger[data-writer='take_over']").textContent).toBe("Взять ведение обратно")
+    })
+
+    it("shows no read-only banner besides", () => {
+      expect(page().querySelectorAll(".lp-writer").length).toBe(1)
+    })
+  })
+
+  describe("after losing the claim with an empty queue", () => {
+    it("says nothing about dropped actions", () => {
+      expect(html({ writer: mafhost, readOnly: true, lost: { writer: mafhost, dropped: 0 }, confirming: false }).querySelector(".lp-writer-hint")).toBeNull()
+    })
+
+    it("says only who took the game and offers it back", () => {
+      expect(html({ writer: mafhost, readOnly: true, lost: { writer: mafhost, dropped: 0 }, confirming: false }).textContent.replace(/\s+/g, " ").trim())
+        .toBe("Перехватил MafHost «Pixel <8>» в 18:00 Взять ведение обратно")
+    })
+  })
+
+  describe("plural forms of the dropped actions", () => {
+    const hint = (dropped, locale = "ru", forms = texts) => {
+      document.body.innerHTML = writerHtml({ writer: mafhost, readOnly: true, lost: { writer: mafhost, dropped }, confirming: false }, forms, { ...options, locale })
+      return document.querySelector(".lp-writer-hint").textContent
+    }
+
+    it("follows the locale", () => {
+      expect([hint(1), hint(3), hint(5), hint(21), hint(2, "en")]).toEqual(["1 действие", "3 действия", "5 действий", "21 действие", "2 действия?"])
+    })
+
+    it("falls back to the other form when the texts lack the locale's form", () => {
+      expect(hint(3, "ru", { ...texts, dropped_few: undefined })).toBe("3 действия?")
+    })
+  })
+
+  describe("after losing the claim while confirming the take back", () => {
+    it("shows the dialog for the new writer", () => {
+      expect(html({ writer: mafhost, readOnly: true, lost: { writer: mafhost, dropped: 0 }, confirming: true }).querySelector("[role='dialog'] p").textContent)
+        .toBe("MafHost «Pixel <8>» перестанет записывать")
+    })
+  })
+})

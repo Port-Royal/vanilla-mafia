@@ -5,14 +5,24 @@ RSpec.describe ProtocolJournalService do
 
   let(:game) { create(:game) }
   let!(:seat_two) { create(:game_participation, game:, seat: 2, role_code: nil) }
-  let(:service) { described_class.new(game) }
+  let_it_be(:token) { create(:api_token) }
+  let_it_be(:other_token) { create(:api_token) }
+
+  let(:sender) { GameWriter::Sender.api(token) }
+  let(:service) { described_class.new(game, sender:) }
   let(:journal) { game.game_protocol_events.order(:position) }
   let(:note) { { client_id: "c1", action_id: "a1", kind: "note", phase: "day", day_number: 1, text: "hello" } }
   let(:left) { note.merge(client_id: "c2", kind: "player_left", target_seats: [ 2 ], metadata: { reason: "voted" }) }
   let(:sent) { [] }
+  let(:judges) { [] }
+  let(:judge_games) { [] }
 
   before do
     allow(GameProtocolChannel).to receive(:broadcast_to) { |_target, payload| sent << payload }
+    allow(LiveProtocolChannel).to receive(:broadcast_to) do |target, payload|
+      judge_games << target
+      judges << payload
+    end
   end
 
   describe "#write" do
@@ -33,6 +43,63 @@ RSpec.describe ProtocolJournalService do
 
       it "broadcasts what changed for the overlay" do
         expect(sent).to include({ scope: "participation", seat: 2, field: "status", value: "voted_out" }, { scope: "phase", phase: "day" })
+      end
+
+      it "claims the game for the sender" do
+        expect(game.reload.game_writer.api_token).to eq(token)
+      end
+
+      it "tells the judges who leads and that the journal changed" do
+        expect(judges.map { |payload| payload[:scope] }).to eq(%w[writer journal])
+      end
+
+      it "tells the judges of this game" do
+        expect(judge_games).to eq([ game, game ])
+      end
+    end
+
+    context "when another writer leads" do
+      before { create(:game_writer, :api, game:, user: other_token.user, api_token: other_token) }
+
+      it "refuses something new with the writer" do
+        expect { service.write([ note ]) }.to raise_error(GameWriterService::Conflict) { |error| expect(error.writer).to eq(game.game_writer) }
+      end
+
+      it "saves nothing and tells nobody" do
+        capture_conflict { service.write([ note ]) }
+
+        expect([ journal.count, sent, judges ]).to eq([ 0, [], [] ])
+      end
+
+      it "accepts a retry that adds nothing" do
+        create(:game_protocol_event, game:, client_id: "c1")
+
+        expect(service.write([ note ])).to eq([ "c1" ])
+      end
+
+      it "tells the judges nothing for a retry that adds nothing" do
+        create(:game_protocol_event, game:, client_id: "c1")
+        service.write([ note ])
+
+        expect(judges).to be_empty
+      end
+    end
+
+    context "when the game is finished and another writer leads" do
+      let(:game) { create(:game, result: "draw") }
+
+      before { create(:game_writer, :api, game:, user: other_token.user, api_token: other_token) }
+
+      it "names the finished game first" do
+        expect { service.write([ note ]) }.to raise_error(described_class::GameFinished)
+      end
+    end
+
+    context "when another writer leads and an event is invalid" do
+      before { create(:game_writer, :api, game:, user: other_token.user, api_token: other_token) }
+
+      it "names the writer before the validation" do
+        expect { service.write([ note.merge(kind: "bogus") ]) }.to raise_error(GameWriterService::Conflict)
       end
     end
 
@@ -58,7 +125,7 @@ RSpec.describe ProtocolJournalService do
       end
 
       it "broadcasts nothing" do
-        expect(sent).to be_empty
+        expect([ sent, judges ]).to eq([ [], [] ])
       end
     end
 
@@ -93,7 +160,7 @@ RSpec.describe ProtocolJournalService do
     end
 
     context "with another rules version" do
-      let(:service) { described_class.new(game, rules_version: GameProtocolEvent::RULES_VERSION + 1) }
+      let(:service) { described_class.new(game, sender:, rules_version: GameProtocolEvent::RULES_VERSION + 1) }
 
       it "refuses something new and tells the client's version" do
         expect { service.write([ note ]) }
@@ -114,7 +181,7 @@ RSpec.describe ProtocolJournalService do
 
     context "when the game is finished and the rules version differs" do
       let(:game) { create(:game, result: "draw") }
-      let(:service) { described_class.new(game, rules_version: 1) }
+      let(:service) { described_class.new(game, sender:, rules_version: 1) }
 
       it "names the rules version first" do
         expect { service.write([ note ]) }.to raise_error(described_class::RulesVersionMismatch)
@@ -210,6 +277,13 @@ RSpec.describe ProtocolJournalService do
         expect(sent).to include({ scope: "participation", seat: 2, field: "status", value: "alive" })
       end
 
+      it "tells the judges the journal changed" do
+        judges.clear
+        service.delete_action("a1")
+
+        expect(judges).to eq([ { scope: "journal" } ])
+      end
+
       it "does not write the deleted events back on a late duplicate" do
         service.delete_action("a1")
 
@@ -221,7 +295,48 @@ RSpec.describe ProtocolJournalService do
       it "changes nothing, even with another rules version on a finished game" do
         game.update!(result: "draw")
 
-        expect { described_class.new(game, rules_version: 1).delete_action("missing") }.not_to raise_error
+        expect { described_class.new(game, sender:, rules_version: 1).delete_action("missing") }.not_to raise_error
+      end
+
+      it "changes nothing while another writer leads" do
+        create(:game_writer, :api, game:, user: other_token.user, api_token: other_token)
+
+        expect { service.delete_action("missing") }.not_to raise_error
+      end
+
+      it "tells the judges nothing" do
+        service.delete_action("missing")
+
+        expect(judges).to be_empty
+      end
+    end
+
+    context "when another writer leads" do
+      before do
+        create(:game_protocol_event, game:, action_id: "a1")
+        create(:game_writer, :api, game:, user: other_token.user, api_token: other_token)
+      end
+
+      it "refuses" do
+        expect { service.delete_action("a1") }.to raise_error(GameWriterService::Conflict)
+      end
+
+      it "keeps the action" do
+        capture_conflict { service.delete_action("a1") }
+
+        expect(journal.count).to eq(1)
+      end
+    end
+
+    context "when the game is finished and another writer leads" do
+      before do
+        create(:game_protocol_event, game:, action_id: "a1")
+        create(:game_writer, :api, game:, user: other_token.user, api_token: other_token)
+        game.update!(result: "draw")
+      end
+
+      it "names the finished game first" do
+        expect { service.delete_action("a1") }.to raise_error(described_class::GameFinished)
       end
     end
 
@@ -236,7 +351,7 @@ RSpec.describe ProtocolJournalService do
       end
 
       it "names the rules version first" do
-        expect { described_class.new(game, rules_version: 1).delete_action("a1") }.to raise_error(described_class::RulesVersionMismatch)
+        expect { described_class.new(game, sender:, rules_version: 1).delete_action("a1") }.to raise_error(described_class::RulesVersionMismatch)
       end
     end
 
@@ -299,5 +414,11 @@ RSpec.describe ProtocolJournalService do
     nil
   rescue described_class::Refused => error
     error
+  end
+
+  def capture_conflict
+    yield
+  rescue GameWriterService::Conflict
+    nil
   end
 end

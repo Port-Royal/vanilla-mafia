@@ -4,7 +4,7 @@ class Judge::ProtocolsController < ApplicationController
   before_action :set_game, only: [ :edit, :update, :autosave ]
 
   def index
-    @in_progress_games = Game.in_progress.includes(:competition).ordered.load
+    @in_progress_games = Game.in_progress.includes(:competition, game_writer: { user: :player }).ordered.load
     @pagy, finished_games = pagy(Game.finished.includes(:competition).order(newest_first))
     @finished_games = finished_games.load
   end

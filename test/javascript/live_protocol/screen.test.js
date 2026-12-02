@@ -675,3 +675,35 @@ describe("the night checks", () => {
     expect(renderScreen(state, emptyUi(), checkTexts)).toContain("checks 2")
   })
 })
+
+describe("renderScreen for a page that only shows", () => {
+  const page = (readOnly) => {
+    document.body.innerHTML = renderScreen(stateAfter(dayActions), emptyUi(), texts, "", "rejected", { readOnly })
+    return document.body
+  }
+
+  it("leaves the work panel out, with its fields and key hints", () => {
+    expect([page(true).querySelector("#lp-work"), page(true).querySelector(".lp-key")]).toEqual([null, null])
+  })
+
+  it("lays the seats and the journal out in two columns", () => {
+    expect([...page(true).querySelectorAll(".lp-main--read-only > .lp-col")].map((column) => column.dataset.scroll)).toEqual(["seats", "log"])
+  })
+
+  it("dims the steps and the console", () => {
+    expect([...page(true).querySelectorAll(".lp-dim")].map((node) => node.className)).toEqual(["lp-steps lp-dim", "lp-main lp-main--read-only lp-dim"])
+  })
+
+  it("does not show the state of a send queue that does not send", () => {
+    expect(page(true).querySelector(".lp-status").textContent).toBe("")
+  })
+
+  it("keeps the journal", () => {
+    expect(page(true).querySelector(".lp-log").children.length).toBeGreaterThan(0)
+  })
+
+  it("keeps everything for the writer", () => {
+    expect([page(false).querySelector("#lp-work") !== null, page(false).querySelector(".lp-dim"), page(false).querySelector(".lp-status").textContent])
+      .toEqual([true, null, "connection.rejected"])
+  })
+})

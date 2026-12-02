@@ -113,6 +113,8 @@ en:
       models:
         game_protocol_event:
           not_seated: "names an empty seat"
+        game_writer:
+          identity: "is either an API token or a browser"
   avo:
     competition:
       slug_hint: "Leave blank to auto-generate from name"
@@ -201,6 +203,20 @@ en:
         wills: "Wills and best moves"
         no_points: "no points"
         sheriff_bonus: "Sheriff killed on the first night under a dynamic: consider a bonus"
+      writer:
+        read_only_api: "MafHost «%{device}» (%{user}) leads this game since %{time}"
+        read_only_web: "%{user} leads this game in another browser since %{time}"
+        read_only_hint: "View only: the protocol updates itself, the recording keys are off."
+        take_over: "Take over"
+        take_back: "Take over again"
+        confirm_title: "Take over the game?"
+        confirm_text: "%{writer} will stop recording this game's protocol. Actions it has not sent yet will be lost."
+        cancel: "Cancel"
+        name_api: "MafHost «%{device}»"
+        name_web: "%{user}"
+        lost: "%{writer} took over at %{time}"
+        dropped_one: "%{count} action was not saved and is dropped. The page is now view only."
+        dropped_other: "%{count} actions were not saved and are dropped. The page is now view only."
       connection:
         saved: "Saved"
         saving: "Saving…"
@@ -415,6 +431,8 @@ en:
       title: "Protocols"
       in_progress: "In progress"
       no_in_progress: "No in-progress protocols."
+      led_by_mafhost: "led by MafHost"
+      led_by: "led by %{user}"
       finished: "Finished"
       no_finished: "No finished protocols."
       game_number: "Game #%{number}"

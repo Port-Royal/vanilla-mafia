@@ -9,13 +9,13 @@ class Api::V1::GamesController < Api::V1::BaseController
     return render_invalid_parameter("filter") unless filter_valid?
     return render_invalid_parameter("table") if params[:table].present? && !table
 
-    games = listed_games.includes(:competition).by_day_and_table.load
+    games = listed_games.includes(:competition, game_writer: [ :api_token, { user: :player } ]).by_day_and_table.load
     started = GameProtocolEvent.where(game_id: games.map(&:id)).distinct.pluck(:game_id)
-    render json: { games: games.map { |game| Api::V1::GameSerializer.new(game, journal_started: started.include?(game.id)).summary } }
+    render json: { games: games.map { |game| Api::V1::GameSerializer.new(game, journal_started: started.include?(game.id), viewer: writer_sender).summary } }
   end
 
   def show
-    render json: Api::V1::GameSerializer.new(@game, journal_started: @game.journal_started?).details
+    render json: Api::V1::GameSerializer.new(@game, journal_started: @game.journal_started?, viewer: writer_sender).details
   end
 
   private

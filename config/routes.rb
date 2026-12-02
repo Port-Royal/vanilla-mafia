@@ -10,6 +10,8 @@ Rails.application.routes.draw do
           get :live, to: "live_protocols#show"
           post "live/events", to: "live_protocol_events#create", as: :live_events
           delete "live/events/:action_id", to: "live_protocol_events#destroy", as: :live_event
+          get "live/journal", to: "live_protocol_journals#show", as: :live_journal
+          post "live/writer", to: "live_protocol_writers#create", as: :live_writer
         end
       end
 
@@ -102,6 +104,8 @@ Rails.application.routes.draw do
           get :events, to: "game_events#index"
           post :events, to: "game_events#create"
           delete "actions/:action_id", to: "game_actions#destroy", as: :action
+          post :writer, to: "game_writers#create"
+          delete :writer, to: "game_writers#destroy"
         end
       end
     end

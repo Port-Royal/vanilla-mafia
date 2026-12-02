@@ -13,6 +13,7 @@ class User < ApplicationRecord
   has_many :announcement_dismissals, dependent: :destroy
   has_one :podcast_feed_token, dependent: :destroy
   has_many :api_tokens, dependent: :destroy
+  has_many :game_writers, dependent: :delete_all
 
   enum :datetime_format, {
     european_24h: "european_24h",

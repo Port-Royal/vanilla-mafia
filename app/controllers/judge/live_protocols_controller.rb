@@ -5,6 +5,7 @@ class Judge::LiveProtocolsController < Judge::LiveProtocolBaseController
     @players = @game.live_protocol_players
     @events = @game.game_protocol_events.order(:position)
     @texts = screen_texts
+    @writer = judge_writer
   end
 
   private

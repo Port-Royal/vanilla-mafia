@@ -193,6 +193,21 @@
   .lp-review-body .lp-log { @apply p-0; }
   .lp-entry--hit { @apply rounded; background: #f6e3e4; box-shadow: inset 3px 0 0 var(--color-maroon); }
   .lp-flash { @apply fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded bg-gray-900 px-3 py-2 text-sm text-white; }
+  /* One writer per game: a page that does not lead the journal shows who does, dimmed and without its work panel. */
+  .lp-main--read-only { grid-template-columns: 360px minmax(0, 1fr); }
+  .lp-dim { @apply opacity-60; }
+  .lp-writer { @apply flex items-center gap-3.5 rounded-lg border border-gold-line bg-gold-wash px-3.5 py-3 text-gold-ink; }
+  .lp-writer-text { @apply flex flex-1 flex-col gap-0.5; }
+  .lp-writer-title { @apply text-sm font-semibold; }
+  .lp-writer-hint { @apply text-xs; }
+  .lp-writer--lost { @apply flex-col items-start gap-2.5 border-alert-ink/30 bg-alert-soft text-alert-ink; }
+  .lp-writer--lost .lp-writer-hint { @apply leading-normal; }
+  .lp-writer--lost .vm-btn--danger { @apply border-alert-ink; }
+  .lp-dialog-backdrop { @apply fixed inset-0 z-50 flex items-center justify-center bg-ink/30; }
+  .lp-dialog { @apply flex w-full max-w-md flex-col gap-3 p-5; }
+  .lp-dialog h2 { @apply m-0 font-serif text-lg font-bold; }
+  .lp-dialog p { @apply m-0 text-sm leading-normal; }
+  .lp-dialog-actions { @apply flex justify-end gap-2; }
   .focus-toast { animation: focus-toast-out 0.4s ease-in 6s forwards; }
 
   /*

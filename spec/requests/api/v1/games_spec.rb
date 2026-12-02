@@ -194,6 +194,42 @@ RSpec.describe "API v1: games" do
       it_behaves_like "an invalid parameter", "filter"
     end
 
+    context "with writers" do
+      let_it_be(:anna) { create(:user, :judge, player: create(:player, name: "Анна")) }
+
+      before do
+        create(:game_writer, game: first_table, user: anna, web_id: "w1", claimed_at: Time.utc(2026, 12, 2, 18, 1, 9, 120_000))
+        create(:game_writer, :api, :released, game: second_table, user: judge, api_token:, claimed_at: Time.utc(2026, 12, 2, 17, 0),
+                                              released_at: Time.utc(2026, 12, 2, 17, 30))
+        request!(headers)
+      end
+
+      it "shows who leads each game" do
+        expect(json["games"].second["writer"]).to eq("kind" => "web", "user" => "Анна", "claimed_at" => "2026-12-02T18:01:09.120Z", "you" => false)
+      end
+
+      it "shows a released claim of the token as its own" do
+        expect(json["games"].fourth["writer"]).to include("kind" => "api_token", "device" => api_token.name, "you" => true,
+                                                          "released_at" => "2026-12-02T17:30:00.000Z")
+      end
+    end
+
+    context "when counting queries with writers" do
+      let(:queries) { queries_during { request!(headers) } }
+
+      before do
+        [ first_table, second_table, undated ].each do |game|
+          user = create(:user, :judge, player: create(:player))
+          create(:game_writer, :api, game:, user:, api_token: create(:api_token, user:))
+        end
+      end
+
+      it "loads the writers, their tokens, users and players in one query each" do
+        expect([ /FROM "game_writers"/, /FROM "api_tokens" WHERE "api_tokens"."id" IN/, /FROM "users" WHERE "users"."id" IN/, /FROM "players"/ ]
+          .map { |pattern| queries.grep(pattern).size }).to eq([ 1, 1, 1, 1 ])
+      end
+    end
+
     context "when counting queries" do
       let(:queries) { queries_during { request!(headers) } }
 
@@ -261,6 +297,17 @@ RSpec.describe "API v1: games" do
           "writer" => nil,
           "host_state" => nil
         )
+      end
+    end
+
+    context "with a writer" do
+      before do
+        create(:game_writer, :api, game:, user: judge, api_token:, claimed_at: Time.utc(2026, 12, 2, 18, 0, 2, 4000))
+        request!(headers)
+      end
+
+      it "shows the writer" do
+        expect(json["writer"]).to eq("kind" => "api_token", "device" => api_token.name, "user" => judge.email, "claimed_at" => "2026-12-02T18:00:02.004Z", "you" => true)
       end
     end
 
