@@ -65,3 +65,4 @@ coverage/*
 .claude/scheduled_tasks.lock
 .beads.gate.lock
 .vitest/json/output.json
+.artifacts/
