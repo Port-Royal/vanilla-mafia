@@ -119,15 +119,9 @@ export default class extends Controller {
       return { scope: "game", field: gameMatch[1], value: this.inputValue(input) }
     }
 
-    const partMatch = name.match(/^participations\[(\d+)\]\[(\w+)\](\[\])?$/)
+    const partMatch = name.match(/^participations\[(\d+)\]\[(\w+)\]$/)
     if (partMatch) {
-      let value = input.value
-      if (partMatch[3]) {
-        value = this.listValue(input)
-      } else {
-        value = this.inputValue(input)
-      }
-      return { scope: "participation", seat: partMatch[1], field: partMatch[2], value: value }
+      return { scope: "participation", seat: partMatch[1], field: partMatch[2], value: this.inputValue(input) }
     }
 
     return null
@@ -137,13 +131,6 @@ export default class extends Controller {
     if (input.type === "checkbox") return input.checked ? "1" : "0"
 
     return input.value
-  }
-
-  // A list field is posted as several inputs sharing one name; autosave sends their filled values together.
-  listValue(input) {
-    return Array.from(input.form.elements)
-      .filter((element) => element.name === input.name && element.value !== "")
-      .map((element) => element.value)
   }
 
   save(state, fieldInfo) {
