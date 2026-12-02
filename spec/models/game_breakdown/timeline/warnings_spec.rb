@@ -266,7 +266,7 @@ RSpec.describe GameBreakdown::Timeline::Warnings do
       end
     end
 
-    context "when two players left the zero round and the first night was a miss" do
+    context "when two players left the zero round and the victim was killed on a later night (the departures do not lift 6.11.4)" do
       let!(:fourth_day) { day(4) }
       let!(:move) { best_move(fourth_day, 4) }
 
