@@ -369,7 +369,7 @@ RSpec.describe "Judge live protocol" do
     let(:nomination) { event.merge(kind: "nominate", actor_seat: 1, target_seats: [ 2 ]) }
 
     before do
-      allow(GameProtocolChannel).to receive(:broadcast_to) { |_game, payload| sent << payload }
+      allow(GameProtocolChannel).to receive(:broadcast_to) { |_game, payload| sent << payload unless payload[:scope] == "phase" }
     end
 
     it "sends the list after a nomination" do
@@ -415,7 +415,7 @@ RSpec.describe "Judge live protocol" do
     let(:sent) { [] }
 
     before do
-      allow(GameProtocolChannel).to receive(:broadcast_to) { |target, payload| sent << [ target, payload ] }
+      allow(GameProtocolChannel).to receive(:broadcast_to) { |target, payload| sent << [ target, payload ] unless payload[:scope] == "phase" }
       post_events.call(event.merge(kind: "foul", target_seats: [ 2 ]))
     end
 
@@ -435,7 +435,7 @@ RSpec.describe "Judge live protocol" do
     let(:shot) { event.merge(kind: "shot", phase: "night", day_number: 0, target_seats: [ 2 ]) }
 
     before do
-      allow(GameProtocolChannel).to receive(:broadcast_to) { |target, payload| sent << [ target, payload ] }
+      allow(GameProtocolChannel).to receive(:broadcast_to) { |target, payload| sent << [ target, payload ] unless payload[:scope] == "phase" }
     end
 
     it "sends the shots after a shot" do
@@ -461,7 +461,7 @@ RSpec.describe "Judge live protocol" do
     let(:public_check) { { scope: "checks", checks: [ { night: 1, kind: "don", target_seat: 2, result: "not_sheriff", team: nil } ] } }
 
     before do
-      allow(GameProtocolChannel).to receive(:broadcast_to) { |target, payload| sent << [ target, payload ] }
+      allow(GameProtocolChannel).to receive(:broadcast_to) { |target, payload| sent << [ target, payload ] unless payload[:scope] == "phase" }
     end
 
     context "when roles are public" do
@@ -490,13 +490,47 @@ RSpec.describe "Judge live protocol" do
     end
   end
 
+  describe "phase broadcasts" do
+    let(:sent) { [] }
+    let(:phases) { sent.select { |_target, payload| payload[:scope] == "phase" } }
+    let(:to_vote) { event.merge(client_id: "c2", action_id: "a2", kind: "speaker", text: nil) }
+
+    before do
+      allow(GameProtocolChannel).to receive(:broadcast_to) { |target, payload| sent << [ target, payload ] }
+      post_events.call(event)
+    end
+
+    it "sends the phase when the journal starts" do
+      expect(phases).to eq([ [ game, { scope: "phase", phase: "day" } ] ])
+    end
+
+    it "sends the new phase when it changes" do
+      post_events.call(to_vote)
+
+      expect(phases.last).to eq([ game, { scope: "phase", phase: "voting" } ])
+    end
+
+    it "sends nothing when the phase stays the same" do
+      post_events.call(event.merge(client_id: "c2"))
+
+      expect(phases.size).to eq(1)
+    end
+
+    it "sends the phase back after an undo" do
+      post_events.call(to_vote)
+      delete live_event_judge_protocol_path(game, "a2"), as: :json
+
+      expect(phases.last).to eq([ game, { scope: "phase", phase: "day" } ])
+    end
+  end
+
   describe "moves by another player on the speech" do
     let(:sent) { [] }
     let(:claim) { event.merge(kind: "claim", actor_seat: 2, text: nil, metadata: { role: "sheriff", speech_seat: 6 }) }
     let(:shown) { event.merge(client_id: "c2", kind: "shown_check", actor_seat: 2, text: nil, target_seats: [ 5 ], metadata: { result: "black", speech_seat: 6 }) }
 
     before do
-      allow(GameProtocolChannel).to receive(:broadcast_to) { |target, payload| sent << [ target, payload ] }
+      allow(GameProtocolChannel).to receive(:broadcast_to) { |target, payload| sent << [ target, payload ] unless payload[:scope] == "phase" }
       post_events.call(claim, shown)
     end
 

@@ -1,5 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 import { createConsumer } from "@rails/actioncable"
+import { ObsSceneSwitcher, rememberedPhase, sceneMapping } from "overlay/obs_scenes"
 
 // Mirrors Game::TEAMS.
 const TEAMS = { don: "black", mafia: "black", sheriff: "red", peace: "red" }
@@ -19,7 +20,8 @@ export default class extends Controller {
     gameOfTotalTemplate: String,
     nominees: Array,
     shots: Array,
-    checks: Array
+    checks: Array,
+    phase: String
   }
   static targets = ["tile", "photo", "playerName", "roleBadge", "status", "statusIconTemplate", "table", "judge", "tournament", "gameNumber", "bestMove", "nominees", "nomineesList", "night", "nightNumbers", "shotsRow", "shotsCells", "donRow", "donCells", "sheriffRow", "sheriffCells", "fouls"]
 
@@ -30,10 +32,26 @@ export default class extends Controller {
     this.checks = this.checksValue
     this.fitNames()
     if (document.fonts) document.fonts.ready.then(() => this.fitNames())
+    this.startSceneSwitching()
+    this.connectedOnce = false
     this.subscription = createConsumer().subscriptions.create(
       { channel: "GameProtocolChannel", game_id: this.gameIdValue },
-      { received: (data) => this.handleUpdate(data) }
+      {
+        connected: () => this.connected(),
+        received: (data) => this.handleUpdate(data)
+      }
     )
+  }
+
+  // Like the table overlay: an update may have been missed while the connection was down, the
+  // phase included, so the page reloads on reconnect. The remembered phase keeps the scene.
+  connected() {
+    if (this.connectedOnce) this.reload()
+    this.connectedOnce = true
+  }
+
+  reload() {
+    window.location.reload()
   }
 
   disconnect() {
@@ -58,7 +76,24 @@ export default class extends Controller {
       this.renderNight()
     } else if (data.scope === "fouls") {
       this.renderFouls(data.fouls)
+    } else if (data.scope === "phase") {
+      this.showPhase(data.phase)
     }
+  }
+
+  // On only when the overlay URL names scenes; see obs_scenes.js.
+  startSceneSwitching() {
+    const mapping = sceneMapping(window.location.search)
+    if (!mapping) return
+    this.sceneSwitcher = new ObsSceneSwitcher(mapping, {
+      obs: window.obsstudio,
+      memory: rememberedPhase(`obs-scene-phase:${this.gameIdValue}`)
+    })
+    this.showPhase(this.phaseValue)
+  }
+
+  showPhase(phase) {
+    if (this.sceneSwitcher) this.sceneSwitcher.show(phase)
   }
 
   updateHeader(data) {

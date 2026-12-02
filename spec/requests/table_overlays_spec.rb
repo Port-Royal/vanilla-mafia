@@ -42,6 +42,10 @@ RSpec.describe "Table overlays" do
         expect(overlay["data-table-overlay-game-id-value"]).to eq(game.id.to_s)
       end
 
+      it "hands the game's phase to the overlay controller" do
+        expect(game_canvas["data-game-overlay-phase-value"]).to eq("start")
+      end
+
       it "renders the game's info block in the top-right corner" do
         expect(response.parsed_body.css(".overlay-header > #overlay-info .overlay-info-row:not([hidden]) .overlay-info-value").map { |value| value.text.strip })
           .to eq([ game.game_number.to_s, "Кубок Стола", "Судья Стола" ])
