@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "rules_version": 1,
+  "rules_version": 2,
   "title": "A sheriff removed for a violation at night makes no check",
   "rules": "A removal takes the check away: the sheriff removed during the night has no step. A removal at night cancels the vote of the coming day. Players 1..10, no roles on the form. The roles are dealt as don 1, mafia 3 and 4, sheriff 2.",
   "players": [

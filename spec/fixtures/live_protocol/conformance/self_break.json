@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "rules_version": 1,
+  "rules_version": 2,
   "title": "Self-break: the player voted out on day 0 voted for himself, so no best move is offered",
-  "rules": "Rule 4.4.20 and 7.5.8: the single player voted out in the zero circle gets a best move, unless his own vote in the deciding round went to himself. The judge can still record one in the leaving speech, but only with three seats. Players 1..10, no roles on the form. The roles are dealt as don 1, mafia 3 and 4, sheriff 2.",
+  "rules": "Rule 4.4.20 and 7.5.8: the single player voted out in the zero circle gets a best move, unless his own vote in the deciding round went to himself. The best move is given only in its own stage, so in the leaving speech neither three seats nor a decline is accepted. Players 1..10, no roles on the form. The roles are dealt as don 1, mafia 3 and 4, sheriff 2.",
   "players": [
     {"seat":1,"role_code":null},
     {"seat":2,"role_code":null},
@@ -73,13 +73,11 @@
     },
     {
       "action": {"type":"best_move"},
-      "error": "three_seats_required"
+      "error": "wrong_stage"
     },
     {
       "action": {"type":"best_move","seats":[1,2,3]},
-      "events": [
-        {"kind":"best_move","phase":"day","day_number":0,"actor_seat":5,"target_seats":[1,2,3],"text":null,"metadata":{}}
-      ]
+      "error": "wrong_stage"
     },
     {
       "action": {"type":"finish_leaving"},

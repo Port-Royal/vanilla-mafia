@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "rules_version": 1,
+  "rules_version": 2,
   "title": "No lift vote for five candidates in the zero circle",
   "rules": "Rule 4.4.16: with 5 or 10 leaders in the zero circle the lift vote is not held; nobody leaves and the night comes. The other refusals, 4.4.17 and 4.4.18, have their own fixtures. Players 1..10, no roles on the form. The roles are dealt as don 1, mafia 3 and 4, sheriff 2.",
   "players": [

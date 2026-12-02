@@ -154,6 +154,10 @@ describe("the speech", () => {
     expect([opened.ui.pending.type, opened.focus]).toEqual(["note", "pending_text"])
   })
 
+  it("closes the note on Enter without sending it when seats were pressed outside the text field", () => {
+    expect(press(emptyUi(), speech(), "KeyM", "Digit5", "Enter")).toEqual({ ui: emptyUi() })
+  })
+
   it("Space moves on", () => {
     expect(press(emptyUi(), speech(), "Space").action).toEqual({ type: "next_speaker" })
   })
@@ -598,8 +602,8 @@ describe("the best move and the will", () => {
     expect(press(emptyUi(), leaving(), "KeyT").focus).toBe("will_text")
   })
 
-  it("B opens the best move in the leaving speech", () => {
-    expect(press(emptyUi(), leaving(), "KeyB", "Digit1", "Digit3", "Digit4").action).toEqual({ type: "best_move", seats: [1, 3, 4] })
+  it("B does not open a best move in the leaving speech", () => {
+    expect(press(emptyUi(), leaving(), "KeyB").ui.pending).toBeNull()
   })
 })
 
@@ -778,12 +782,6 @@ describe("keys with no meaning", () => {
 
   it("the note is a text mode", () => {
     expect(press(emptyUi(), speech(), "KeyM").ui.pending.mode).toBe("text")
-  })
-
-  it("the best move with B keeps waiting under three numbers", () => {
-    const state = session(stages.leaving)
-
-    expect(press(emptyUi(), state, "KeyB", "Digit1", "Digit2").action).toBeUndefined()
   })
 
   it("the note closes on Enter with nothing typed", () => {

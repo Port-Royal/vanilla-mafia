@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "rules_version": 1,
+  "rules_version": 2,
   "title": "Claims, shown checks and other speech moves, by the speaker or another player",
   "rules": "A move on a speech belongs to the speaker unless the judge names another living player as actor; speech_seat keeps whose speech it was. A claim names sheriff or don. A shown check writes one event per checked seat with its result (red, black, sheriff, not_sheriff), never the player's own seat. Players 1..10, no roles on the form. The roles are dealt as don 1, mafia 3 and 4, sheriff 2.",
   "players": [

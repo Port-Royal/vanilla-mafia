@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "rules_version": 1,
+  "rules_version": 2,
   "title": "The fourth foul and the second technical foul remove the player; cancelling the sanction brings him back",
   "rules": "The 4th foul and the 2nd technical foul remove the player. Cancelling the last sanction of a player removed by it restores him, but the vote cancelled by the removal stays cancelled and a lost nomination stays lost: seat 1, whose nominee 7 the removal dropped, cannot nominate again that day. Without a seat a sanction goes to the speaker. Players 1..10, no roles on the form. The roles are dealt as don 1, mafia 3 and 4, sheriff 2.",
   "players": [

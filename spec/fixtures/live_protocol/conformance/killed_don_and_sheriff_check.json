@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "rules_version": 1,
+  "rules_version": 2,
   "title": "The don and the sheriff killed by the night's shot still make their checks",
   "rules": "The don and the sheriff check if they were in the game when the night began: the one killed by this night's shot still checks. A player who left the table can be checked. Players 1..10, no roles on the form. The roles are dealt as don 1, mafia 3 and 4, sheriff 2.",
   "players": [

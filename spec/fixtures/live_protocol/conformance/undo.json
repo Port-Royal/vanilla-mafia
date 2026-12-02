@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "rules_version": 1,
+  "rules_version": 2,
   "title": "Undo takes back a whole judge action with the events the rules added to it",
   "rules": "Ctrl+Z removes the last action: every event sharing its action_id, including the automatic votes, the closing of the round, the departure, night_closed or vote_skipped the rules wrote with it. The state is the replay of what is left. Players 1..10, no roles on the form. The roles are dealt as don 1, mafia 3 and 4, sheriff 2.",
   "players": [

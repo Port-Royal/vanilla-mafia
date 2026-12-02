@@ -132,7 +132,6 @@ function pendingKey(ui, key, state) {
   if (seat !== null) {
     if (pending.mode === "one") return fire(ui, { type: pending.type, seats: [seat] })
     const seats = toggle(pending.seats, seat)
-    if (pending.mode === "three" && seats.length === BEST_MOVE_SEATS) return fire(ui, { type: pending.type, seats })
     return { ui: { ...ui, pending: { ...pending, seats } } }
   }
   if (key.code !== "Enter") return { ui }
@@ -206,7 +205,6 @@ const STAGES = {
   },
   leaving(ui, key, seat) {
     if (seat !== null) return { ui, hint: "choose_action" }
-    if (key.code === "KeyB") return open(ui, "best_move", "three")
     if (key.code === "KeyT") return { ui, focus: "will_text" }
     if (WILL_PARTS[key.code]) return openWillPart(ui, WILL_PARTS[key.code])
     if (key.code === "Enter" && willWritten(ui.will)) return fire(ui, { type: "will", ...ui.will })

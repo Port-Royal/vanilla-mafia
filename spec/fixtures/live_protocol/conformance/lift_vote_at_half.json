@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "rules_version": 1,
+  "rules_version": 2,
   "title": "A lift vote is held when the leaders are exactly half of the living",
   "rules": "Rule 4.4.18: only leaders more than half of the living refuse the lift vote; 5 leaders of 10 living on day 1 still get it, and 5 votes of 10 are no majority, so nobody leaves. Day 0 has no candidates and every black misses in the night, so day 1 starts with 10 living. Players 1..10, no roles on the form. The roles are dealt as don 1, mafia 3 and 4, sheriff 2.",
   "players": [

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "rules_version": 1,
+  "rules_version": 2,
   "title": "The will names a sheriff, a wheel, red and black seats, and an optional text",
   "rules": "A will is written in the leaving speech by the leaving player. Every part is written: sheriff and wheel as a seat or null, red and black as lists. It never names the leaving player and never a seat both red and black; a will that names nobody needs its text. Players 1..10, no roles on the form. The roles are dealt as don 1, mafia 3 and 4, sheriff 2. The text is free and is not read for seats: the parts are written as the judge gives them.",
   "players": [

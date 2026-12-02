@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "rules_version": 1,
+  "rules_version": 2,
   "title": "The player voted out alone on day 0 is offered the best move",
   "rules": "Rule 4.4.20: the single player voted out in the zero circle, who did not vote for himself, gets a best move before the will. Enter without seats means he named none. Players 1..10, no roles on the form. The roles are dealt as don 1, mafia 3 and 4, sheriff 2.",
   "players": [

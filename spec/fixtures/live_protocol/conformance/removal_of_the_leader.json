@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "rules_version": 1,
+  "rules_version": 2,
   "title": "A leader removed during a decided vote gets no last speech and the night comes at once",
   "rules": "Rule 4.4.15 as clarified by the judge: 6 votes for the first of three candidates out of 10 players decide the vote, then that candidate is removed. The vote goes on to the end and names him the one who leaves, but he has already left by the removal: no leaving speech, no best move, the night comes at once, and the next day's vote is cancelled. Players 1..10, no roles on the form. The roles are dealt as don 1, mafia 3 and 4, sheriff 2.",
   "players": [

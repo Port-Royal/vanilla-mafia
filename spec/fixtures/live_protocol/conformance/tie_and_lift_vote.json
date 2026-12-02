@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "rules_version": 1,
+  "rules_version": 2,
   "title": "Tie, repeat vote, and a lift vote that sends both leaders out",
   "rules": "Rules 4.4.13 and 4.4.13.3: a tie leads to a repeat vote among the leaders; when the repeat ties with the same number of candidates, the lift vote decides: a majority of the living sends all leaders out. Two players leaving in the zero circle means the best move of the first night is recorded without points (6.11.4). Players 1..10, no roles on the form. The roles are dealt as don 1, mafia 3 and 4, sheriff 2.",
   "players": [

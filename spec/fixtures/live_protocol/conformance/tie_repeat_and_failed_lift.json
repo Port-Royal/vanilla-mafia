@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "rules_version": 1,
+  "rules_version": 2,
   "title": "A tie repeats, a repeat tie among fewer repeats again, a full repeat tie goes to a lift vote that fails",
   "rules": "Rules 4.4.13, 4.4.13.2 and 4.4.13.3: a tie in the main vote repeats among the leaders; a tie in a repeat with fewer leaders than candidates repeats again among them; a repeat that ties all its candidates goes to the lift vote; without a majority of the living nobody leaves and the night comes. Players 1..10, no roles on the form. The roles are dealt as don 1, mafia 3 and 4, sheriff 2.",
   "players": [

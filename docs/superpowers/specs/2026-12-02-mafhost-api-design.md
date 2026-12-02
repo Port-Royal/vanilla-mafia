@@ -145,7 +145,7 @@ Games are not owned by a user (the `judge` field is free text), so every judge s
   "judge": "Mr. Wolf",
   "result": "in_progress",
   "hide_roles": true,
-  "rules_version": 1,
+  "rules_version": 2,
   "seats": [
     { "seat": 1, "player": { "slug": "ivan", "name": "Иван" }, "role_code": "peace", "status": "alive" },
     { "seat": 2, "player": { "slug": "mila", "name": "Мила" }, "role_code": "don", "status": "alive" },
@@ -174,7 +174,7 @@ details again right before its first write.
 
 ```json
 {
-  "rules_version": 1,
+  "rules_version": 2,
   "result": "in_progress",
   "events": [
     {
@@ -209,7 +209,7 @@ Request:
 
 ```json
 {
-  "rules_version": 1,
+  "rules_version": 2,
   "events": [
     {
       "client_id": "1d7c…", "action_id": "a1b2…",
@@ -342,7 +342,7 @@ for (422); everything else is the client's rules.
 | `don_check` | night | the don | `[seat]` or `[]` (no check) | null | `{result: "sheriff"\|"not_sheriff"}`, `{result: null}` with no target | result matches target |
 | `sheriff_check` | night | the sheriff | `[seat]` or `[]` | null | `{result: "red"\|"black"}`, `{result: null}` with no target | result matches target |
 | `night_closed` | night | null | `[]` | null | `{}` | |
-| `best_move` | day | the leaving player | 3 seats, or `[]` when declined | null | `{no_points?: true}` | |
+| `best_move` | day | the leaving player | 3 seats, or `[]` when declined | null | `{no_points?: true}` (only for the first-night victim, rules version 2) | accepted only in the `best_move` stage, else `wrong_stage` (rules version 2; see "The judge's rulings" in the conformance `README.md`) |
 | `will` | day | the leaving player | `[]` | optional text | `{sheriff: seat\|null, wheel: seat\|null, red: [...], black: [...]}` | no seat is the actor, red ∩ black empty, text needed when nothing is named |
 | `leaving_closed` | day | the leaving player | `[]` | null | `{}` | |
 | `foul`, `tech` | any but deal | null | `[seat]` | null | `{}` | exactly one seat |
@@ -566,7 +566,7 @@ part of the journal and has no effect on the game record.
 
 ```json
 {
-  "rules_version": 1,
+  "rules_version": 2,
   "phase": "day",
   "timer": { "mode": "speech", "remaining_ms": 42000, "total_ms": 60000, "running": true },
   "sent_at": "2026-12-02T18:20:31.250Z"

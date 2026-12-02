@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "rules_version": 1,
+  "rules_version": 2,
   "title": "Self-break through the automatic vote",
   "rules": "Rule 4.4.9: everyone who has not voted votes for the last candidate. When that vote goes to the last candidate himself and he leaves on day 0, it is a self-break as well: no best move is offered. Players 1..10, no roles on the form. The roles are dealt as don 1, mafia 3 and 4, sheriff 2.",
   "players": [

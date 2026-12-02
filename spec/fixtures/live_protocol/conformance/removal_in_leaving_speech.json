@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "rules_version": 1,
+  "rules_version": 2,
   "title": "A removal in the leaving speech cancels the next day's vote; after a first-night miss no later victim gets a best move",
   "rules": "Rule 4.4.15 as clarified by the judge: 5 leaves by the day-0 vote and gives the day best move (4.4.20); a removal during his leaving speech cancels the vote of the next day, which goes straight to the night. Best move (live spec): only the player killed in the first night gets the night best move; when the blacks miss in the first night, the player killed in a later night goes straight to the leaving speech. Players 1..10, no roles on the form. The roles are dealt as don 1, mafia 3 and 4, sheriff 2.",
   "players": [

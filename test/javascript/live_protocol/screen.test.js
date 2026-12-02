@@ -95,14 +95,43 @@ describe("renderScreen", () => {
       expect(renderScreen(state(), drafted, texts)).toContain('id="lp-will" class="lp-input" value="&lt;b&gt;план&lt;/b&gt;"')
     })
 
-    it.each([["KeyS", "S", "leaving.sheriff_key"], ["KeyW", "W", "leaving.wheel_key"], ["KeyR", "R", "leaving.red_key"], ["KeyM", "M", "leaving.black_key"], ["KeyT", "T", "leaving.text_key"], ["KeyB", "B", "actions.best_move"]])("offers %s", (code, label, text) => {
+    it.each([["KeyS", "S", "leaving.sheriff_key"], ["KeyW", "W", "leaving.wheel_key"], ["KeyR", "R", "leaving.red_key"], ["KeyM", "M", "leaving.black_key"], ["KeyT", "T", "leaving.text_key"]])("offers %s", (code, label, text) => {
       expect(renderScreen(state(), emptyUi(), texts)).toContain(`data-code="${code}" data-shift="false"><span class="lp-key">${label}</span>${text}</button>`)
+    })
+
+    it("does not offer a best move", () => {
+      expect(renderScreen(state(), emptyUi(), texts)).not.toContain('data-code="KeyB"')
     })
 
     it("asks for the seats of a will part", () => {
       const ui = { ...emptyUi(), pending: { type: "will_red", mode: "multi", seats: [2], will: "red" } }
 
       expect(renderScreen(state(), ui, texts)).toContain("<b>pending.will_red</b><div class=\"lp-picks\">2</div>")
+    })
+  })
+
+  describe("the best move", () => {
+    const zeroVote = [
+      ...dayActions, { type: "nominate", seats: [5] }, { type: "next_speaker" }, { type: "nominate", seats: [6] },
+      { type: "next_speaker" }, { type: "nominate", seats: [7] }, { type: "start_vote" }, { type: "vote_for", seats: [1, 2, 3, 4, 7] }
+    ]
+
+    it("warns of no points for the first-night victim after 2 departures in the zero circle", () => {
+      const html = renderScreen(stateAfter([...zeroVote, { type: "remove_player", seats: [10] }, { type: "vote_for", seats: [] }, { type: "best_move" }, { type: "finish_leaving" }, { type: "shoot", seats: [9] }, { type: "don_check" }, { type: "sheriff_check" }]), emptyUi(), texts)
+
+      expect(html).toContain("best.no_points")
+    })
+
+    it("does not warn the first-night victim after 1 departure in the zero circle", () => {
+      const html = renderScreen(stateAfter([...dayActions, { type: "remove_player", seats: [10] }, { type: "start_vote" }, { type: "shoot", seats: [9] }, { type: "don_check" }, { type: "sheriff_check" }]), emptyUi(), texts)
+
+      expect([html.includes("best.eyebrow"), html.includes("best.no_points")]).toEqual([true, false])
+    })
+
+    it("does not warn of no points by day after 2 departures in the zero circle", () => {
+      const html = renderScreen(stateAfter([...zeroVote, { type: "remove_player", seats: [10] }, { type: "vote_for", seats: [] }]), emptyUi(), texts)
+
+      expect(html).toMatch(/best\.eyebrow<\/div><p class="lp-headline">.*<\/p><\/div>\s*<div class="lp-prompt">/)
     })
   })
 
@@ -281,12 +310,13 @@ describe("the sheet", () => {
 
   it("puts one will and one best move after another", () => {
     const html = sheetOf([
-      ...leaving, { type: "best_move", seats: [1, 2, 3] }, { type: "will", text: "4ч", legacy: true }, { type: "finish_leaving" },
-      { type: "nominate", seats: [6] }, { type: "start_vote" }, { type: "best_move", seats: [7, 8, 9] }, { type: "will", text: "3ч", legacy: true }
+      ...start(), { type: "nominate", seats: [6] }, { type: "next_speaker" }, { type: "nominate", seats: [7] }, { type: "start_vote" },
+      { type: "vote_for", seats: [1, 2, 3, 4, 5, 8] }, { type: "best_move", seats: [7, 8, 9] }, { type: "will", text: "3ч", legacy: true }, { type: "finish_leaving" },
+      { type: "shoot", seats: [5] }, { type: "don_check", seats: [2] }, { type: "sheriff_check" }, { type: "best_move", seats: [1, 2, 3] }, { type: "will", text: "4ч", legacy: true }
     ])
 
-    expect(html).toContain(`${badge(4, "black")}</div><div><b>${badge(6, "red")}</b> leaving.black: ${badge(3, "black")}</div><div><b>`)
-    expect(html).toContain(`${badge(3, "black")}</div><div><b>${badge(6, "red")}</b> ${badge(7, "red")}`)
+    expect(html).toContain(`${badge(3, "black")}</div><div><b>${badge(5, "red")}</b> leaving.black: ${badge(4, "black")}</div><div><b>`)
+    expect(html).toContain(`${badge(9, "red")}</div><div><b>${badge(5, "red")}</b> ${badge(1, "black")}`)
   })
 
   it("puts one round after another", () => {

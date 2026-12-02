@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "rules_version": 1,
+  "rules_version": 2,
   "title": "A removal during a vote whose outcome is open: the vote is cancelled at once, the next day votes",
   "rules": "Rule 4.4.15 as clarified by the judge: 3 votes for the first of three candidates, then a player is removed. The outcome is still open, so the vote is cancelled and the night comes. The next day votes as usual; a single candidate on a day after the zero circle gets every vote at once. Players 1..10, no roles on the form. The roles are dealt as don 1, mafia 3 and 4, sheriff 2.",
   "players": [

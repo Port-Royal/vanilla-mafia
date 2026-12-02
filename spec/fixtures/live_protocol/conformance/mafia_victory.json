@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "rules_version": 1,
+  "rules_version": 2,
   "title": "The mafia wins when the blacks are no fewer than the reds",
   "rules": "No blacks left: peace victory. Blacks no fewer than reds: mafia victory. The result shows at once; the judge records the leaving player's will and finishes the game with the pending result. Players 1..10, no roles on the form. The roles are dealt as don 1, mafia 3 and 4, sheriff 2.",
   "players": [
