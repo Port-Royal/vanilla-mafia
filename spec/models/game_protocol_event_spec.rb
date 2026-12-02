@@ -202,6 +202,16 @@ RSpec.describe GameProtocolEvent do
         end
       end
 
+      context "with a seat it names" do
+        let(:attrs) { { kind: "claim", actor_seat: 9, target_seats: [ 5 ], metadata: { "role" => "sheriff", "speech_seat" => 6 } } }
+
+        it "finds the target seats invalid" do
+          event.valid?
+
+          expect(event.errors.details).to eq(target_seats: [ { error: :invalid } ])
+        end
+      end
+
       context "with no actor" do
         let(:attrs) { { kind: "claim", metadata: { "role" => "sheriff", "speech_seat" => 6 } } }
 
@@ -460,6 +470,21 @@ RSpec.describe GameProtocolEvent do
         it "allows it" do
           expect(described_class.removable_group?([ first ])).to be(true)
         end
+      end
+    end
+
+    context "when a middle action is a shown check of several seats" do
+      let(:kind) { "shown_check" }
+      let(:move) { { actor_seat: 9, target_seats: [ 5 ], metadata: { "result" => "red", "speech_seat" => 6 } } }
+      let(:second) do
+        create(:game_protocol_event, game:, position: 3, action_id: "a", kind: "shown_check", day_number: 2, actor_seat: 9,
+                                     target_seats: [ 3 ], metadata: { "result" => "black", "speech_seat" => 6 })
+      end
+
+      before { create(:game_protocol_event, game:, position: 4, kind: "speaker") }
+
+      it "allows the whole group" do
+        expect(described_class.removable_group?([ first, second ])).to be(true)
       end
     end
 

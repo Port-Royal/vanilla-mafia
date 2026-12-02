@@ -169,8 +169,9 @@ export default class extends Controller {
 
   clickSeat(seat) {
     const { state } = this
+    // An actor named for the speech that ends does not follow into the next one.
     if (state.stage === "speech" && !this.ui.pending) {
-      this.apply({ ui: this.ui, action: { type: "set_speaker", seats: [seat] } })
+      this.apply({ ui: { ...this.ui, actor: null }, action: { type: "set_speaker", seats: [seat] } })
       return
     }
     this.apply(handleKey(this.ui, state, { code: `Digit${seat % 10}`, shift: false, ctrl: false, repeat: false }))

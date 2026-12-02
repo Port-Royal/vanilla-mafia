@@ -88,8 +88,10 @@ class GameProtocolEvent < ApplicationRecord
     errors.add(:metadata, :invalid) unless speech_seat.is_a?(Integer) && SEATS.cover?(speech_seat)
   end
 
+  # A claim is about the player who makes it, so it names no other seat.
   def claim_names_role
     speech_move_names_seats
+    errors.add(:target_seats, :invalid) if target_seats.any?
     errors.add(:metadata, :invalid) unless CLAIM_ROLES.include?(metadata["role"])
   end
 
