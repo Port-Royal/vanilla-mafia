@@ -30,7 +30,17 @@ class Api::V1::BaseController < ActionController::API
   end
 
   def require_live_protocol_access!
-    render_error(:not_found, "not_found", "Not found") unless current_user.live_protocol_access?
+    render_not_found unless current_user.live_protocol_access?
+  end
+
+  # A missing game answers like missing access, so a client cannot tell them apart.
+  def set_game
+    @game = Game.find_by(slug: params[:slug])
+    render_not_found unless @game
+  end
+
+  def render_not_found
+    render_error(:not_found, "not_found", "Not found")
   end
 
   def render_unauthenticated

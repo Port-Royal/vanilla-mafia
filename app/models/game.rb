@@ -37,11 +37,17 @@ class Game < ApplicationRecord
   scope :recent, -> { where.not(played_on: nil).order(played_on: :desc, game_number: :desc) }
   scope :finished, -> { where.not(result: "in_progress") }
   scope :unfinished_from_past_day, -> { in_progress.where(played_on: ...Date.current) }
+  scope :played_today, -> { where(played_on: Date.current) }
 
   # A game without a table number counts as table 1: most evenings run one table and leave the field blank.
   DEFAULT_TABLE = 1
 
   scope :at_table, ->(number) { where(table_number: number == DEFAULT_TABLE ? [ number, nil ] : number) }
+  # An evening as the tables play it: by day (undated games last), table, game number, then id for a stable order.
+  scope :by_day_and_table, lambda {
+    table = Arel::Nodes::NamedFunction.new("COALESCE", [ arel_table[:table_number], Arel::Nodes.build_quoted(DEFAULT_TABLE) ])
+    order(arel_table[:played_on].asc.nulls_last, table.asc, :game_number, :id)
+  }
 
   # The highest number a table has used on a day, nil when it has none yet: numbers restart every day at every table.
   def self.last_number_at(competition_id:, played_on:, table:)
@@ -114,9 +120,14 @@ class Game < ApplicationRecord
 
   # The seated players as the live protocol replays its journal on.
   def live_protocol_players
-    game_participations.includes(:player).where.not(seat: nil).order(:seat).map do |participation|
+    seated_participations.map do |participation|
       { seat: participation.seat, name: participation.player.name, role_code: participation.role_code, status: participation.status }
     end
+  end
+
+  # The participations on a seat, by seat, with their players.
+  def seated_participations
+    game_participations.includes(:player).where.not(seat: nil).order(:seat)
   end
 
   def table_key
