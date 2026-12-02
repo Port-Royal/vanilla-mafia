@@ -30,9 +30,10 @@ class Api::V1::GamesController < Api::V1::BaseController
     params[:table].present? ? games.at_table(table) : games
   end
 
+  # Decimal digits only: Integer() would also take "1_0" as 10.
   def table
-    number = Integer(params[:table], 10, exception: false)
-    number if number.to_i.positive?
+    number = params[:table].to_s[/\A\d+\z/].to_i
+    number if number.positive?
   end
 
   def render_invalid_parameter(parameter)

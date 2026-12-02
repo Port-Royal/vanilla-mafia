@@ -56,8 +56,8 @@ RSpec.describe ApiTokensController do
       context "with the request made" do
         before { create_token }
 
-        it "redirects to the token panel of the profile" do
-          expect(response).to redirect_to(edit_profile_path(anchor: "api-tokens"))
+        it "redirects to the top of the profile, where the alert is" do
+          expect(response).to redirect_to(edit_profile_path)
         end
 
         it "redirects with 303" do
@@ -102,6 +102,20 @@ RSpec.describe ApiTokensController do
       it "answers 404" do
         create_token
         expect(response).to have_http_status(:not_found)
+      end
+    end
+
+    context "when the judge has no claimed player" do
+      let_it_be(:judge_without_player) { create(:user, :judge) }
+      let(:current_user) { judge_without_player }
+
+      it "answers 404" do
+        create_token
+        expect(response).to have_http_status(:not_found)
+      end
+
+      it "creates no token" do
+        expect { create_token }.not_to change(ApiToken, :count)
       end
     end
   end
@@ -171,12 +185,34 @@ RSpec.describe ApiTokensController do
 
       before { revoke }
 
-      it "answers 404" do
-        expect(response).to have_http_status(:not_found)
+      it "revokes the token" do
+        expect(token.reload.revoked_at).to be_present
       end
 
-      it "does not revoke it" do
-        expect(token.reload.revoked_at).to be_nil
+      it "redirects to the token panel of the profile" do
+        expect(response).to redirect_to(edit_profile_path(anchor: "api-tokens"))
+      end
+    end
+
+    context "when the live_protocol toggle is off" do
+      let!(:toggle) { create(:feature_toggle, key: "live_protocol", enabled: false) }
+
+      before { revoke }
+
+      it "revokes the token" do
+        expect(token.reload.revoked_at).to be_present
+      end
+    end
+
+    context "when the user has no claimed player" do
+      let_it_be(:judge_without_player) { create(:user, :judge) }
+      let!(:token) { create(:api_token, user: judge_without_player) }
+      let(:current_user) { judge_without_player }
+
+      before { revoke }
+
+      it "revokes the token" do
+        expect(token.reload.revoked_at).to be_present
       end
     end
   end

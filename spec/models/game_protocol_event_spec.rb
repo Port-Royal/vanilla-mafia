@@ -441,6 +441,7 @@ RSpec.describe GameProtocolEvent do
       "best_move by a taken seat" => { kind: "best_move", actor_seat: 5, target_seats: [ 1, 2, 7 ] },
       "best_move declined by a taken seat" => { kind: "best_move", actor_seat: 5, target_seats: [] },
       "roles giving two seats the same role" => { kind: "roles", phase: "deal", metadata: { "roles" => { "1" => "don", "2" => "don" } } },
+      "roles with the previous roles of taken seats" => { kind: "roles", phase: "deal", metadata: { "roles" => { "1" => "don" }, "previous_roles" => { "1" => nil, "2" => "don" } } },
       "player_left naming a taken seat twice" => { kind: "player_left", target_seats: [ 2, 2 ], metadata: { "reason" => "killed" } }
     }.each do |name, given|
       context "with #{name}" do
@@ -457,6 +458,11 @@ RSpec.describe GameProtocolEvent do
       "roles for a seat that is no number" => [ { kind: "roles", phase: "deal", metadata: { "roles" => { "x" => nil } } }, { metadata: [ { error: :not_seated } ] } ],
       "roles with an unknown role" => [ { kind: "roles", phase: "deal", metadata: { "roles" => { "1" => "nobody" } } }, { metadata: [ { error: :invalid } ] } ],
       "roles with a role that is no text" => [ { kind: "roles", phase: "deal", metadata: { "roles" => { "1" => [ "don" ] } } }, { metadata: [ { error: :invalid } ] } ],
+      "previous roles that are text" => [ { kind: "roles", phase: "deal", metadata: { "roles" => { "1" => "don" }, "previous_roles" => "x" } }, { metadata: [ { error: :invalid } ] } ],
+      "previous roles that are a number" => [ { kind: "roles", phase: "deal", metadata: { "roles" => { "1" => "don" }, "previous_roles" => 42 } }, { metadata: [ { error: :invalid } ] } ],
+      "previous roles that are true" => [ { kind: "roles", phase: "deal", metadata: { "roles" => { "1" => "don" }, "previous_roles" => true } }, { metadata: [ { error: :invalid } ] } ],
+      "previous roles for an empty seat" => [ { kind: "roles", phase: "deal", metadata: { "roles" => { "1" => "don" }, "previous_roles" => { "7" => nil } } }, { metadata: [ { error: :not_seated } ] } ],
+      "previous roles with an unknown role" => [ { kind: "roles", phase: "deal", metadata: { "roles" => { "1" => "don" }, "previous_roles" => { "1" => "nobody" } } }, { metadata: [ { error: :invalid } ] } ],
       "player_left of an empty seat" => [ { kind: "player_left", target_seats: [ 2, 7 ], metadata: { "reason" => "voted" } }, { target_seats: [ { error: :not_seated } ] } ],
       "player_left with seats as text" => [ { kind: "player_left", target_seats: "2", metadata: { "reason" => "voted" } }, { target_seats: [ { error: :invalid } ] } ],
       "player_restored of an empty seat" => [ { kind: "player_restored", target_seats: [ 7 ] }, { target_seats: [ { error: :not_seated } ] } ],

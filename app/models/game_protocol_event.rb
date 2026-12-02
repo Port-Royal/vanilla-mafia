@@ -98,13 +98,16 @@ class GameProtocolEvent < ApplicationRecord
     end
   end
 
+  # Undoing the roles writes the previous roles back, so they are checked like the roles.
   def roles_name_taken_seats
-    roles = metadata["roles"]
+    roles, previous = metadata.values_at("roles", "previous_roles")
     return unless roles.is_a?(Hash)
+    return errors.add(:metadata, :invalid) unless previous.nil? || previous.is_a?(Hash)
 
-    codes = roles.values.compact
+    lists = [ roles, previous || {} ]
+    codes = lists.flat_map(&:values).compact
     errors.add(:metadata, :invalid) unless codes.all?(String) && Role.where(code: codes).count == codes.uniq.size
-    seats_taken(:metadata, roles.keys)
+    seats_taken(:metadata, lists.flat_map(&:keys))
   end
 
   def best_move_by_taken_seat

@@ -1,9 +1,14 @@
 # Base of the JSON API for external live protocol clients (MafHost). A request authenticates with
 # `Authorization: Bearer <personal API token>` only: no session, no cookies, no CSRF. The token's user then needs the
-# live protocol rule (`User#live_protocol_access?`), as the web live protocol does.
+# live protocol rule (`User#live_protocol_access?`), as the web live protocol does. A missing record (an unknown game
+# slug) and a missing parameter answer in the error envelope, not with Rails's default body.
 # Contract: docs/superpowers/specs/2026-12-02-mafhost-api-design.md
 class Api::V1::BaseController < ActionController::API
-  BEARER = /\ABearer (\S+)\z/
+  # The auth scheme is case-insensitive (RFC 7235 section 2.1); the rest of the header is parsed strictly.
+  BEARER = /\ABearer (\S+)\z/i
+
+  rescue_from ActiveRecord::RecordNotFound, with: :render_not_found
+  rescue_from ActionController::ParameterMissing, with: :render_bad_request
 
   before_action :forbid_caching
   before_action :authenticate_token!
@@ -51,6 +56,10 @@ class Api::V1::BaseController < ActionController::API
 
   def render_not_found
     render_error(:not_found, "not_found", "Not found")
+  end
+
+  def render_bad_request
+    render_error(:bad_request, "bad_request", "Missing or malformed parameters")
   end
 
   def render_unauthenticated

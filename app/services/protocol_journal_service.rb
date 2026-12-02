@@ -57,9 +57,10 @@ class ProtocolJournalService
   end
 
   # Saves the events the game does not know yet, in the given order, and returns every distinct client id of the batch.
+  # A client id is compared as the text it is stored as, so a number sent for it is known on a retry.
   def write(events)
     @game.with_lock { with_overlay_broadcasts { save_new_events(events) } }
-    events.pluck(:client_id).uniq
+    client_ids(events).uniq
   end
 
   # Deletes every event of the action, last first, reverting each.
@@ -79,9 +80,13 @@ class ProtocolJournalService
   end
 
   def new_events(events)
-    ids = events.pluck(:client_id)
+    ids = client_ids(events)
     known = @game.game_protocol_events.where(client_id: ids).pluck(:client_id) + @game.game_protocol_tombstones.where(client_id: ids).pluck(:client_id)
-    events.each_with_index.uniq { |attrs, _index| attrs[:client_id] }.reject { |attrs, _index| known.include?(attrs[:client_id]) }
+    events.each_with_index.uniq { |attrs, _index| attrs[:client_id].to_s }.reject { |attrs, _index| known.include?(attrs[:client_id].to_s) }
+  end
+
+  def client_ids(events)
+    events.pluck(:client_id).map(&:to_s)
   end
 
   def save_event(attrs, index)

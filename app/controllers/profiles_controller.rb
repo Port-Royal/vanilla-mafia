@@ -33,10 +33,14 @@ class ProfilesController < ApplicationController
   end
 
   # The token panel: active tokens, newest first, and a new token's value handed over by ApiTokensController#create.
+  # Without the live protocol rule the panel stays only while active tokens are left, so they can still be revoked;
+  # creating needs the rule.
   def load_api_tokens
-    return unless current_user.live_protocol_access?
+    @can_create_api_tokens = current_user.live_protocol_access?
+    tokens = current_user.api_tokens.active.order(created_at: :desc, id: :desc)
+    return unless @can_create_api_tokens || tokens.exists?
 
-    @api_tokens = current_user.api_tokens.active.order(created_at: :desc, id: :desc)
+    @api_tokens = tokens
     @new_api_token = flash[:api_token]
     no_store if @new_api_token
   end
