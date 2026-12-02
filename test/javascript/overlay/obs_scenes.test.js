@@ -3,8 +3,9 @@ import { ObsSceneSwitcher, rememberedPhase, sceneMapping } from "../../../app/ja
 
 const ADVANCED_ACCESS = 4
 const SCENES = { day: "День", voting: "Голосование", night: "Ночь" }
+const WITH_PAUSE = { ...SCENES, pause: "Пауза" }
 
-function fakeObs({ level = ADVANCED_ACCESS, scenes = Object.values(SCENES) } = {}) {
+function fakeObs({ level = ADVANCED_ACCESS, scenes = Object.values(WITH_PAUSE) } = {}) {
   return {
     getControlLevel: vi.fn((callback) => callback(level)),
     getScenes: vi.fn((callback) => callback(scenes)),
@@ -28,6 +29,10 @@ describe("sceneMapping", () => {
 
   it("has no built-in scene names to turn on", () => {
     expect(sceneMapping("?obs_scenes=1")).toBeNull()
+  })
+
+  it("takes the technical pause like a phase", () => {
+    expect(sceneMapping("?scene_pause=Пауза")).toEqual({ pause: "Пауза" })
   })
 
   it("is off when every scene name is empty", () => {
@@ -222,5 +227,82 @@ describe("ObsSceneSwitcher", () => {
     switcher.show("night")
 
     expect(obs.setCurrentScene).not.toHaveBeenCalled()
+  })
+})
+
+describe("ObsSceneSwitcher during a technical pause", () => {
+  let obs
+  let memory
+  let switcher
+
+  const scenes = () => obs.setCurrentScene.mock.calls.flat()
+
+  beforeEach(() => {
+    obs = fakeObs()
+    memory = fakeMemory()
+    switcher = new ObsSceneSwitcher(WITH_PAUSE, { obs, memory })
+    switcher.show("day")
+  })
+
+  it("switches to the pause scene while the host pauses", () => {
+    switcher.show("day", "pause")
+
+    expect(scenes()).toEqual(["День", "Пауза"])
+  })
+
+  it("remembers the pause once switched", () => {
+    switcher.show("day", "pause")
+
+    expect(memory.write.mock.calls.at(-1)).toEqual(["pause"])
+  })
+
+  it("does not switch again while the pause goes on", () => {
+    switcher.show("day", "pause")
+    switcher.show("day", "pause")
+
+    expect(scenes()).toEqual(["День", "Пауза"])
+  })
+
+  it("keeps the pause scene when the journal moves on during the pause", () => {
+    switcher.show("day", "pause")
+    switcher.show("voting", "pause")
+
+    expect(scenes()).toEqual(["День", "Пауза"])
+  })
+
+  it("goes back to the scene of the journal phase when the pause ends", () => {
+    switcher.show("day", "pause")
+    switcher.show("day", "day")
+
+    expect(scenes()).toEqual(["День", "Пауза", "День"])
+  })
+
+  it("goes back to the journal phase reached during the pause", () => {
+    switcher.show("day", "pause")
+    switcher.show("voting", null)
+
+    expect(scenes()).toEqual(["День", "Пауза", "Голосование"])
+  })
+
+  it("follows the journal for any other host phase", () => {
+    switcher.show("voting", "night")
+
+    expect(scenes()).toEqual(["День", "Голосование"])
+  })
+
+  it("leaves the scene alone during a pause the URL names no scene for", () => {
+    switcher = new ObsSceneSwitcher(SCENES, { obs: fakeObs(), memory: fakeMemory() })
+    switcher.show("day")
+    switcher.show("day", "pause")
+    switcher.show("day", null)
+
+    expect(switcher.obs.setCurrentScene.mock.calls.flat()).toEqual(["День"])
+  })
+
+  it("does not switch to the pause it remembers from before a reload", () => {
+    switcher = new ObsSceneSwitcher(WITH_PAUSE, { obs, memory: fakeMemory("pause") })
+    switcher.show("day", "pause")
+
+    expect(scenes()).toEqual(["День"])
   })
 })

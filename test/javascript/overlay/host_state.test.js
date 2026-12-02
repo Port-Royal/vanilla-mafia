@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { LOW_TIME_MS, STALE_AFTER_MS, formatClock, hostStateView } from "overlay/host_state"
+import { LOW_TIME_MS, STALE_AFTER_MS, formatClock, freshHostPhase, hostStateView } from "overlay/host_state"
 
 const labels = {
   phases: { deal: "Раздача", day: "День", night: "Ночь", pause: "Техническая пауза" },
@@ -19,6 +19,28 @@ describe("formatClock", () => {
     [0, "0:00"]
   ])("shows %i ms as %s, rounding a started second up", (ms, clock) => {
     expect(formatClock(ms)).toBe(clock)
+  })
+})
+
+describe("freshHostPhase", () => {
+  it("is the phase of the state", () => {
+    expect(freshHostPhase(state({ phase: "pause" }), 0)).toBe("pause")
+  })
+
+  it("holds up to ninety seconds", () => {
+    expect(freshHostPhase(state(), STALE_AFTER_MS)).toBe("day")
+  })
+
+  it("is gone once the state is older", () => {
+    expect(freshHostPhase(state(), STALE_AFTER_MS + 1)).toBeNull()
+  })
+
+  it("is gone without a state", () => {
+    expect(freshHostPhase(null, 0)).toBeNull()
+  })
+
+  it("is gone for a state without a phase", () => {
+    expect(freshHostPhase({}, 0)).toBeNull()
   })
 })
 

@@ -6,10 +6,13 @@
 // The Browser Source control levels run from 0 (no access) to 5 (full access); 4 is "Advanced access to OBS".
 const ADVANCED_ACCESS = 4
 const SCENE_PARAM = "scene_"
+// The host phase that takes the scene from the journal phase while it lasts, ?scene_pause=Пауза.
+const PAUSE = "pause"
 
 // The scene per phase the overlay URL names, ?scene_night=Ночь, exactly as the scene is called in
 // OBS. There are no built-in names: a phase without a name (or with an empty one) leaves the scene
-// alone. Null when the URL names no scene at all. The phases are listed in GameProtocolEvent::Phase.
+// alone. Null when the URL names no scene at all. The phases are listed in GameProtocolEvent::Phase;
+// the technical pause MafHost reports is named the same way.
 export function sceneMapping(search) {
   const named = [...new URLSearchParams(search)]
     .filter(([key, scene]) => key.startsWith(SCENE_PARAM) && scene !== "")
@@ -46,8 +49,11 @@ export class ObsSceneSwitcher {
     this.phase = memory.read()
   }
 
-  // Only a change of phase switches, so the operator's own switch holds until the next one.
-  show(phase) {
+  // `hostPhase`: the phase of a fresh host state, or null. A pause the URL names a scene for wins over the journal
+  // phase; once it ends, the journal phase is shown again. Only a change of phase switches, so the operator's own
+  // switch holds until the next one.
+  show(journalPhase, hostPhase = null) {
+    const phase = hostPhase === PAUSE && Object.hasOwn(this.mapping, PAUSE) ? PAUSE : journalPhase
     if (phase === this.phase) return
     this.phase = phase
 
