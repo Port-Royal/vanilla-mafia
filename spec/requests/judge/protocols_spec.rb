@@ -23,14 +23,128 @@ RSpec.describe "Judge::Protocols" do
         expect(response).to have_http_status(:ok)
       end
 
-      it "lists in-progress games but not finished ones" do
-        in_progress = create(:game, game_number: 77, result: "in_progress", competition: competition)
-        finished = create(:game, game_number: 78, result: "peace_victory", competition: competition)
+      context "with in-progress and finished games" do
+        let!(:in_progress) { create(:game, game_number: 77, result: "in_progress", competition:) }
+        let!(:finished) { create(:game, game_number: 78, result: "peace_victory", competition:) }
+        let(:in_progress_links) { response.parsed_body.css("#in-progress-protocols tbody a").pluck("href") }
+        let(:finished_links) { response.parsed_body.css("#finished-protocols tbody a").pluck("href") }
 
-        get judge_protocols_path
+        before { get judge_protocols_path }
 
-        expect(response.body).to include(edit_judge_protocol_path(in_progress))
-        expect(response.body).not_to include(edit_judge_protocol_path(finished))
+        it "lists the in-progress game in its own section" do
+          expect(in_progress_links).to eq([ edit_judge_protocol_path(in_progress) ])
+        end
+
+        it "lists the finished game in its own section" do
+          expect(finished_links).to eq([ edit_judge_protocol_path(finished) ])
+        end
+
+        it "shows the result of the finished game" do
+          expect(response.parsed_body.at_css("#finished-protocols .vm-pill").text.strip)
+            .to eq(I18n.t("activerecord.attributes.game.results.peace_victory"))
+        end
+
+        it "shows no empty-state message" do
+          expect(response.parsed_body.css(".empty-protocols")).to be_empty
+        end
+      end
+
+      context "with in-progress games saved out of date order" do
+        let!(:later) { create(:game, game_number: 1, played_on: Date.current, competition:) }
+        let!(:earlier) { create(:game, game_number: 2, played_on: Date.current - 1, competition:) }
+        let(:in_progress_links) { response.parsed_body.css("#in-progress-protocols tbody a").pluck("href") }
+
+        before { get judge_protocols_path }
+
+        it "lists them oldest first" do
+          expect(in_progress_links).to eq([ earlier, later ].map { edit_judge_protocol_path(it) })
+        end
+      end
+
+      context "with finished games from different days" do
+        let!(:older) { create(:game, game_number: 1, played_on: Date.current - 2, result: "draw", competition:) }
+        let!(:newer) { create(:game, game_number: 1, played_on: Date.current - 1, result: "mafia_victory", competition:) }
+        let!(:newer_later_number) { create(:game, game_number: 2, played_on: Date.current - 1, result: "draw", competition:) }
+        let!(:newer_other_table) do
+          create(:game, game_number: 2, played_on: Date.current - 1, table_number: 2, result: "draw", competition:)
+        end
+        let!(:dateless) { create(:game, game_number: 3, played_on: nil, result: "draw", competition:) }
+        let(:finished_links) { response.parsed_body.css("#finished-protocols tbody a").pluck("href") }
+
+        before { get judge_protocols_path }
+
+        it "lists them newest first, the later-created game first on a tie, a dateless game last" do
+          expected = [ newer_other_table, newer_later_number, newer, older, dateless ]
+          expect(finished_links).to eq(expected.map { edit_judge_protocol_path(it) })
+        end
+      end
+
+      context "with more finished games than fit on a page" do
+        let_it_be(:page_size) { Pagy::OPTIONS[:limit] }
+        let_it_be(:oldest) { create(:game, game_number: 1, played_on: Date.current - 30, result: "draw", competition:) }
+        let_it_be(:newer_games) do
+          (2..page_size + 1).map { create(:game, game_number: it, played_on: Date.current - 1, result: "draw", competition:) }
+        end
+        let(:finished_links) { response.parsed_body.css("#finished-protocols tbody a").pluck("href") }
+        let(:pager_links) { response.parsed_body.css("#finished-protocols nav a").pluck("href") }
+
+        it "leaves the oldest one off the first page" do
+          get judge_protocols_path
+          expect(finished_links).not_to include(edit_judge_protocol_path(oldest))
+        end
+
+        it "shows a full page of games on the first page" do
+          get judge_protocols_path
+          expect(finished_links.size).to eq(page_size)
+        end
+
+        it "shows the oldest one on the second page" do
+          get judge_protocols_path(page: 2)
+          expect(finished_links).to eq([ edit_judge_protocol_path(oldest) ])
+        end
+
+        context "when the requested page is past the last one" do
+          before { get judge_protocols_path(page: 9) }
+
+          it "does not say there are no finished protocols" do
+            expect(response.parsed_body.css("#finished-protocols .empty-protocols")).to be_empty
+          end
+
+          it "shows the pager to get back to the existing pages" do
+            expect(pager_links).to include(judge_protocols_path(page: 2))
+          end
+        end
+      end
+
+      context "with games from several competitions" do
+        let(:sql) { queries_during { get judge_protocols_path } }
+
+        before do
+          create_list(:game, 2, played_on: Date.current)
+          create_list(:game, 2, played_on: Date.current, result: "draw")
+        end
+
+        it "loads the competitions of both lists in bulk" do
+          expect(sql.grep(/FROM "competitions" WHERE "competitions"."id" = /)).to be_empty
+        end
+
+        it "does not ask whether each list is empty in a separate query" do
+          expect(sql.grep(/SELECT 1 AS one FROM "games"/)).to be_empty
+        end
+      end
+
+      context "without any games" do
+        before { get judge_protocols_path }
+
+        it "says there are no in-progress protocols" do
+          expect(response.parsed_body.at_css("#in-progress-protocols .empty-protocols").text.strip)
+            .to eq(I18n.t("game_protocols.index.no_in_progress"))
+        end
+
+        it "says there are no finished protocols" do
+          expect(response.parsed_body.at_css("#finished-protocols .empty-protocols").text.strip)
+            .to eq(I18n.t("game_protocols.index.no_finished"))
+        end
       end
 
       it "shows edit link for each in-progress game" do
@@ -710,6 +824,23 @@ RSpec.describe "Judge::Protocols" do
       end
     end
 
+    context "with a finished game" do
+      let(:finished_game) { create(:game, result: "mafia_victory") }
+
+      before do
+        sign_in admin
+        get edit_judge_protocol_path(finished_game)
+      end
+
+      it "opens the form" do
+        expect(response).to have_http_status(:ok)
+      end
+
+      it "keeps the game result chosen" do
+        assert_select "input[name='game[result]'][value='mafia_victory'][checked]"
+      end
+    end
+
     context "with a saved game number" do
       let(:saved_game) { create(:game) }
 
@@ -868,6 +999,24 @@ RSpec.describe "Judge::Protocols" do
           }
           expect(response).to redirect_to(game_path(game))
           expect(game.reload.judge).to eq("Новый")
+        end
+      end
+
+      context "when the game is already finished" do
+        before do
+          game.update!(result: "peace_victory")
+          patch judge_protocol_path(game), params: {
+            game: { game_number: 51, result: "mafia_victory" },
+            participations: valid_participations_params
+          }
+        end
+
+        it "redirects to the game page" do
+          expect(response).to redirect_to(game_path(game))
+        end
+
+        it "corrects the result" do
+          expect(game.reload.result).to eq("mafia_victory")
         end
       end
 

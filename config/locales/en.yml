@@ -341,8 +341,11 @@ en:
       flag: "unfinished from a past day"
     seat_locked: "The journal has started: the player on seat %{seat} cannot change. Events refer to seats."
     index:
-      title: "In-Progress Protocols"
-      no_protocols: "No in-progress protocols."
+      title: "Protocols"
+      in_progress: "In progress"
+      no_in_progress: "No in-progress protocols."
+      finished: "Finished"
+      no_finished: "No finished protocols."
       game_number: "Game #%{number}"
       edit: "Edit"
       new_protocol: "New Protocol"

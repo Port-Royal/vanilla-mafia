@@ -5,6 +5,8 @@ class Judge::ProtocolsController < ApplicationController
 
   def index
     @in_progress_games = Game.in_progress.includes(:competition).ordered.load
+    @pagy, finished_games = pagy(Game.finished.includes(:competition).order(newest_first))
+    @finished_games = finished_games.load
   end
 
   def new
@@ -99,6 +101,11 @@ class Judge::ProtocolsController < ApplicationController
   end
 
   private
+
+  # Newest first; a game saved without a date goes last rather than out of sight.
+  def newest_first
+    [ Game.arel_table[:played_on].desc.nulls_last, { game_number: :desc, id: :desc } ]
+  end
 
   def broadcast_protocol_update
     return unless publicly_broadcastable?

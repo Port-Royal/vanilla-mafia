@@ -3,38 +3,80 @@
   <%= link_to t("game_protocols.index.new_protocol"), new_judge_protocol_path, class: "vm-btn vm-btn--primary" %>
 </div>
 
-<% if @in_progress_games.any? %>
-  <div class="vm-panel overflow-x-auto">
-    <table class="vm-table">
-      <thead>
-        <tr>
-          <th><%= Game.human_attribute_name(:game_number) %></th>
-          <th><%= t("game_protocols.form.competition") %></th>
-          <th><%= Game.human_attribute_name(:played_on) %></th>
-          <th><%= t("game_protocols.form.judge") %></th>
-          <th></th>
-        </tr>
-      </thead>
-      <tbody>
-        <% @in_progress_games.each do |game| %>
+<section id="in-progress-protocols" class="mb-8">
+  <h2 class="mb-3 text-lg font-semibold"><%= t("game_protocols.index.in_progress") %></h2>
+  <% if @in_progress_games.any? %>
+    <div class="vm-panel overflow-x-auto">
+      <table class="vm-table">
+        <thead>
           <tr>
-            <td class="tabular-nums"><%= game.game_number %></td>
-            <td><%= game.competition.name %></td>
-            <td class="whitespace-nowrap tabular-nums">
-              <%= game.played_on %>
-              <% if game.unfinished_from_past_day? %>
-                <span class="unfinished-flag vm-pill vm-pill--alert ml-2"><%= t("game_protocols.unfinished_game.flag") %></span>
-              <% end %>
-            </td>
-            <td><%= game.judge %></td>
-            <td class="text-right">
-              <%= link_to t("game_protocols.index.edit"), edit_judge_protocol_path(game), class: "vm-link" %>
-            </td>
+            <th><%= Game.human_attribute_name(:game_number) %></th>
+            <th><%= t("game_protocols.form.competition") %></th>
+            <th><%= Game.human_attribute_name(:played_on) %></th>
+            <th><%= t("game_protocols.form.judge") %></th>
+            <th></th>
           </tr>
-        <% end %>
-      </tbody>
-    </table>
-  </div>
-<% else %>
-  <p class="text-sm text-ink-muted"><%= t("game_protocols.index.no_protocols") %></p>
-<% end %>
+        </thead>
+        <tbody>
+          <% @in_progress_games.each do |game| %>
+            <tr>
+              <td class="tabular-nums"><%= game.game_number %></td>
+              <td><%= game.competition.name %></td>
+              <td class="whitespace-nowrap tabular-nums">
+                <%= game.played_on %>
+                <% if game.unfinished_from_past_day? %>
+                  <span class="unfinished-flag vm-pill vm-pill--alert ml-2"><%= t("game_protocols.unfinished_game.flag") %></span>
+                <% end %>
+              </td>
+              <td><%= game.judge %></td>
+              <td class="text-right">
+                <%= link_to t("game_protocols.index.edit"), edit_judge_protocol_path(game), class: "vm-link" %>
+              </td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+  <% else %>
+    <p class="empty-protocols text-sm text-ink-muted"><%= t("game_protocols.index.no_in_progress") %></p>
+  <% end %>
+</section>
+
+<section id="finished-protocols">
+  <h2 class="mb-3 text-lg font-semibold"><%= t("game_protocols.index.finished") %></h2>
+  <% if @finished_games.any? %>
+    <div class="vm-panel overflow-x-auto">
+      <table class="vm-table">
+        <thead>
+          <tr>
+            <th><%= Game.human_attribute_name(:game_number) %></th>
+            <th><%= t("game_protocols.form.competition") %></th>
+            <th><%= Game.human_attribute_name(:played_on) %></th>
+            <th><%= t("game_protocols.form.judge") %></th>
+            <th><%= Game.human_attribute_name(:result) %></th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% @finished_games.each do |game| %>
+            <tr>
+              <td class="tabular-nums"><%= game.game_number %></td>
+              <td><%= game.competition.name %></td>
+              <td class="whitespace-nowrap tabular-nums"><%= game.played_on %></td>
+              <td><%= game.judge %></td>
+              <td><%= game_result_pill(game) %></td>
+              <td class="text-right">
+                <%= link_to t("game_protocols.index.edit"), edit_judge_protocol_path(game), class: "vm-link" %>
+              </td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+  <% end %>
+  <% if @pagy.count.zero? %>
+    <p class="empty-protocols text-sm text-ink-muted"><%= t("game_protocols.index.no_finished") %></p>
+  <% else %>
+    <%= render "shared/paper_pagy_nav", pagy: @pagy %>
+  <% end %>
+</section>
