@@ -526,7 +526,7 @@ RSpec.describe "Help pages" do
       end
 
       it "links the token step to the profile" do
-        expect(document.at_css("#help-body ol li a")).to have_attributes(text: "Профиль").and(satisfy { |link| link["href"] == edit_profile_path })
+        expect(document.at_css("#help-body ol li a")).to have_attributes(text: "Профиль").and(satisfy { |link| link["href"] == edit_profile_path(anchor: "api-tokens") })
       end
 
       it "links the game step to the judge protocols" do
@@ -534,7 +534,12 @@ RSpec.describe "Help pages" do
       end
 
       it "shows the site address as code" do
-        expect(document.css("#help-body code").map(&:text)).to eq([ "https://vanilla-mafia.ru" ])
+        expect(document.css("#help-body code").map(&:text)).to eq([ "https://example.com" ])
+      end
+
+      it "says the token gives access to game protocols" do
+        expect(document.at_css("#help-body p.help-note").text.strip)
+          .to eq("Один токен — одно устройство. Токен даёт доступ к протоколам игр от вашего имени; храните его как пароль.")
       end
 
       it "numbers the token and connection steps" do

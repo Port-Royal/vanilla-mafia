@@ -5,7 +5,7 @@
 <%= help_heading "token", t("token_title", scope:) %>
 
 <ol>
-  <li><%= t("token_step_open_html", scope:, profile: link_to(t("profile_link", scope:), edit_profile_path, class: "vm-link")) %></li>
+  <li><%= t("token_step_open_html", scope:, profile: link_to(t("profile_link", scope:), edit_profile_path(anchor: "api-tokens"), class: "vm-link")) %></li>
   <li><%= t("token_step_name", scope:) %></li>
   <li><%= t("token_step_copy", scope:) %></li>
 </ol>
