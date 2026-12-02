@@ -136,7 +136,7 @@ function pendingKey(ui, key, state) {
   }
   if (key.code !== "Enter") return { ui }
   if (pending.applyToSpeaker) return fire(ui, { type: pending.type, seats: [] })
-  if (pending.seats.length) return fire(ui, { type: pending.type, seats: pending.seats })
+  if (pending.mode === "multi" && pending.seats.length) return fire(ui, { type: pending.type, seats: pending.seats })
   return { ui: { ...ui, pending: null } }
 }
 

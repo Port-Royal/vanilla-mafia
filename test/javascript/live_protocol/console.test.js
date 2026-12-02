@@ -154,6 +154,10 @@ describe("the speech", () => {
     expect([opened.ui.pending.type, opened.focus]).toEqual(["note", "pending_text"])
   })
 
+  it("closes the note on Enter without sending it when seats were pressed outside the text field", () => {
+    expect(press(emptyUi(), speech(), "KeyM", "Digit5", "Enter")).toEqual({ ui: emptyUi() })
+  })
+
   it("Space moves on", () => {
     expect(press(emptyUi(), speech(), "Space").action).toEqual({ type: "next_speaker" })
   })
