@@ -113,13 +113,10 @@ module GamesHelper
     value.negative? ? "#{MINUS_SIGN}#{number}" : number
   end
 
-  # The score columns folded into one line for phones: "1 − 0.2 + ЛХ 0.4", the empty parts left out.
+  # The Балл and Минус columns folded into one line for phones: "1 − 0.2", a zero minus left out.
   def score_parts(participation)
     parts = [ format_score(participation.plus || 0) ]
     parts << "#{MINUS_SIGN} #{format_score(participation.minus)}" if participation.minus.to_d.nonzero?
-    if participation.best_move.to_d.nonzero?
-      parts << "+ #{t("games.redesign.best_move_short")} #{format_score(participation.best_move)}"
-    end
     parts.join(" ")
   end
 
