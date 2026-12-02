@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "rules_version": 1,
+  "rules_version": 2,
   "title": "The deal comes first, then the roles typed as don, mafia, mafia, sheriff",
   "rules": "Zero night: the deal (static or dynamic, the shot of a dynamic deal, the seat who will open as sheriff, a free text), then the roles in the order they wake up: don, mafia, mafia, sheriff. Everyone else is peace. The first speaker of day 0 is seat 1. Undoing the roles brings back the roles stage and the roles the form had.",
   "players": [

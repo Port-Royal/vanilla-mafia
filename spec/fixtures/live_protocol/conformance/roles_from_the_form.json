@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "rules_version": 1,
+  "rules_version": 2,
   "title": "Roles already on the protocol form are taken as they are",
   "rules": "When the form already holds one don, one sheriff, two mafia and six peace, the roles step can confirm them without typing seats. previous_roles keeps what the form had, for undo.",
   "players": [

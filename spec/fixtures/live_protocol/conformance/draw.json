@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "rules_version": 1,
+  "rules_version": 2,
   "title": "Three nights without a change in the living suggest a draw, the judge records it",
   "rules": "Rule 4.4.19: after three nights in a row with no change in the number of living players the screen suggests a draw; the judge decides. Misses: one miss_shot per black still to shoot, by seat, no shot or tactical. Players 1..10, no roles on the form. The roles are dealt as don 1, mafia 3 and 4, sheriff 2.",
   "players": [

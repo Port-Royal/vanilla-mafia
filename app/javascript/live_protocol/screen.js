@@ -3,7 +3,7 @@
 import { rolesShown } from "live_protocol/console"
 import { buildSheet } from "live_protocol/game_sheet"
 import { byStage, coloredSeat, escapeHtml, fill } from "live_protocol/html"
-import { nightPerformer } from "live_protocol/machine"
+import { bestMoveWithoutPoints, nightPerformer } from "live_protocol/machine"
 import { playerEvents } from "live_protocol/player_events"
 import { gameSummary, outcomeOf, playerSummary } from "live_protocol/player_summary"
 import { renderGameSummary, renderPlayerSummary } from "live_protocol/summary_view"
@@ -196,7 +196,7 @@ const STAGE_VIEWS = {
   night_sheriff: (state, ui, texts) => checkView(state, ui, texts, "sheriff"),
   best_move(state, ui, texts) {
     return `${heading(texts.best.eyebrow, `<span class="lp-num">${state.leaving[0]}</span> ${nameOf(state, state.leaving[0])}`)}
-      ${state.zeroDepartures.length >= 2 ? `<div class="lp-warn">${escapeHtml(texts.best.no_points)}</div>` : ""}
+      ${bestMoveWithoutPoints(state) ? `<div class="lp-warn">${escapeHtml(texts.best.no_points)}</div>` : ""}
       ${pendingHtml(state, ui, texts)}
       ${prompt(texts.best.prompt, ui.marks, texts.best.hint)}
       <div class="lp-bar">${button("Enter", "Enter", texts.best.skip)}</div>${sanctionsHtml(texts)}`
@@ -209,7 +209,7 @@ const STAGE_VIEWS = {
         <div id="lp-will-preview" class="lp-preview">${escapeHtml(willPreview(ui.will, texts))}</div><small>${escapeHtml(texts.leaving.hint)}</small></div>
       <div class="lp-actions">
         ${button("KeyS", "S", texts.leaving.sheriff_key)}${button("KeyW", "W", texts.leaving.wheel_key)}${button("KeyR", "R", texts.leaving.red_key)}
-        ${button("KeyM", "M", texts.leaving.black_key)}${button("KeyT", "T", texts.leaving.text_key)}${button("KeyB", "B", texts.actions.best_move)}
+        ${button("KeyM", "M", texts.leaving.black_key)}${button("KeyT", "T", texts.leaving.text_key)}
       </div>
       ${sanctionsHtml(texts)}
       <div class="lp-bar">${button("Enter", "Enter", texts.leaving.next, { big: true })}${finishHtml(state, texts)}</div>`

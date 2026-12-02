@@ -4,7 +4,7 @@
 // The version of these rules and of the events they write, the same number as
 // GameProtocolEvent::RULES_VERSION. Bump both, and the conformance fixtures, on any change MafHost
 // has to follow (see spec/fixtures/live_protocol/conformance/README.md).
-export const RULES_VERSION = 1
+export const RULES_VERSION = 2
 
 const TABLE_SIZE = 10
 const ROLE_SET = { don: 1, sheriff: 1, mafia: 2 }
@@ -598,17 +598,22 @@ const donCheck = (state, action) => check(state, action, "don_check", "night_don
 const sheriffCheck = (state, action) => check(state, action, "sheriff_check", "night_sheriff", "sheriff",
   (seat) => (isBlack(state, seat) ? "black" : "red"))
 
-function bestMove(state, action) {
-  const [speaker] = state.leaving
-  if (speaker === undefined) return refuse("wrong_stage")
+// "Без баллов" (6.11.4) is only for the best move of the first-night victim; the day-0 best move
+// (4.4.20) scores as usual whoever left in the zero circle.
+export const bestMoveWithoutPoints = (state) =>
+  state.leavingAfter === "night" && state.zeroDepartures.length >= NO_POINTS_DEPARTURES
 
+// The best move is given only where the rules offer it, in its own stage before the leaving speech.
+function bestMove(state, action) {
+  if (state.stage !== "best_move") return refuse("wrong_stage")
+
+  const [speaker] = state.leaving
   const chosen = action.seats ?? []
-  const declined = state.stage === "best_move" && chosen.length === 0
   const valid = new Set(chosen).size === BEST_MOVE_SEATS && chosen.length === BEST_MOVE_SEATS &&
     chosen.every((seat) => state.players[seat] && seat !== speaker)
-  if (!declined && !valid) return refuse("three_seats_required")
+  if (chosen.length > 0 && !valid) return refuse("three_seats_required")
 
-  const metadata = state.zeroDepartures.length >= NO_POINTS_DEPARTURES ? { no_points: true } : {}
+  const metadata = bestMoveWithoutPoints(state) ? { no_points: true } : {}
   return write(state, "best_move", { actor_seat: speaker, target_seats: chosen, metadata })
 }
 

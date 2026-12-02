@@ -529,6 +529,18 @@ describe("best move at night", () => {
     expect(game().try({ type: "best_move", seats: [1, 3, 4] }).error).toBe("wrong_stage")
   })
 
+  it("refuses in the leaving speech of a later night", () => {
+    const leaving = game().quietNight().night().shoot(5).checks()
+
+    expect(leaving.try({ type: "best_move", seats: [1, 3, 4] }).error).toBe("wrong_stage")
+  })
+
+  it("refuses in the leaving speech after the best move", () => {
+    const leaving = killedNightOne().checks().do({ type: "best_move" })
+
+    expect(leaving.try({ type: "best_move", seats: [1, 3, 4] }).error).toBe("wrong_stage")
+  })
+
   it("marks no points after 2 departures in the zero circle", () => {
     const night = game().do({ type: "remove_player", seats: [9] }).do({ type: "remove_player", seats: [10] }).night().shoot(5).checks()
 
@@ -601,22 +613,33 @@ describe("best move by day", () => {
     expect(later.do({ type: "vote_for", seats: [1, 2, 3, 4, 7, 8] }).state.stage).toBe("leaving")
   })
 
-  it("can still be recorded with B", () => {
+  it("refuses a best move in a leaving speech without one", () => {
     const leaving = zeroVoteOut(5, [5, 1, 2, 3, 4, 7])
 
-    expect(leaving.try({ type: "best_move", seats: [1, 3, 4] }).events[0]).toMatchObject({ kind: "best_move", actor_seat: 5 })
+    expect(leaving.try({ type: "best_move", seats: [1, 3, 4] }).error).toBe("wrong_stage")
   })
 
-  it("keeps the stage when recorded with B", () => {
+  it("refuses to decline in a leaving speech without one", () => {
     const leaving = zeroVoteOut(5, [5, 1, 2, 3, 4, 7])
 
-    expect(leaving.do({ type: "best_move", seats: [1, 3, 4] }).state.stage).toBe("leaving")
+    expect(leaving.try({ type: "best_move", seats: [] }).error).toBe("wrong_stage")
   })
 
-  it("refuses to decline with B", () => {
-    const leaving = zeroVoteOut(5, [5, 1, 2, 3, 4, 7])
+  it("refuses a second best move after the first", () => {
+    const leaving = zeroVoteOut(5, [1, 2, 3, 4, 7, 8]).do({ type: "best_move", seats: [1, 3, 4] })
 
-    expect(leaving.try({ type: "best_move", seats: [] }).error).toBe("three_seats_required")
+    expect(leaving.try({ type: "best_move", seats: [1, 3, 4] }).error).toBe("wrong_stage")
+  })
+
+  it("gives points after 2 departures in the zero circle", () => {
+    const round = game()
+      .do({ type: "set_speaker", seats: [1] }).do({ type: "nominate", seats: [5] })
+      .do({ type: "set_speaker", seats: [2] }).do({ type: "nominate", seats: [6] })
+      .do({ type: "set_speaker", seats: [3] }).do({ type: "nominate", seats: [7] })
+      .do({ type: "start_vote" }).do({ type: "vote_for", seats: [1, 2, 3, 4, 7] })
+      .do({ type: "remove_player", seats: [10] }).do({ type: "vote_for", seats: [] })
+
+    expect([round.state.zeroDepartures, round.try({ type: "best_move", seats: [1, 3, 4] }).events[0].metadata]).toEqual([[10, 5], {}])
   })
 })
 

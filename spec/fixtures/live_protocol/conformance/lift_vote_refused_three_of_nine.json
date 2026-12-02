@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "rules_version": 1,
+  "rules_version": 2,
   "title": "No lift vote for three candidates with nine living",
   "rules": "Rule 4.4.17 (confirmed by the judge): with 3 leaders tied in the repeat and 9 living, on any day, the lift vote is not held; nobody leaves and the night comes. Day 0 has no candidates, so the night comes at once; 10 is shot and leaves after a best move naming none, so day 1 has 9 living. Players 1..10, no roles on the form. The roles are dealt as don 1, mafia 3 and 4, sheriff 2.",
   "players": [

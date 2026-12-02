@@ -32,7 +32,7 @@ One JSON object per file, one game per file. Every key is required, no other key
 ```json
 {
   "schema_version": 1,
-  "rules_version": 1,
+  "rules_version": 2,
   "title": "One line: what the fixture shows",
   "rules": "The rules it pins, with the rulebook points",
   "players": [{"seat": 1, "role_code": null}],
@@ -101,7 +101,7 @@ not list for its type, and a check that is not `{seat, result}`.
 | `shoot` | `seats: [seat]`: every black shot this seat | `night_shot` |
 | `miss_shot` | for the next black still to shoot: `seats: [seat]`, or `miss` (`no_shot`, `tactical`) | `night_shot`, `night_miss` |
 | `don_check`, `sheriff_check` | `seats`: `[seat]` or `[]` (no check) | `night_don`, `night_sheriff` |
-| `best_move` | `seats`: three seats, or none to record "named none" (only when offered) | `best_move`, `leaving` |
+| `best_move` | `seats`: three seats, or none to record "named none" | `best_move` |
 | `will` | `sheriff`, `wheel` (seats), `red`, `black` (seat lists), `text` (free text, never read for seats) | `leaving` |
 | `finish_leaving` | | `leaving` |
 | `foul`, `tech`, `remove_player`, `cancel_foul`, `cancel_tech` | `seats: [seat]`, or none for the speaker | any but `deal`, `roles`, `finished` |
@@ -150,18 +150,21 @@ Seat keys of objects are strings, as in JSON. Seat lists are in the order the ru
 5. A new file format (a new step kind, a new summary field) bumps `schema_version` in the files and in the runner, and
    is described here.
 
-## Waiting for the judge's ruling
+## The judge's rulings
 
-The fixtures record what `machine.js` does today. These pinned behaviours are doubtful against the rules and wait for
-the judge's ruling. A ruling that changes one of them is a rule change: steps 1-4 above, `rules_version` bumped.
+The judge ruled on the behaviours these fixtures first pinned as doubtful (gh-1299). Rules version 2 follows the
+ruling:
 
-- `removal_during_vote_decided.json`, step 13: the day-0 best move (4.4.20) is written with `no_points: true` once two
-  or more left in the zero circle. The live spec ties "без баллов" (6.11.4) to the night best move of the first-night
-  victim only; `machine.js` marks every best move.
-- `peace_victory.json`, the last steps: after the leaving speech that ends the game with a peace victory, the stage
-  stays `leaving` with an empty `leaving` list until `finish_game`.
-- `fouls_and_tech.json`: after the removal drops candidate 7, `nominated_by` keeps `{"1": 7}`, so seat 1 cannot
-  nominate again that day (`already_nominated_today`).
+- The day-0 best move (4.4.20) scores as usual, however many left in the zero circle. "Без баллов" (6.11.4) is for the
+  night best move of the first-night victim only (`removal_during_vote_decided.json`).
+- A best move, three seats or a decline, is accepted only in the `best_move` stage. A leaving speech without that stage
+  refuses it with `wrong_stage`: after a self-break (`self_break.json`) and for a victim of a later night after a
+  first-night miss (`no_best_move_after_first_night_miss.json`).
+- Confirmed as it is: a nomination burns when the nominee is removed. In `fouls_and_tech.json`, after the removal drops
+  candidate 7, `nominated_by` keeps `{"1": 7}`, so seat 1 cannot nominate again that day (`already_nominated_today`).
+  In practice it does not matter: a removal cancels the day's vote (4.4.15).
+- Kept as it is, a technical step and not a rule: after the leaving speech that ends the game with a peace victory,
+  the stage stays `leaving` with an empty `leaving` list until `finish_game` (`peace_victory.json`).
 
 The will's text is not parsed: seats in it mean nothing to the rules. The judge's screen fills `sheriff`, `wheel`,
 `red` and `black`; `machine.js` takes them as given.

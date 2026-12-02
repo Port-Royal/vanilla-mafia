@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "rules_version": 1,
+  "rules_version": 2,
   "title": "A single candidate in the zero circle: no vote, the night comes",
   "rules": "Rule 4.4.11: with one candidate in the zero circle there is no vote. With no candidates there is no vote either. Players 1..10, no roles on the form. The roles are dealt as don 1, mafia 3 and 4, sheriff 2.",
   "players": [

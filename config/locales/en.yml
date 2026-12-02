@@ -306,7 +306,6 @@ en:
         shown_check: "Shown check"
         nominate: "Nominate"
         note: "Note"
-        best_move: "Best move"
         finish: "Finish the game"
         draw: "Draw"
       pending:
@@ -325,13 +324,11 @@ en:
         remove_player: "Removal"
         cancel_foul: "Cancel foul"
         cancel_tech: "Cancel technical foul"
-        best_move: "Best move"
         multi_hint: "Seats (0 = 10), Enter saves, Esc cancels"
         actor_hint: "The player's seat, Esc cancels"
         role_hint: "S sheriff, D don. Esc cancels"
         checks_hint: "A seat, then R red, M black, S sheriff, N not sheriff. Enter saves, Esc cancels"
         one_hint: "A seat saves at once. Esc cancels"
-        three_hint: "The third seat saves. Esc cancels"
         will_sheriff: "Sheriff in the will"
         will_wheel: "Wheel in the will"
         will_red: "Red in the will"
@@ -794,7 +791,6 @@ en:
             - ["R, M, seats and Enter", "will: red, black seats"]
             - ["T", "text of the will"]
             - ["Enter", "save the will; with nothing in it, move on"]
-            - ["B", "record a best move that was not offered"]
         undo_title: "Fixing mistakes"
         undo: "Ctrl+Z undoes the last action as a whole, with everything it caused. A record in the middle can be deleted with the cross in the game record if nothing depends on it: suspicions, role claims, shown checks, notes, wills, best moves, nominations before the vote."
         roles_title: "Hiding roles"
