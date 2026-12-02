@@ -1,5 +1,5 @@
 // What one player did and what was done to them, for the judge's review after the game.
-import { parseWill } from "live_protocol/will_parser"
+import { readWill } from "live_protocol/will_parser"
 
 // Stage moves and turns say nothing about a player's play.
 const NOISE = ["speaker", "leaving_closed", "roles", "deal", "night_closed", "vote_skipped", "round_cancelled", "round_closed", "game_finished"]
@@ -8,8 +8,8 @@ const OWN = ["foul", "tech", "sanction_cancelled", "player_left", "player_restor
 const BLACK_ROLES = ["don", "mafia"]
 
 function willNames(event, seat) {
-  const { red, black, sheriff } = parseWill(event.text)
-  return [...red, ...black, ...sheriff].includes(seat)
+  const { red, black, sheriff, wheel } = readWill(event)
+  return [...red, ...black, ...sheriff, ...wheel].includes(seat)
 }
 
 export function playerEvents(state, seat) {

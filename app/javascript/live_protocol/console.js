@@ -7,13 +7,18 @@ const CANCELS = { KeyF: "cancel_foul", KeyG: "cancel_tech" }
 const SPEECH_MULTI = { KeyS: "suspect", KeyR: "red", KeyT: "team", KeyC: "check_request" }
 const NO_SANCTIONS = ["roles", "deal", "finished"]
 const BEST_MOVE_SEATS = 3
+// The parts of a will: a sheriff and a wheel take a seat each, the red and black take a list.
+const WILL_PARTS = { KeyS: ["sheriff", "one"], KeyW: ["wheel", "one"], KeyR: ["red", "multi"], KeyM: ["black", "multi"] }
+const OTHER_COLOR = { red: "black", black: "red" }
+
+const emptyWill = () => ({ text: "", sheriff: null, wheel: null, red: [], black: [] })
 
 export function emptyUi() {
   return {
     pending: null,
     marks: [],
     deal: { mode: null, sheriff: null, text: "" },
-    will: "",
+    will: emptyWill(),
     miss: false,
     reveal: false,
     tab: "log",
@@ -36,8 +41,38 @@ const toggle = (seats, seat) => (seats.includes(seat) ? seats.filter((other) => 
 const open = (ui, type, mode, focus) => ({ ui: { ...ui, pending: { type, mode, seats: [] } }, ...(focus ? { focus } : {}) })
 const fire = (ui, action) => ({ ui: { ...ui, pending: null, marks: [], miss: false }, action })
 
-function pendingKey(ui, key) {
+// A seat is red or black, never both: listing it in one colour takes it out of the other.
+function setWill(ui, part, value) {
+  const will = { ...ui.will, [part]: value }
+  const other = OTHER_COLOR[part]
+  if (other) will[other] = ui.will[other].filter((seat) => !value.includes(seat))
+  return { ui: { ...ui, pending: null, will } }
+}
+
+// The will is put together here and saved as one action. The leaving player cannot be named in it.
+function willPartKey(ui, key, state) {
   const { pending } = ui
+  const part = pending.will
+  const seat = digitOf(key.code)
+  if (seat !== null) {
+    if (!state.players[seat]) return { ui, hint: "seat_empty" }
+    if (seat === state.leaving[0]) return { ui, hint: "own_seat" }
+    if (pending.mode === "one") return setWill(ui, part, ui.will[part] === seat ? null : seat)
+    return { ui: { ...ui, pending: { ...pending, seats: toggle(pending.seats, seat) } } }
+  }
+  if (key.code !== "Enter") return { ui }
+  return pending.mode === "multi" ? setWill(ui, part, pending.seats) : { ui: { ...ui, pending: null } }
+}
+
+function openWillPart(ui, [part, mode]) {
+  return { ui: { ...ui, pending: { type: `will_${part}`, mode, seats: mode === "multi" ? [...ui.will[part]] : [], will: part } } }
+}
+
+const willWritten = (will) => Boolean(will.text.trim() || will.sheriff || will.wheel || will.red.length || will.black.length)
+
+function pendingKey(ui, key, state) {
+  const { pending } = ui
+  if (pending.will) return willPartKey(ui, key, state)
   const seat = digitOf(key.code)
   if (seat !== null) {
     if (pending.mode === "one") return fire(ui, { type: pending.type, seats: [seat] })
@@ -114,7 +149,9 @@ const STAGES = {
   leaving(ui, key, seat) {
     if (seat !== null) return { ui, hint: "choose_action" }
     if (key.code === "KeyB") return open(ui, "best_move", "three")
-    if (key.code === "Enter" && ui.will) return fire({ ...ui, will: "" }, { type: "will", text: ui.will })
+    if (key.code === "KeyT") return { ui, focus: "will_text" }
+    if (WILL_PARTS[key.code]) return openWillPart(ui, WILL_PARTS[key.code])
+    if (key.code === "Enter" && willWritten(ui.will)) return fire(ui, { type: "will", ...ui.will })
     return key.code === "Enter" || key.code === "Space" ? fire(ui, { type: "finish_leaving" }) : { ui }
   }
 }
@@ -147,7 +184,7 @@ export function handleKey(ui, state, pressed) {
   if (key.ctrl) return key.code === "KeyZ" ? { ui, undo: true } : { ui }
   if (key.code === "KeyH") return { ui: { ...ui, reveal: true } }
   if (key.code === "Escape") return { ui: { ...ui, pending: null, marks: [], miss: false, filter: null } }
-  if (ui.pending) return pendingKey(ui, key)
+  if (ui.pending) return pendingKey(ui, key, state)
 
   const general = sanctionKey(ui, state, key)
   if (general) return general

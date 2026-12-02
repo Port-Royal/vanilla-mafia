@@ -1,6 +1,6 @@
 // The paper sheet of the game, built from the journal. With roles hidden, whatever could give a
 // role away stays out of the result altogether.
-import { parseWill } from "live_protocol/will_parser"
+import { readWill } from "live_protocol/will_parser"
 
 const nightOf = (event) => event.day_number + 1
 const nightEvents = (state, kinds) => state.log.filter((event) => kinds.includes(event.kind))
@@ -75,7 +75,7 @@ export function buildSheet(state, { rolesShown }) {
     misses: rolesShown ? misses(state) : null,
     checks: rolesShown ? checks(state) : null,
     rounds: rounds(state),
-    wills: nightEvents(state, ["will"]).map((event) => ({ seat: event.actor_seat, text: event.text, ...parseWill(event.text) })),
+    wills: nightEvents(state, ["will"]).map((event) => ({ seat: event.actor_seat, text: event.text, ...readWill(event) })),
     bestMoves: nightEvents(state, ["best_move"]).filter((event) => event.target_seats.length).map((event) => ({
       seat: event.actor_seat,
       seats: event.target_seats,

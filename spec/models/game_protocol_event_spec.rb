@@ -167,6 +167,95 @@ RSpec.describe GameProtocolEvent do
       end
     end
 
+    describe "of a will" do
+      let(:parts) { { "sheriff" => nil, "wheel" => nil, "red" => [], "black" => [] } }
+
+      {
+        "an old will with only text" => [ "план", {} ],
+        "a will with text and no seat named" => [ "план", { "sheriff" => nil, "wheel" => nil, "red" => [], "black" => [] } ],
+        "a will naming every part" => [ nil, { "sheriff" => 9, "wheel" => 8, "red" => [ 2, 3 ], "black" => [ 4 ] } ],
+        "a will naming only the sheriff" => [ nil, { "sheriff" => 9 } ],
+        "a will naming only the wheel" => [ nil, { "wheel" => 8 } ],
+        "a will naming only red seats" => [ nil, { "red" => [ 2 ] } ],
+        "a will naming only black seats" => [ nil, { "black" => [ 10 ] } ]
+      }.each do |name, (text, metadata)|
+        context "with #{name}" do
+          let(:attrs) { { kind: "will", actor_seat: 5, text:, metadata: } }
+
+          it "is valid" do
+            expect(event).to be_valid
+          end
+        end
+      end
+
+      {
+        "the leaving player as the sheriff" => { "sheriff" => 5 },
+        "the leaving player as the wheel" => { "wheel" => 5 },
+        "the leaving player among the red" => { "red" => [ 2, 5 ] },
+        "the leaving player among the black" => { "black" => [ 5 ] },
+        "no seat as the sheriff" => { "sheriff" => 11 },
+        "no seat as the wheel" => { "wheel" => 0 },
+        "no seat among the red" => { "red" => [ 11 ] },
+        "a text seat among the black" => { "black" => [ "3" ] },
+        "a fractional seat among the red" => { "red" => [ 2.5 ] },
+        "a seat both red and black" => { "red" => [ 2, 3 ], "black" => [ 3 ] },
+        "a list as the sheriff" => { "sheriff" => [ 2, 3 ] },
+        "a list as the wheel" => { "wheel" => [ 2 ] },
+        "a seat for the red list" => { "red" => 2 },
+        "a seat for the black list" => { "black" => 2 }
+      }.each do |name, named|
+        context "with #{name}" do
+          let(:attrs) { { kind: "will", actor_seat: 5, metadata: parts.merge(named) } }
+
+          it "calls the metadata invalid" do
+            event.valid?
+
+            expect(event.errors.details).to eq(metadata: [ { error: :invalid } ])
+          end
+        end
+      end
+
+      [ nil, " " ].each do |text|
+        context "with no seat named and text #{text.inspect}" do
+          let(:attrs) { { kind: "will", actor_seat: 5, text:, metadata: parts } }
+
+          it "calls the text blank" do
+            event.valid?
+
+            expect(event.errors.details).to eq(text: [ { error: :blank } ])
+          end
+        end
+      end
+
+      context "with an old will with no text" do
+        let(:attrs) { { kind: "will", actor_seat: 5, metadata: {} } }
+
+        it "is invalid" do
+          expect(event).not_to be_valid
+        end
+      end
+
+      context "with no leaving player" do
+        let(:attrs) { { kind: "will", text: "план", metadata: parts.merge("sheriff" => 9) } }
+
+        it "calls the leaving player blank" do
+          event.valid?
+
+          expect(event.errors.details).to eq(actor_seat: [ { error: :blank } ])
+        end
+      end
+
+      context "with no leaving player and nothing else either" do
+        let(:attrs) { { kind: "will", metadata: parts } }
+
+        it "names only the leaving player" do
+          event.valid?
+
+          expect(event.errors.details).to eq(actor_seat: [ { error: :blank } ])
+        end
+      end
+    end
+
     context "when a check has no result key" do
       let(:attrs) { { kind: "sheriff_check", phase: "night", target_seats: [ 2 ], metadata: {} } }
 
@@ -195,7 +284,7 @@ RSpec.describe GameProtocolEvent do
   end
 
   describe ".removable_group?" do
-    let!(:first) { create(:game_protocol_event, game:, position: 1, action_id: "a", kind:, day_number: 2) }
+    let!(:first) { create(:game_protocol_event, game:, position: 1, action_id: "a", kind:, day_number: 2, actor_seat: 5, text: "текст") }
     let!(:last) { create(:game_protocol_event, game:, position: 2, action_id: "b", kind: "speaker", day_number: 2) }
     let(:kind) { "foul" }
 

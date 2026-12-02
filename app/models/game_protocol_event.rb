@@ -11,6 +11,8 @@ class GameProtocolEvent < ApplicationRecord
   SANCTIONS = %w[foul tech].freeze
   CHECK_RESULTS = { "don_check" => %w[sheriff not_sheriff], "sheriff_check" => %w[red black] }.freeze
   SEATS = (1..10)
+  WILL_SEATS = %w[sheriff wheel].freeze
+  WILL_LISTS = %w[red black].freeze
 
   belongs_to :game
 
@@ -67,7 +69,28 @@ class GameProtocolEvent < ApplicationRecord
       check_has_result
     when *SANCTIONS, "sanction_cancelled"
       sanction_names_one_seat
+    when "will"
+      will_names_other_seats
     end
+  end
+
+  # A will names a seat each for the sheriff and the wheel and lists the red and black seats, never
+  # the leaving player and never a seat both red and black. A will that names nobody needs its text.
+  # Older wills are only text and have none of these parts. The leaving player is always known.
+  def will_names_other_seats
+    return errors.add(:actor_seat, :blank) if actor_seat.nil?
+
+    red, black = metadata.values_at(*WILL_LISTS).map { |seats| seats || [] }
+    return errors.add(:metadata, :invalid) unless red.is_a?(Array) && black.is_a?(Array)
+
+    named = metadata.values_at(*WILL_SEATS).compact + red + black
+    return errors.add(:text, :blank) if named.empty? && text.blank?
+
+    errors.add(:metadata, :invalid) if red.intersect?(black) || !named.all? { |seat| will_seat?(seat) }
+  end
+
+  def will_seat?(seat)
+    seat.is_a?(Integer) && SEATS.cover?(seat) && seat != actor_seat
   end
 
   # A sanction belongs to one player, and a cancellation says which sanction it takes back.

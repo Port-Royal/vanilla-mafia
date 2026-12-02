@@ -6,9 +6,10 @@ import { renderScreen, willPreview } from "../../../app/javascript/live_protocol
 const players = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((seat) => ({ seat, name: seat === 7 ? "<b>Зло</b>" : `И${seat}`, role_code: null }))
 const texts = new Proxy({}, { get: (_target, name) => (name === "seats" ? "" : new Proxy({}, { get: (_t, inner) => `${String(name)}.${String(inner)}` })) })
 
+// A will saved before its parts were stored is only text: { legacy: true } writes one like that.
 function stateAfter(actions) {
   const events = []
-  actions.forEach((action) => events.push(...decide(replay(players, events), action).events))
+  actions.forEach((action) => events.push(...decide(replay(players, events), action).events.map((event) => (action.legacy ? { ...event, metadata: {} } : event))))
   return replay(players, events)
 }
 
@@ -81,10 +82,28 @@ describe("renderScreen", () => {
     expect(renderScreen(stateAfter(dayActions), emptyUi(), texts)).toMatch(/lp-seat--speaking[^>]*data-seat="1"/)
   })
 
-  it("shows the will parse as it is typed", () => {
-    const state = stateAfter([...dayActions, { type: "start_vote" }, { type: "shoot", seats: [5] }, { type: "don_check" }, { type: "sheriff_check" }, { type: "best_move" }])
+  describe("in the leaving speech", () => {
+    const state = () => stateAfter([...dayActions, { type: "start_vote" }, { type: "shoot", seats: [5] }, { type: "don_check" }, { type: "sheriff_check" }, { type: "best_move" }])
+    const drafted = { ...emptyUi(), will: { text: "<b>план</b>", sheriff: 9, wheel: 8, red: [2, 3], black: [4] } }
 
-    expect(renderScreen(state, { ...emptyUi(), will: "23к" }, texts)).toContain("2, 3")
+    it("shows the will as it is put together", () => {
+      expect(renderScreen(state(), drafted, texts))
+        .toContain('id="lp-will-preview" class="lp-preview">leaving.red: 2, 3; leaving.black: 4; leaving.sheriff: 9; leaving.wheel: 8; leaving.plan: &lt;b&gt;план&lt;/b&gt;</div>')
+    })
+
+    it("keeps the typed text in the field", () => {
+      expect(renderScreen(state(), drafted, texts)).toContain('id="lp-will" class="lp-input" value="&lt;b&gt;план&lt;/b&gt;"')
+    })
+
+    it.each([["KeyS", "S", "leaving.sheriff_key"], ["KeyW", "W", "leaving.wheel_key"], ["KeyR", "R", "leaving.red_key"], ["KeyM", "M", "leaving.black_key"], ["KeyT", "T", "leaving.text_key"], ["KeyB", "B", "actions.best_move"]])("offers %s", (code, label, text) => {
+      expect(renderScreen(state(), emptyUi(), texts)).toContain(`data-code="${code}" data-shift="false"><span class="lp-key">${label}</span>${text}</button>`)
+    })
+
+    it("asks for the seats of a will part", () => {
+      const ui = { ...emptyUi(), pending: { type: "will_red", mode: "multi", seats: [2], will: "red" } }
+
+      expect(renderScreen(state(), ui, texts)).toContain("<b>pending.will_red</b><div class=\"lp-picks\">2</div>")
+    })
   })
 
   it("warns that a vote is cancelled", () => {
@@ -130,7 +149,7 @@ describe("seat numbers in the side panel", () => {
   const revealed = { ...emptyUi(), reveal: true }
   const nominated = () => stateAfter([...dayActions, { type: "nominate", seats: [5] }, { type: "suspect", seats: [2] }])
   const leaving = [...dayActions, { type: "start_vote" }, { type: "shoot", seats: [5] }, { type: "don_check" }, { type: "sheriff_check" }, { type: "best_move" }]
-  const willed = () => stateAfter([...leaving, { type: "will", text: "2ш 3ч 6к план" }])
+  const willed = () => stateAfter([...leaving, { type: "will", text: "2ш 3ч 6к план", legacy: true }])
 
   it("are plain text while the roles are hidden", () => {
     expect(renderScreen(nominated(), emptyUi(), texts)).not.toContain("lp-sn")
@@ -157,7 +176,7 @@ describe("seat numbers in the side panel", () => {
   })
 
   it("still escape the plan of a will", () => {
-    expect(renderScreen(stateAfter([...leaving, { type: "will", text: "2ш <i>x</i>" }]), revealed, texts)).toContain("&lt;i&gt;x&lt;/i&gt;")
+    expect(renderScreen(stateAfter([...leaving, { type: "will", text: "2ш <i>x</i>", legacy: true }]), revealed, texts)).toContain("&lt;i&gt;x&lt;/i&gt;")
   })
 
   it("colour the seats on the sheet", () => {
@@ -249,7 +268,7 @@ describe("the sheet", () => {
   })
 
   it("lists a will and a best move on their colours", () => {
-    expect(sheetOf([...leaving, { type: "best_move", seats: [1, 2, 3] }, { type: "will", text: "4ч" }])).toContain(
+    expect(sheetOf([...leaving, { type: "best_move", seats: [1, 2, 3] }, { type: "will", text: "4ч", legacy: true }])).toContain(
       `<h4>sheet.wills</h4><div><b>${badge(5, "red")}</b> leaving.black: ${badge(4, "black")}</div><div><b>${badge(5, "red")}</b> ${badge(1, "black")}, ${badge(2, "yellow")}, ${badge(3, "black")}</div></div>`
     )
   })
@@ -262,8 +281,8 @@ describe("the sheet", () => {
 
   it("puts one will and one best move after another", () => {
     const html = sheetOf([
-      ...leaving, { type: "best_move", seats: [1, 2, 3] }, { type: "will", text: "4ч" }, { type: "finish_leaving" },
-      { type: "nominate", seats: [6] }, { type: "start_vote" }, { type: "best_move", seats: [7, 8, 9] }, { type: "will", text: "3ч" }
+      ...leaving, { type: "best_move", seats: [1, 2, 3] }, { type: "will", text: "4ч", legacy: true }, { type: "finish_leaving" },
+      { type: "nominate", seats: [6] }, { type: "start_vote" }, { type: "best_move", seats: [7, 8, 9] }, { type: "will", text: "3ч", legacy: true }
     ])
 
     expect(html).toContain(`${badge(4, "black")}</div><div><b>${badge(6, "red")}</b> leaving.black: ${badge(3, "black")}</div><div><b>`)
@@ -282,6 +301,12 @@ describe("the sheet", () => {
 
   it("adds nothing between the deal and the shots without the hint", () => {
     expect(sheetOf(start())).toMatch(/<h4>sheet.deal<\/h4>sheet.nothing<\/div>\s*<div><h4>sheet.shots/)
+  })
+
+  it("lists the parts of a structured will on their colours", () => {
+    expect(sheetOf([...leaving, { type: "best_move" }, { type: "will", sheriff: 2, wheel: 3 }])).toContain(
+      `<h4>sheet.wills</h4><div><b>${badge(5, "red")}</b> leaving.sheriff: ${badge(2, "yellow")}; leaving.wheel: ${badge(3, "black")}</div></div>`
+    )
   })
 
   it("says there are no wills", () => {
@@ -312,13 +337,24 @@ describe("the log entries", () => {
   })
 
   it("list only the sheriff of a will that names nobody else", () => {
-    const willed = stateAfter([...dayActions, { type: "start_vote" }, { type: "shoot", seats: [5] }, { type: "don_check" }, { type: "sheriff_check" }, { type: "best_move" }, { type: "will", text: "2ш" }])
+    const willed = stateAfter([...dayActions, { type: "start_vote" }, { type: "shoot", seats: [5] }, { type: "don_check" }, { type: "sheriff_check" }, { type: "best_move" }, { type: "will", text: "2ш", legacy: true }])
 
     expect(entryOf(willed)).toContain('<span>log.kind_will leaving.sheriff: <span class="lp-sn lp-sn--yellow">2</span></span>')
   })
 
+  it("keep the text of a note as written", () => {
+    expect(entryOf(stateAfter([...dayActions, { type: "note", text: "2ш план" }]), emptyUi())).toContain("<span>log.kind_note 2ш план</span>")
+  })
+
+  it("list the parts of a structured will", () => {
+    const willed = stateAfter([...dayActions, { type: "start_vote" }, { type: "shoot", seats: [5] }, { type: "don_check" }, { type: "sheriff_check" }, { type: "best_move" },
+      { type: "will", text: "2ш <i>x</i>", sheriff: 9, wheel: 8, red: [2], black: [3] }])
+
+    expect(entryOf(willed, emptyUi())).toContain("<span>log.kind_will leaving.red: 2; leaving.black: 3; leaving.sheriff: 9; leaving.wheel: 8; leaving.plan: 2ш &lt;i&gt;x&lt;/i&gt;</span>")
+  })
+
   it("keep a seat with nobody in it plain", () => {
-    const willed = stateAfter([...dayActions, { type: "start_vote" }, { type: "shoot", seats: [5] }, { type: "don_check" }, { type: "sheriff_check" }, { type: "best_move" }, { type: "will", text: "10к" }])
+    const willed = stateAfter([...dayActions, { type: "start_vote" }, { type: "shoot", seats: [5] }, { type: "don_check" }, { type: "sheriff_check" }, { type: "best_move" }, { type: "will", text: "10к", legacy: true }])
     willed.players[10] = undefined
 
     expect(entryOf(willed)).toContain("<span>log.kind_will leaving.red: 10</span>")
@@ -327,11 +363,15 @@ describe("the log entries", () => {
 
 describe("the will preview", () => {
   it("is plain text", () => {
-    expect(willPreview("2ш план", texts)).toBe("leaving.sheriff: 2; leaving.plan: план")
+    expect(willPreview({ ...emptyUi().will, text: "<i>план</i>", sheriff: 2 }, texts)).toBe("leaving.sheriff: 2; leaving.plan: <i>план</i>")
+  })
+
+  it("does not read seats out of the text", () => {
+    expect(willPreview({ ...emptyUi().will, text: "2ш" }, texts)).toBe("leaving.plan: 2ш")
   })
 
   it("is empty for an empty will", () => {
-    expect(willPreview("", texts)).toBe("")
+    expect(willPreview(emptyUi().will, texts)).toBe("")
   })
 })
 
@@ -350,7 +390,7 @@ describe("the connection status", () => {
 })
 
 describe("the tabs", () => {
-  const checked = [...dayActions, { type: "start_vote" }, { type: "shoot", seats: [5] }, { type: "don_check", seats: [2] }, { type: "sheriff_check", seats: [3] }, { type: "best_move" }, { type: "will", text: "<u>план</u>" }, { type: "finish_leaving" }]
+  const checked = [...dayActions, { type: "start_vote" }, { type: "shoot", seats: [5] }, { type: "don_check", seats: [2] }, { type: "sheriff_check", seats: [3] }, { type: "best_move" }, { type: "will", text: "<u>план</u>", legacy: true }, { type: "finish_leaving" }]
 
   it("offers both tabs", () => {
     expect(renderScreen(stateAfter(dayActions), emptyUi(), texts).match(/data-tab="/g)).toHaveLength(2)

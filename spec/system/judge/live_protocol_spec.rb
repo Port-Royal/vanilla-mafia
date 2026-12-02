@@ -181,12 +181,34 @@ RSpec.describe "Live protocol console" do
     expect(page).to have_css(".lp-entry .lp-sn--red", exact_text: "5")
   end
 
-  it "focuses the will field in the leaving speech" do
-    start_game.call
-    press_keys("v", "5", :return, :return)
-    expect(page).to have_text(I18n.t("live_protocols.screen.best.eyebrow"))
-    press_keys(:return)
-    expect(page.evaluate_script("document.activeElement.id")).to eq("lp-will")
+  context "with a will put together from the keyboard" do
+    let(:leaving) { ->(key) { I18n.t("live_protocols.screen.leaving.#{key}") } }
+    let(:will_entry) do
+      "#{leaving.call(:red)}: 2, 3; #{leaving.call(:black)}: 4; #{leaving.call(:sheriff)}: 9; #{leaving.call(:wheel)}: 8; " \
+        "#{leaving.call(:plan)}: стреляйте в 4"
+    end
+
+    before do
+      start_game.call
+      press_keys("v", "5", :return, :return)
+      expect(page).to have_text(I18n.t("live_protocols.screen.best.eyebrow"))
+      press_keys(:return)
+      expect(page).to have_css("#lp-will")
+      press_keys("s", "9", "w", "8", "r", "2", "3", :return, "m", "4", :return, "t")
+      expect(page.evaluate_script("document.activeElement.id")).to eq("lp-will")
+      find_by_id("lp-will").send_keys("стреляйте в 4", :return)
+      expect(page).to have_css(".lp-entry", text: will_entry)
+      expect(page).to have_css(".lp-status", exact_text: I18n.t("live_protocols.screen.connection.saved"))
+    end
+
+    it "saves its parts" do
+      expect(game.game_protocol_events.find_by(kind: "will").metadata).to eq("sheriff" => 9, "wheel" => 8, "red" => [ 2, 3 ], "black" => [ 4 ])
+    end
+
+    it "shows it again after a reload" do
+      visit live_judge_protocol_path(game)
+      expect(page).to have_css(".lp-entry", text: will_entry)
+    end
   end
 
   it "undoes a whole action group with Ctrl+Z" do
