@@ -33,10 +33,25 @@ export default class extends Controller {
     this.fitNames()
     if (document.fonts) document.fonts.ready.then(() => this.fitNames())
     this.startSceneSwitching()
+    this.connectedOnce = false
     this.subscription = createConsumer().subscriptions.create(
       { channel: "GameProtocolChannel", game_id: this.gameIdValue },
-      { received: (data) => this.handleUpdate(data) }
+      {
+        connected: () => this.connected(),
+        received: (data) => this.handleUpdate(data)
+      }
     )
+  }
+
+  // Like the table overlay: an update may have been missed while the connection was down, the
+  // phase included, so the page reloads on reconnect. The remembered phase keeps the scene.
+  connected() {
+    if (this.connectedOnce) this.reload()
+    this.connectedOnce = true
+  }
+
+  reload() {
+    window.location.reload()
   }
 
   disconnect() {
@@ -66,7 +81,7 @@ export default class extends Controller {
     }
   }
 
-  // Opt-in through the overlay URL; see obs_scenes.js.
+  // On only when the overlay URL names scenes; see obs_scenes.js.
   startSceneSwitching() {
     const mapping = sceneMapping(window.location.search)
     if (!mapping) return

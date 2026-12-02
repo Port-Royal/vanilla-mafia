@@ -3,6 +3,8 @@
 # scene on it. The phase written on each event is the stage before it, so the events that move the
 # stage on are followed here.
 class GameProtocolEvent::Phase
+  # Every phase the replay returns, in the order of a game. The OBS help page lists them as scene_… parameters.
+  ALL = %w[start deal day voting night finished].freeze
   BLACK_ROLES = %w[don mafia].freeze
   DEAL_STEPS = %w[deal roles].freeze
   NIGHT_STARTERS = %w[vote_skipped round_cancelled].freeze

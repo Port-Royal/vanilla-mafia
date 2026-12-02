@@ -94,8 +94,7 @@
   <li>
     <%= t("scenes_step_url", scope:) %>
     <pre><%= t("scenes_url_example", scope:) %></pre>
-    <p class="help-note"><%= t("scenes_rename_hint", scope:) %></p>
-    <pre><%= t("scenes_rename_example", scope:) %></pre>
+    <p class="help-note"><%= t("scenes_url_hint", scope:) %></p>
   </li>
 </ol>
 
@@ -105,20 +104,19 @@
       <tr>
         <th><%= t("scenes_column_phase", scope:) %></th>
         <th><%= t("scenes_column_param", scope:) %></th>
-        <th><%= t("scenes_column_default", scope:) %></th>
       </tr>
     </thead>
     <tbody>
-      <% %w[start deal day voting night finished].each do |phase| %>
+      <% GameProtocolEvent::Phase::ALL.each do |phase| %>
         <tr>
           <td><%= t("scenes_phase_#{phase}", scope:) %></td>
           <td><code>scene_<%= phase %></code></td>
-          <td><%= t("scenes_default_#{phase}", scope:) %></td>
         </tr>
       <% end %>
     </tbody>
   </table>
 </div>
 
+<p class="help-note"><%= t("scenes_source", scope:) %></p>
 <p class="help-note"><%= t("scenes_manual", scope:) %></p>
 <p class="help-note"><%= t("scenes_limits", scope:) %></p>

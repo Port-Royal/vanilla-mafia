@@ -247,32 +247,49 @@ RSpec.describe GameProtocolEvent::Phase do
     end
   end
 
+  describe "::ALL" do
+    it "lists the phases in the order of a game" do
+      expect(described_class::ALL).to eq(%w[start deal day voting night finished])
+    end
+  end
+
   # Holds the replay to the stage of machine.js on every journal the conformance fixtures record.
   describe "on the conformance fixtures" do
     stage_phases = { "deal" => "deal", "roles" => "deal", "speech" => "day", "best_move" => "day", "leaving" => "day",
                      "vote" => "voting", "finished" => "finished" }
 
-    Rails.root.glob("spec/fixtures/live_protocol/conformance/*.json").each do |path|
-      it "follows the stage of #{path.basename}" do
-        fixture = JSON.parse(path.read)
-        groups = []
-        checks = fixture["steps"].filter_map do |step|
-          if step["undo"]
-            groups.pop unless step["error"]
-          elsif step["events"].present?
-            groups << step["events"].map { |attrs| GameProtocolEvent.new(attrs) }
-          end
-          [ step.dig("state", "stage"), groups.flatten ] if step.dig("state", "stage")
-        end
-        checks << [ fixture["state"]["stage"], groups.flatten ]
+    # Before the first event the machine waits for the deal; the overlay calls that the start.
+    expected_phase = lambda do |stage, events|
+      if events.empty? then "start"
+      elsif stage.start_with?("night") then "night"
+      else stage_phases.fetch(stage)
+      end
+    end
 
-        checks.each do |stage, events|
-          # Before the first event the machine waits for the deal; the overlay calls that the start.
-          expected = if events.empty? then "start"
-          elsif stage.start_with?("night") then "night"
-          else stage_phases.fetch(stage)
+    # The stage the machine reports after each step, with the journal as it stands then.
+    stages_and_journals = lambda do |fixture|
+      groups = []
+      checks = fixture["steps"].filter_map do |step|
+        if step["undo"]
+          groups.pop unless step["error"]
+        elsif step["events"].present?
+          groups << step["events"].map { |attrs| GameProtocolEvent.new(attrs) }
+        end
+        [ step.dig("state", "stage"), groups.flatten ] if step.dig("state", "stage")
+      end
+      checks << [ fixture["state"]["stage"], groups.flatten ]
+    end
+
+    Rails.root.glob("spec/fixtures/live_protocol/conformance/*.json").each do |path|
+      context "with #{path.basename}" do
+        let(:checks) do
+          stages_and_journals.call(JSON.parse(path.read)).map { |stage, events| [ stage, events, expected_phase.call(stage, events) ] }
+        end
+
+        it "follows the stage of the machine" do
+          checks.each do |stage, events, expected|
+            expect(described_class.call(events)).to eq(expected), "#{path.basename}: stage #{stage}"
           end
-          expect(described_class.call(events)).to eq(expected), "#{path.basename}: stage #{stage}"
         end
       end
     end

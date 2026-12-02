@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { DEFAULT_SCENES, ObsSceneSwitcher, rememberedPhase, sceneMapping } from "../../../app/javascript/overlay/obs_scenes.js"
+import { ObsSceneSwitcher, rememberedPhase, sceneMapping } from "../../../app/javascript/overlay/obs_scenes.js"
 
 const ADVANCED_ACCESS = 4
+const SCENES = { day: "День", voting: "Голосование", night: "Ночь" }
 
-function fakeObs({ level = ADVANCED_ACCESS, scenes = Object.values(DEFAULT_SCENES) } = {}) {
+function fakeObs({ level = ADVANCED_ACCESS, scenes = Object.values(SCENES) } = {}) {
   return {
     getControlLevel: vi.fn((callback) => callback(level)),
     getScenes: vi.fn((callback) => callback(scenes)),
@@ -16,14 +17,6 @@ function fakeMemory(phase = null) {
   return { read: vi.fn(() => stored), write: vi.fn((value) => { stored = value }) }
 }
 
-describe("DEFAULT_SCENES", () => {
-  it("names a scene for every phase", () => {
-    expect(DEFAULT_SCENES).toEqual({
-      start: "Начало игры", deal: "Раздача", day: "День", voting: "Голосование", night: "Ночь", finished: "Итоги"
-    })
-  })
-})
-
 describe("sceneMapping", () => {
   it("is off without any scene parameter", () => {
     expect(sceneMapping("?foo=1")).toBeNull()
@@ -33,28 +26,28 @@ describe("sceneMapping", () => {
     expect(sceneMapping("")).toBeNull()
   })
 
-  it("is off when obs_scenes is not 1", () => {
-    expect(sceneMapping("?obs_scenes=0")).toBeNull()
+  it("has no built-in scene names to turn on", () => {
+    expect(sceneMapping("?obs_scenes=1")).toBeNull()
   })
 
-  it("uses the default scenes with obs_scenes=1", () => {
-    expect(sceneMapping("?obs_scenes=1")).toEqual(DEFAULT_SCENES)
-  })
-
-  it("turns on with any scene_ parameter and keeps the defaults for the rest", () => {
-    expect(sceneMapping("?scene_night=Night%20cam")).toEqual({ ...DEFAULT_SCENES, night: "Night cam" })
-  })
-
-  it("keeps an empty name, which leaves that phase alone", () => {
-    expect(sceneMapping("?scene_voting=").voting).toBe("")
+  it("is off when every scene name is empty", () => {
+    expect(sceneMapping("?scene_voting=&scene_night=")).toBeNull()
   })
 
   it("ignores parameters that only contain scene_", () => {
     expect(sceneMapping("?my_scene_night=X")).toBeNull()
   })
 
-  it("ignores scene parameters of unknown phases", () => {
-    expect(sceneMapping("?scene_lunch=Lunch")).toEqual(DEFAULT_SCENES)
+  it("switches only the phases the URL names", () => {
+    expect(sceneMapping("?scene_night=Night%20cam&scene_day=%D0%94%D0%B5%D0%BD%D1%8C")).toEqual({ night: "Night cam", day: "День" })
+  })
+
+  it("leaves out a phase with an empty name", () => {
+    expect(sceneMapping("?scene_night=Ночь&scene_voting=")).toEqual({ night: "Ночь" })
+  })
+
+  it("keeps the name exactly as given", () => {
+    expect(sceneMapping("?scene_day=+Day+1+")).toEqual({ day: " Day 1 " })
   })
 })
 
@@ -102,7 +95,7 @@ describe("ObsSceneSwitcher", () => {
   beforeEach(() => {
     obs = fakeObs()
     memory = fakeMemory()
-    switcher = new ObsSceneSwitcher(DEFAULT_SCENES, { obs, memory })
+    switcher = new ObsSceneSwitcher(SCENES, { obs, memory })
   })
 
   it("switches to the scene of the phase", () => {
@@ -111,10 +104,48 @@ describe("ObsSceneSwitcher", () => {
     expect(obs.setCurrentScene.mock.calls).toEqual([["Ночь"]])
   })
 
-  it("remembers the phase", () => {
+  it("remembers the phase once switched", () => {
     switcher.show("night")
 
-    expect(memory.write).toHaveBeenCalledWith("night")
+    expect(memory.write.mock.calls).toEqual([["night"]])
+  })
+
+  it("does not remember a phase without a name", () => {
+    switcher.show("start")
+
+    expect(memory.write).not.toHaveBeenCalled()
+  })
+
+  it("does not remember a phase outside OBS, so OBS still switches to it after a reload", () => {
+    switcher = new ObsSceneSwitcher(SCENES, { obs: undefined, memory })
+    switcher.show("night")
+
+    expect(memory.write).not.toHaveBeenCalled()
+  })
+
+  it("does not remember a phase refused below advanced access", () => {
+    obs = fakeObs({ level: ADVANCED_ACCESS - 1 })
+    switcher = new ObsSceneSwitcher(SCENES, { obs, memory })
+    switcher.show("night")
+
+    expect(memory.write).not.toHaveBeenCalled()
+  })
+
+  it("does not remember a phase whose scene OBS does not have", () => {
+    obs = fakeObs({ scenes: ["День"] })
+    switcher = new ObsSceneSwitcher(SCENES, { obs, memory })
+    switcher.show("night")
+
+    expect(memory.write).not.toHaveBeenCalled()
+  })
+
+  it("switches after a refused switch once the phase changes", () => {
+    obs = fakeObs({ scenes: ["День"] })
+    switcher = new ObsSceneSwitcher(SCENES, { obs, memory })
+    switcher.show("night")
+    switcher.show("day")
+
+    expect(obs.setCurrentScene.mock.calls).toEqual([["День"]])
   })
 
   it("does not switch again while the phase stays the same", () => {
@@ -131,21 +162,21 @@ describe("ObsSceneSwitcher", () => {
   })
 
   it("does not switch to the phase it remembers from before a reload", () => {
-    switcher = new ObsSceneSwitcher(DEFAULT_SCENES, { obs, memory: fakeMemory("day") })
+    switcher = new ObsSceneSwitcher(SCENES, { obs, memory: fakeMemory("day") })
     switcher.show("day")
 
     expect(obs.setCurrentScene).not.toHaveBeenCalled()
   })
 
   it("switches when the phase moved on during a reload", () => {
-    switcher = new ObsSceneSwitcher(DEFAULT_SCENES, { obs, memory: fakeMemory("day") })
+    switcher = new ObsSceneSwitcher(SCENES, { obs, memory: fakeMemory("day") })
     switcher.show("night")
 
     expect(obs.setCurrentScene.mock.calls).toEqual([["Ночь"]])
   })
 
-  it("leaves the scene alone for a phase with an empty name", () => {
-    switcher = new ObsSceneSwitcher({ ...DEFAULT_SCENES, voting: "" }, { obs, memory })
+  it("leaves the scene alone for a phase without a name", () => {
+    switcher = new ObsSceneSwitcher({ day: "День", night: "Ночь" }, { obs, memory })
     switcher.show("voting")
 
     expect([obs.getControlLevel.mock.calls.length, obs.setCurrentScene.mock.calls.length]).toEqual([0, 0])
@@ -158,20 +189,20 @@ describe("ObsSceneSwitcher", () => {
   })
 
   it("does nothing outside OBS", () => {
-    switcher = new ObsSceneSwitcher(DEFAULT_SCENES, { obs: undefined, memory })
+    switcher = new ObsSceneSwitcher(SCENES, { obs: undefined, memory })
 
     expect(() => switcher.show("night")).not.toThrow()
   })
 
   it("does nothing in an OBS too old to tell its control level", () => {
-    switcher = new ObsSceneSwitcher(DEFAULT_SCENES, { obs: { setCurrentScene: vi.fn() }, memory })
+    switcher = new ObsSceneSwitcher(SCENES, { obs: { setCurrentScene: vi.fn() }, memory })
 
     expect(() => switcher.show("night")).not.toThrow()
   })
 
   it("does nothing below advanced access", () => {
     obs = fakeObs({ level: ADVANCED_ACCESS - 1 })
-    switcher = new ObsSceneSwitcher(DEFAULT_SCENES, { obs, memory })
+    switcher = new ObsSceneSwitcher(SCENES, { obs, memory })
     switcher.show("night")
 
     expect([obs.getScenes.mock.calls.length, obs.setCurrentScene.mock.calls.length]).toEqual([0, 0])
@@ -179,7 +210,7 @@ describe("ObsSceneSwitcher", () => {
 
   it("switches with full access", () => {
     obs = fakeObs({ level: ADVANCED_ACCESS + 1 })
-    switcher = new ObsSceneSwitcher(DEFAULT_SCENES, { obs, memory })
+    switcher = new ObsSceneSwitcher(SCENES, { obs, memory })
     switcher.show("night")
 
     expect(obs.setCurrentScene.mock.calls).toEqual([["Ночь"]])
@@ -187,7 +218,7 @@ describe("ObsSceneSwitcher", () => {
 
   it("skips a scene this OBS profile does not have", () => {
     obs = fakeObs({ scenes: ["День"] })
-    switcher = new ObsSceneSwitcher(DEFAULT_SCENES, { obs, memory })
+    switcher = new ObsSceneSwitcher(SCENES, { obs, memory })
     switcher.show("night")
 
     expect(obs.setCurrentScene).not.toHaveBeenCalled()

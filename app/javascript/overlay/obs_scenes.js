@@ -3,34 +3,22 @@
 // The mapping from phase to scene name is a plain object, so it can come from anywhere: today the
 // overlay URL, later perhaps a per-table setting.
 
-export const DEFAULT_SCENES = {
-  start: "Начало игры",
-  deal: "Раздача",
-  day: "День",
-  voting: "Голосование",
-  night: "Ночь",
-  finished: "Итоги"
-}
-
 // The Browser Source control levels run from 0 (no access) to 5 (full access); 4 is "Advanced access to OBS".
 const ADVANCED_ACCESS = 4
 const SCENE_PARAM = "scene_"
 
-// The scene per phase the overlay URL asks for: ?obs_scenes=1 for the defaults, ?scene_night=Ночь
-// to rename one, an empty name to leave that phase alone. Null when the URL does not opt in.
+// The scene per phase the overlay URL names, ?scene_night=Ночь, exactly as the scene is called in
+// OBS. There are no built-in names: a phase without a name (or with an empty one) leaves the scene
+// alone. Null when the URL names no scene at all. The phases are listed in GameProtocolEvent::Phase.
 export function sceneMapping(search) {
-  const params = new URLSearchParams(search)
-  const renamed = [...params.keys()].some((key) => key.startsWith(SCENE_PARAM))
-  if (params.get("obs_scenes") !== "1" && !renamed) return null
-
-  return Object.fromEntries(Object.entries(DEFAULT_SCENES).map(([phase, scene]) => {
-    const key = SCENE_PARAM + phase
-    return [phase, params.has(key) ? params.get(key) : scene]
-  }))
+  const named = [...new URLSearchParams(search)]
+    .filter(([key, scene]) => key.startsWith(SCENE_PARAM) && scene !== "")
+    .map(([key, scene]) => [key.slice(SCENE_PARAM.length), scene])
+  return named.length > 0 ? Object.fromEntries(named) : null
 }
 
-// The last phase seen, kept across reloads: OBS can reload a source each time its scene is shown,
-// and a reload must not undo the operator's manual switch. Blocked storage just forgets.
+// The last phase switched to, kept across reloads: OBS can reload a source each time its scene is
+// shown, and a reload must not undo the operator's manual switch. Blocked storage just forgets.
 export function rememberedPhase(key, storage = () => window.localStorage) {
   return {
     read() {
@@ -62,20 +50,22 @@ export class ObsSceneSwitcher {
   show(phase) {
     if (phase === this.phase) return
     this.phase = phase
-    this.memory.write(phase)
 
-    const scene = Object.hasOwn(this.mapping, phase) ? this.mapping[phase] : ""
-    if (scene !== "") this.switchTo(scene)
+    if (Object.hasOwn(this.mapping, phase)) this.switchTo(phase, this.mapping[phase])
   }
 
-  switchTo(scene) {
+  // The phase is remembered only once OBS took the switch: after the operator raises the Page
+  // permissions or adds the scene and refreshes the source, the same phase switches then.
+  switchTo(phase, scene) {
     const obs = this.obs
     if (!obs || typeof obs.getControlLevel !== "function") return
 
     obs.getControlLevel((level) => {
       if (level < ADVANCED_ACCESS) return
       obs.getScenes((scenes) => {
-        if (scenes.includes(scene)) obs.setCurrentScene(scene)
+        if (!scenes.includes(scene)) return
+        obs.setCurrentScene(scene)
+        this.memory.write(phase)
       })
     })
   }

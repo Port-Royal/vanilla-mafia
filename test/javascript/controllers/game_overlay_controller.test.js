@@ -2,8 +2,18 @@ import { Application } from "@hotwired/stimulus"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import GameOverlayController from "../../../app/javascript/controllers/game_overlay_controller.js"
 
+const cable = vi.hoisted(() => ({ params: null, callbacks: null }))
+
 vi.mock("@rails/actioncable", () => ({
-  createConsumer: () => ({ subscriptions: { create: () => ({ unsubscribe() {} }) } })
+  createConsumer: () => ({
+    subscriptions: {
+      create: (params, callbacks) => {
+        cable.params = params
+        cable.callbacks = callbacks
+        return { unsubscribe() {} }
+      }
+    }
+  })
 }))
 
 describe("GameOverlayController role hiding", () => {
@@ -683,8 +693,8 @@ describe("GameOverlayController OBS scenes", () => {
     window.history.replaceState({}, "", "/")
   })
 
-  describe("when the URL opts in", () => {
-    beforeEach(() => mount("?obs_scenes=1"))
+  describe("when the URL names the scenes", () => {
+    beforeEach(() => mount("?scene_day=День&scene_voting=Голосование"))
 
     it("switches to the scene of the phase on load", () => {
       expect(window.obsstudio.setCurrentScene.mock.calls).toEqual([["День"]])
@@ -701,7 +711,29 @@ describe("GameOverlayController OBS scenes", () => {
     })
   })
 
-  describe("when the URL renames a scene", () => {
+  describe("when the URL names a scene of another phase only", () => {
+    beforeEach(() => mount("?scene_night=Ночь"))
+
+    it("leaves the scene alone in the unnamed phase", () => {
+      expect(window.obsstudio.getControlLevel).not.toHaveBeenCalled()
+    })
+
+    it("switches once the named phase comes", () => {
+      controller.handleUpdate({ scope: "phase", phase: "night" })
+
+      expect(window.obsstudio.setCurrentScene.mock.calls).toEqual([["Ночь"]])
+    })
+  })
+
+  describe("when the URL only asks for switching without naming scenes", () => {
+    beforeEach(() => mount("?obs_scenes=1"))
+
+    it("does not switch on load", () => {
+      expect(window.obsstudio.getControlLevel).not.toHaveBeenCalled()
+    })
+  })
+
+  describe("when the URL gives a scene name of its own", () => {
     beforeEach(() => mount("?scene_day=Голосование"))
 
     it("uses the name from the URL", () => {
@@ -712,7 +744,7 @@ describe("GameOverlayController OBS scenes", () => {
   describe("when the phase was already shown before a reload", () => {
     beforeEach(() => {
       window.localStorage.setItem("obs-scene-phase:7", "day")
-      return mount("?obs_scenes=1")
+      return mount("?scene_day=День")
     })
 
     it("leaves the operator's scene alone", () => {
@@ -732,5 +764,48 @@ describe("GameOverlayController OBS scenes", () => {
 
       expect(window.obsstudio.getControlLevel).not.toHaveBeenCalled()
     })
+  })
+})
+
+describe("GameOverlayController reconnection", () => {
+  let application
+  let controller
+
+  beforeEach(async () => {
+    document.body.innerHTML = `<div id="game-overlay" data-controller="game-overlay" data-game-overlay-game-id-value="7"></div>`
+    application = Application.start()
+    application.register("game-overlay", GameOverlayController)
+    await Promise.resolve()
+    controller = application.getControllerForElementAndIdentifier(document.getElementById("game-overlay"), "game-overlay")
+    controller.reload = vi.fn()
+  })
+
+  afterEach(() => {
+    application.stop()
+    document.body.innerHTML = ""
+  })
+
+  it("does not reload on the first connection", () => {
+    cable.callbacks.connected()
+
+    expect(controller.reload).not.toHaveBeenCalled()
+  })
+
+  it("reloads after a lost connection, since an update may have been missed", () => {
+    cable.callbacks.connected()
+    cable.callbacks.connected()
+
+    expect(controller.reload).toHaveBeenCalledTimes(1)
+  })
+
+  it("subscribes to the protocol of its game", () => {
+    expect(cable.params).toEqual({ channel: "GameProtocolChannel", game_id: 7 })
+  })
+
+  it("passes the updates on without reloading", () => {
+    controller.handleUpdate = vi.fn()
+    cable.callbacks.received({ scope: "fouls", fouls: {} })
+
+    expect([controller.handleUpdate.mock.calls, controller.reload.mock.calls.length]).toEqual([[[{ scope: "fouls", fouls: {} }]], 0])
   })
 })
