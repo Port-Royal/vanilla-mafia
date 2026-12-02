@@ -1,6 +1,10 @@
 require "rails_helper"
 
 RSpec.describe HelpController do
+  describe "TOGGLED_PAGES" do
+    it { expect(described_class::TOGGLED_PAGES).to be_frozen }
+  end
+
   describe "GET /help" do
     it "renders the help index" do
       get help_index_path
@@ -232,6 +236,48 @@ RSpec.describe HelpController do
     end
   end
 
+  describe "GET /help/mafhost" do
+    context "when the live protocol toggle is on" do
+      let!(:toggle) { create(:feature_toggle, key: "live_protocol", enabled: true) }
+
+      it "renders the page" do
+        get help_path(slug: "mafhost")
+
+        expect(response).to have_http_status(:ok)
+      end
+
+      it "is listed on the index" do
+        get help_index_path
+
+        expect(response.body).to include(I18n.t("help.pages.mafhost.title"))
+      end
+    end
+
+    context "when the live protocol toggle is off" do
+      let!(:toggle) { create(:feature_toggle, key: "live_protocol", enabled: false) }
+
+      it "returns not found" do
+        get help_path(slug: "mafhost")
+
+        expect(response).to have_http_status(:not_found)
+      end
+
+      it "is not listed on the index" do
+        get help_index_path
+
+        expect(response.body).not_to include(I18n.t("help.pages.mafhost.title"))
+      end
+    end
+
+    context "when the live protocol toggle was never set" do
+      it "returns not found" do
+        get help_path(slug: "mafhost")
+
+        expect(response).to have_http_status(:not_found)
+      end
+    end
+  end
+
   describe "GET /help/obs-overlay" do
     it "describes the overlay blocks" do
       get help_path(slug: "obs-overlay")
@@ -286,6 +332,15 @@ RSpec.describe "Help pages" do
       it "lists every page in the controller's order" do
         expect(rows.map { |row| row.at_css("a")["href"] })
           .to eq(HelpController::PAGES.map { |slug| help_path(slug:) })
+      end
+
+      it "lists the MafHost page right after the live protocol" do
+        expect(rows.map { |row| row.at_css("a")["href"] })
+          .to eq(%w[obs-overlay podcast-feed game-breakdown live-protocol mafhost].map { |slug| help_path(slug:) })
+      end
+
+      it "summarises the MafHost page" do
+        expect(rows.last.at_css("[data-part='summary']").text.strip).to eq(I18n.t("help.pages.mafhost.summary"))
       end
     end
   end
@@ -440,6 +495,62 @@ RSpec.describe "Help pages" do
       end
     end
 
+    context "with the MafHost page" do
+      let(:scope) { "help.pages.mafhost" }
+
+      before do
+        toggle("live_protocol")
+        get help_path(slug: "mafhost")
+      end
+
+      it "titles the page" do
+        expect(main.at_css("h1").text.strip).to eq("Игра из MafHost")
+      end
+
+      it "renders the intro" do
+        expect(document.at_css("#help-body [data-part='intro']").text.strip).to start_with("MafHost — приложение судьи для Android.")
+      end
+
+      it "renders the seven numbered sections in order" do
+        expect(section_headings.map { |heading| heading.text.strip })
+          .to eq([ "1. Создайте токен", "2. Подключите MafHost", "3. Выберите игру", "4. Кто ведёт игру",
+                   "5. Без интернета", "6. Завершение игры", "7. Обновление MafHost" ])
+      end
+
+      it "anchors the sections by their key" do
+        expect(section_headings.map { |heading| heading["id"] }).to eq(%w[token connect game writer offline finish update])
+      end
+
+      it "lists the sections in the contents" do
+        expect(contents_links.map { |link| link["href"] }).to eq(%w[#token #connect #game #writer #offline #finish #update])
+      end
+
+      it "links the token step to the profile" do
+        expect(document.at_css("#help-body ol li a")).to have_attributes(text: "Профиль").and(satisfy { |link| link["href"] == edit_profile_path })
+      end
+
+      it "links the game step to the judge protocols" do
+        expect(document.css("#help-body p a").map { |link| [ link.text, link["href"] ] }).to eq([ [ "протоколах судьи", judge_protocols_path ] ])
+      end
+
+      it "shows the site address as code" do
+        expect(document.css("#help-body code").map(&:text)).to eq([ "https://vanilla-mafia.ru" ])
+      end
+
+      it "numbers the token and connection steps" do
+        expect(document.css("#help-body ol").map { |list| list.css("li").size }).to eq([ 3, 2 ])
+      end
+
+      it "describes who runs the game in a table" do
+        expect(document.css("#help-body table.vm-table td.font-medium").map { |cell| cell.text.strip })
+          .to eq([ "Игру ведёт MafHost", "«Взять ведение»", "Телефон сел или потерян" ])
+      end
+
+      it "renders the closing paragraph" do
+        expect(main.text).to include(I18n.t("update", scope:))
+      end
+    end
+
     context "with the live protocol toggle off" do
       before { get help_path(slug: "live-protocol") }
 
@@ -462,7 +573,8 @@ RSpec.describe "Help pages" do
       case node
       when Hash then node.values.flat_map { |value| page_texts(value) }
       when Array then node.flat_map { |value| page_texts(value) }
-      else [ node.to_s.squish ]
+      # A text with a link or code in it is checked around the interpolated part.
+      else node.to_s.split(/%\{\w+\}/).map(&:squish)
       end
     end
 

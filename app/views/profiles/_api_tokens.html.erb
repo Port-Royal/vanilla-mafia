@@ -7,7 +7,10 @@
 <section id="api-tokens" class="vm-panel mt-6 space-y-4 p-6" aria-labelledby="api-tokens-title">
   <div class="space-y-1">
     <h2 id="api-tokens-title" class="text-sm font-semibold text-ink"><%= t("api_tokens.panel.title") %></h2>
-    <p class="text-xs text-ink-muted"><%= t("api_tokens.panel.hint") %></p>
+    <p class="text-xs text-ink-muted">
+      <%= t("api_tokens.panel.hint") %>
+      <%= link_to t("api_tokens.panel.help_link"), help_path(slug: "mafhost"), class: "vm-link" %>
+    </p>
   </div>
 
   <% if created %>

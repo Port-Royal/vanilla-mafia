@@ -111,7 +111,11 @@ RSpec.describe ProfilesController do
       end
 
       it "explains what tokens are for" do
-        expect(panel.at_css("p").text.strip).to eq("Для MafHost и других приложений судьи. Один токен — одно устройство.")
+        expect(panel.at_css("p").text.squish).to eq("Для MafHost и других приложений судьи. Один токен — одно устройство. Как подключить MafHost")
+      end
+
+      it "links the hint to the MafHost help page" do
+        expect(panel.at_css("p a")).to have_attributes(text: "Как подключить MafHost").and(satisfy { |link| link["href"] == help_path(slug: "mafhost") })
       end
 
       it "lists the active tokens of the user, newest first" do
@@ -356,6 +360,10 @@ RSpec.describe ProfilesController do
 
       it "titles the panel in English" do
         expect(panel.at_css("h2").text.strip).to eq("API tokens")
+      end
+
+      it "links the hint to the MafHost help page in English" do
+        expect(panel.at_css("p a").text.strip).to eq("How to connect MafHost")
       end
     end
   end
