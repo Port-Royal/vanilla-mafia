@@ -80,26 +80,39 @@ RSpec.describe "Judge::Protocols" do
       end
 
       context "with more finished games than fit on a page" do
-        let!(:oldest) { create(:game, game_number: 1, played_on: Date.current - 30, result: "draw", competition:) }
-        let(:finished_links) { response.parsed_body.css("#finished-protocols tbody a").pluck("href") }
-
-        before do
-          (2..26).each { |number| create(:game, game_number: number, played_on: Date.current - 1, result: "draw", competition:) }
+        let_it_be(:page_size) { Pagy::OPTIONS[:limit] }
+        let_it_be(:oldest) { create(:game, game_number: 1, played_on: Date.current - 30, result: "draw", competition:) }
+        let_it_be(:newer_games) do
+          (2..page_size + 1).map { create(:game, game_number: it, played_on: Date.current - 1, result: "draw", competition:) }
         end
+        let(:finished_links) { response.parsed_body.css("#finished-protocols tbody a").pluck("href") }
+        let(:pager_links) { response.parsed_body.css("#finished-protocols nav a").pluck("href") }
 
         it "leaves the oldest one off the first page" do
           get judge_protocols_path
           expect(finished_links).not_to include(edit_judge_protocol_path(oldest))
         end
 
-        it "shows 25 games on the first page" do
+        it "shows a full page of games on the first page" do
           get judge_protocols_path
-          expect(finished_links.size).to eq(25)
+          expect(finished_links.size).to eq(page_size)
         end
 
         it "shows the oldest one on the second page" do
           get judge_protocols_path(page: 2)
           expect(finished_links).to eq([ edit_judge_protocol_path(oldest) ])
+        end
+
+        context "when the requested page is past the last one" do
+          before { get judge_protocols_path(page: 9) }
+
+          it "does not say there are no finished protocols" do
+            expect(response.parsed_body.css("#finished-protocols .empty-protocols")).to be_empty
+          end
+
+          it "shows the pager to get back to the existing pages" do
+            expect(pager_links).to include(judge_protocols_path(page: 2))
+          end
         end
       end
 
