@@ -1,5 +1,6 @@
 <% flash.each do |type, message| %>
-  <% next if message.blank? %>
+  <%# Only text messages: structured entries (a new API token for the profile) are rendered by their own page. %>
+  <% next unless message.is_a?(String) && message.present? %>
   <% error = %w[alert error].include?(type.to_s) %>
   <div role="<%= error ? "alert" : "status" %>"
        class="vm-panel mb-4 px-4 py-3 text-sm <%= error ? "bg-alert-soft text-alert-ink border-alert-ink/20" : "text-ink" %>">

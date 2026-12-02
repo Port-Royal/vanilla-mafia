@@ -12,6 +12,8 @@ ru:
       role: "Роль"
       game_breakdown: "Разбор игры"
     attributes:
+      api_token:
+        name: "Название устройства"
       document:
         title: "Название"
         slug: "Адрес"
@@ -541,6 +543,26 @@ ru:
           few: "награды"
           many: "наград"
           other: "награды"
+  api_tokens:
+    panel:
+      title: "Токены API"
+      hint: "Для MafHost и других приложений судьи. Один токен — одно устройство."
+      empty: "Токенов пока нет."
+      name_label: "Название устройства"
+      name_placeholder: "Например: Pixel 8 стол 1"
+      create: "Создать токен"
+      revoke: "Отозвать"
+      revoke_confirm: "Отозвать токен „%{name}“? Приложение с этим токеном перестанет работать."
+      created_title: "Токен «%{name}» создан"
+      created_hint: "Скопируйте его сейчас и вставьте в MafHost. Больше он показан не будет: если потеряете — отзовите и создайте новый."
+      value_label: "Токен"
+      copy: "Скопировать"
+    status:
+      created: "Создан %{date}"
+      used: "Использован %{time}"
+      never_used: "Не использовался"
+      today: "сегодня"
+      today_at: "сегодня в %{time}"
   profiles:
     edit:
       title: "Редактирование профиля"

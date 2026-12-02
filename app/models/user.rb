@@ -1,4 +1,6 @@
 class User < ApplicationRecord
+  LIVE_PROTOCOL_FEATURE = "live_protocol".freeze
+
   devise :database_authenticatable, :registerable, :recoverable, :rememberable, :validatable,
          :lockable, :timeoutable, :omniauthable, omniauth_providers: [ :google_oauth2 ]
 
@@ -10,6 +12,7 @@ class User < ApplicationRecord
   has_many :grants, through: :user_grants
   has_many :announcement_dismissals, dependent: :destroy
   has_one :podcast_feed_token, dependent: :destroy
+  has_many :api_tokens, dependent: :destroy
 
   enum :datetime_format, {
     european_24h: "european_24h",
@@ -77,6 +80,11 @@ class User < ApplicationRecord
 
   def can_manage_protocols?
     admin? || judge?
+  end
+
+  # The live protocol and its API: judge or admin grant, behind the `live_protocol` feature toggle.
+  def live_protocol_access?
+    can_manage_protocols? && FeatureToggle.enabled?(LIVE_PROTOCOL_FEATURE)
   end
 
   def can_manage_news?

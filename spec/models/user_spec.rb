@@ -6,6 +6,7 @@ RSpec.describe User, type: :model do
     it { is_expected.to have_many(:player_claims).dependent(:destroy) }
     it { is_expected.to have_many(:user_grants).dependent(:destroy) }
     it { is_expected.to have_many(:grants).through(:user_grants) }
+    it { is_expected.to have_many(:api_tokens).dependent(:destroy) }
     it { is_expected.to have_many(:game_breakdowns).with_foreign_key(:author_id).inverse_of(:author).dependent(:restrict_with_exception) }
   end
 
@@ -281,6 +282,44 @@ RSpec.describe User, type: :model do
 
       it "returns false" do
         expect(user.can_manage_protocols?).to be false
+      end
+    end
+  end
+
+  describe "#live_protocol_access?" do
+    let_it_be(:judge) { create(:user, :judge) }
+    let_it_be(:admin) { create(:user, :admin) }
+    let_it_be(:user) { create(:user) }
+
+    context "when the live_protocol toggle is on" do
+      before { create(:feature_toggle, key: "live_protocol", enabled: true) }
+
+      it "is true for a judge" do
+        expect(judge.live_protocol_access?).to be(true)
+      end
+
+      it "is true for an admin" do
+        expect(admin.live_protocol_access?).to be(true)
+      end
+
+      it "is false for a user without a protocol grant" do
+        expect(user.live_protocol_access?).to be(false)
+      end
+    end
+
+    context "when the live_protocol toggle is off" do
+      before { create(:feature_toggle, key: "live_protocol", enabled: false) }
+
+      it "is false for a judge" do
+        expect(judge.live_protocol_access?).to be(false)
+      end
+    end
+
+    context "when another toggle is on" do
+      before { create(:feature_toggle, key: "game_breakdown", enabled: true) }
+
+      it "is false for a judge" do
+        expect(judge.live_protocol_access?).to be(false)
       end
     end
   end
