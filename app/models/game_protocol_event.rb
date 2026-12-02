@@ -88,8 +88,10 @@ class GameProtocolEvent < ApplicationRecord
     errors.add(:metadata, :invalid) unless speech_seat.is_a?(Integer) && SEATS.cover?(speech_seat)
   end
 
+  # A claim is about the player who makes it, so it names no other seat.
   def claim_names_role
     speech_move_names_seats
+    errors.add(:target_seats, :invalid) if target_seats.any?
     errors.add(:metadata, :invalid) unless CLAIM_ROLES.include?(metadata["role"])
   end
 
@@ -103,8 +105,10 @@ class GameProtocolEvent < ApplicationRecord
 
   # A will names a seat each for the sheriff and the wheel and lists the red and black seats, never
   # the leaving player and never a seat both red and black. A will that names nobody needs its text.
-  # Older wills are only text and have none of these parts.
+  # Older wills are only text and have none of these parts. The leaving player is always known.
   def will_names_other_seats
+    return errors.add(:actor_seat, :blank) if actor_seat.nil?
+
     red, black = metadata.values_at(*WILL_LISTS).map { |seats| seats || [] }
     return errors.add(:metadata, :invalid) unless red.is_a?(Array) && black.is_a?(Array)
 

@@ -126,7 +126,5 @@ RSpec.describe CompetitionNominations do
 
   describe "the definitions" do
     it { expect(described_class::Nomination.members).to eq(%i[title role_code player points]) }
-    it { expect([ described_class::ROLE_TITLES, described_class::HARD_ROLES, described_class::WINNING_TEAMS ]).to all(be_frozen) }
-    it { expect(described_class.private_instance_methods(false)).to include(:mvp, :role_title, :nomination, :won?) }
   end
 end

@@ -260,14 +260,11 @@ RSpec.describe Game, type: :model do
     let_it_be(:first) { create(:player, name: "Первый") }
     let_it_be(:second) { create(:player, name: "Второй") }
     let_it_be(:dark_role) { create(:role) }
-
-    before do
-      create(:game_participation, game: seated_game, player: second, seat: 7, role: dark_role, status: "banned")
-      create(:game_participation, game: seated_game, player: first, seat: 2, role: nil, role_code: nil)
-      create(:game_participation, game: seated_game, player: create(:player, name: "Ведущий"), seat: 1, role: nil)
-      create(:game_participation, game: seated_game, player: create(:player), seat: nil)
-      create(:game_participation, player: create(:player), seat: 1)
-    end
+    let_it_be(:banned_seat) { create(:game_participation, game: seated_game, player: second, seat: 7, role: dark_role, status: "banned") }
+    let_it_be(:roleless_seat) { create(:game_participation, game: seated_game, player: first, seat: 2, role: nil, role_code: nil) }
+    let_it_be(:host_seat) { create(:game_participation, game: seated_game, player: create(:player, name: "Ведущий"), seat: 1, role: nil) }
+    let_it_be(:unseated) { create(:game_participation, game: seated_game, player: create(:player), seat: nil) }
+    let_it_be(:other_game_seat) { create(:game_participation, player: create(:player), seat: 1) }
 
     it "lists this game's seated players by seat with their role and status" do
       expect(seated_game.live_protocol_players).to eq([

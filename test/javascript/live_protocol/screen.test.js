@@ -631,9 +631,8 @@ describe("the deal sheriff highlight", () => {
 })
 
 describe("the night checks", () => {
-  const checkTexts = new Proxy({}, {
-    get: (_target, name) => (name === "night" ? new Proxy({}, { get: (_t, inner) => (inner === "check_who" ? "checks %{seat}" : `night.${String(inner)}`) }) : texts[name])
-  })
+  const nightTexts = new Proxy(texts.night, { get: (base, key) => (key === "check_who" ? "checks %{seat}" : base[key]) })
+  const checkTexts = new Proxy(texts, { get: (base, name) => (name === "night" ? nightTexts : base[name]) })
   const night = [...dayActions, { type: "start_vote" }]
 
   it("names the don killed this night as the one who checks", () => {

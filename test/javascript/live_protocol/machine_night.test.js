@@ -455,7 +455,9 @@ describe("will", () => {
     ["the sheriff", { sheriff: 11 }],
     ["the wheel", { wheel: 0 }],
     ["a red seat", { red: [2, 11] }],
-    ["a black seat", { black: [11] }]
+    ["a black seat", { black: [11] }],
+    ["a red seat given as text", { red: ["3"] }],
+    ["a black seat given as text", { black: ["3"] }]
   ])("refuses an empty seat as %s", (_name, named) => {
     expect(leaving().try({ type: "will", ...named }).error).toBe("seat_empty")
   })

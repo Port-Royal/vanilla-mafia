@@ -73,8 +73,10 @@
         </tbody>
       </table>
     </div>
-    <%= render "shared/paper_pagy_nav", pagy: @pagy %>
-  <% else %>
+  <% end %>
+  <% if @pagy.count.zero? %>
     <p class="empty-protocols text-sm text-ink-muted"><%= t("game_protocols.index.no_finished") %></p>
+  <% else %>
+    <%= render "shared/paper_pagy_nav", pagy: @pagy %>
   <% end %>
 </section>

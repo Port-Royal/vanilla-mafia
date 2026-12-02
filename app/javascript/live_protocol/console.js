@@ -71,12 +71,17 @@ function roleKey(ui, key) {
   return key.code === "Enter" ? close(ui) : { ui }
 }
 
-// A seat, then its result; the same seat again changes the result. Enter saves them all.
-function checksKey(ui, key) {
+// A seat, then its result; the same seat again changes the result. Enter saves them all. A seat the
+// machine would refuse is refused as it is typed, so the list already typed is never lost.
+function checksKey(ui, key, state) {
   const { pending } = ui
   const seat = digitOf(key.code)
   const shown = pending.checks.map((check) => check.seat)
-  if (seat !== null) return { ui: { ...ui, pending: { ...pending, seat, seats: [...shown.filter((other) => other !== seat), seat] } } }
+  if (seat !== null) {
+    if (!state.players[seat]) return { ui, hint: "seat_empty" }
+    if (seat === (ui.actor ?? state.speaker)) return { ui, hint: "own_check" }
+    return { ui: { ...ui, pending: { ...pending, seat, seats: [...shown.filter((other) => other !== seat), seat] } } }
+  }
   const result = SHOWN_RESULT_KEYS[key.code]
   if (result) {
     if (pending.seat === null) return { ui, hint: "choose_seat" }
@@ -84,6 +89,7 @@ function checksKey(ui, key) {
     return { ui: { ...ui, pending: { ...pending, checks, seat: null, seats: checks.map((check) => check.seat) } } }
   }
   if (key.code !== "Enter") return { ui }
+  if (pending.seat !== null) return { ui, hint: "result_required" }
   return pending.checks.length ? fire(ui, { type: "shown_check", checks: pending.checks }) : close(ui)
 }
 
@@ -203,9 +209,8 @@ const STAGES = {
     if (key.code === "KeyB") return open(ui, "best_move", "three")
     if (key.code === "KeyT") return { ui, focus: "will_text" }
     if (WILL_PARTS[key.code]) return openWillPart(ui, WILL_PARTS[key.code])
-    const cleared = { ...ui, will: emptyWill() }
-    if (key.code === "Enter" && willWritten(ui.will)) return fire(cleared, { type: "will", ...ui.will })
-    return key.code === "Enter" || key.code === "Space" ? fire(cleared, { type: "finish_leaving" }) : { ui }
+    if (key.code === "Enter" && willWritten(ui.will)) return fire(ui, { type: "will", ...ui.will })
+    return key.code === "Enter" || key.code === "Space" ? fire(ui, { type: "finish_leaving" }) : { ui }
   }
 }
 

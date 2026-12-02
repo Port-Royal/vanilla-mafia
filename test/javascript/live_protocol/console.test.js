@@ -302,8 +302,37 @@ describe("a shown check", () => {
     expect(handleKey(opened, speech(), key("KeyJ"))).toEqual({ ui: opened })
   })
 
-  it("Enter with nothing shown closes it", () => {
-    const done = press(emptyUi(), speech(), "KeyP", "Digit5", "Enter")
+  it("hints at an empty seat as it is typed", () => {
+    const state = { ...replay(players.slice(0, 5), []), stage: "speech", speaker: 1 }
+    const opened = press(emptyUi(), state, "KeyP").ui
+
+    expect(handleKey(opened, state, key("Digit9"))).toEqual({ ui: opened, hint: "seat_empty" })
+  })
+
+  it("hints at the speaker's own seat as it is typed", () => {
+    const opened = press(emptyUi(), speech(), "KeyP").ui
+
+    expect(handleKey(opened, speech(), key(`Digit${speech().speaker}`))).toEqual({ ui: opened, hint: "own_check" })
+  })
+
+  it("hints at the actor's own seat as it is typed", () => {
+    const opened = press(emptyUi(), speech(), "KeyA", "Digit9", "KeyP").ui
+
+    expect(handleKey(opened, speech(), key("Digit9"))).toEqual({ ui: opened, hint: "own_check" })
+  })
+
+  it("takes the speaker's seat from another player", () => {
+    expect(press(emptyUi(), speech(), "KeyA", "Digit9", "KeyP", `Digit${speech().speaker}`).ui.pending.seat).toBe(speech().speaker)
+  })
+
+  it("keeps a seat typed without a result on Enter", () => {
+    const opened = press(emptyUi(), speech(), "KeyP", "Digit5", "KeyR", "Digit3").ui
+
+    expect(handleKey(opened, speech(), key("Enter"))).toEqual({ ui: opened, hint: "result_required" })
+  })
+
+  it("Enter with nothing typed closes it", () => {
+    const done = press(emptyUi(), speech(), "KeyP", "Enter")
 
     expect([done.action, done.ui.pending]).toEqual([undefined, null])
   })
@@ -458,10 +487,10 @@ describe("the best move and the will", () => {
     expect(emptyUi().will).toEqual({ text: "", sheriff: null, wheel: null, red: [], black: [] })
   })
 
-  it("Enter saves a typed will and clears it", () => {
+  it("Enter saves a typed will and keeps it until the machine takes it", () => {
     const done = handleKey({ ...emptyUi(), will: { ...emptyUi().will, text: "план" } }, leaving(), key("Enter"))
 
-    expect([done.action, done.ui.will]).toEqual([{ type: "will", ...emptyUi().will, text: "план" }, emptyUi().will])
+    expect([done.action, done.ui.will.text]).toEqual([{ type: "will", ...emptyUi().will, text: "план" }, "план"])
   })
 
   it("Enter on an empty will moves on", () => {
@@ -472,10 +501,8 @@ describe("the best move and the will", () => {
     expect(press(emptyUi(), leaving(), "Space").action).toEqual({ type: "finish_leaving" })
   })
 
-  it("Space moves on from a will that was not saved and drops it", () => {
-    const done = press(emptyUi(), leaving(), "KeyS", "Digit9", "Space")
-
-    expect([done.action, done.ui.will]).toEqual([{ type: "finish_leaving" }, emptyUi().will])
+  it("Space moves on from a will that was not saved", () => {
+    expect(press(emptyUi(), leaving(), "KeyS", "Digit9", "Space").action).toEqual({ type: "finish_leaving" })
   })
 
   it("Enter on a will of blank text moves on", () => {
@@ -635,6 +662,12 @@ describe("undoGroup", () => {
     expect(undoGroup(events)).toEqual({ actionId: "b", removed: [{ action_id: "b" }, { action_id: "b" }], kept: [{ action_id: "a" }] })
   })
 
+  it("takes off every check of a shown check together", () => {
+    const events = [{ action_id: "a", kind: "speaker" }, { action_id: "b", kind: "shown_check" }, { action_id: "b", kind: "shown_check" }]
+
+    expect(undoGroup(events).removed.map((event) => event.kind)).toEqual(["shown_check", "shown_check"])
+  })
+
   it("has nothing to do on an empty journal", () => {
     expect(undoGroup([])).toBeNull()
   })
@@ -653,6 +686,10 @@ describe("canDelete", () => {
 
   it.each(["suspect", "red", "team", "check_request", "claim", "shown_check", "note", "will", "best_move"])("allows a middle %s", (kind) => {
     expect(canDelete([event("a", kind), event("b", "foul")], "a")).toBe(true)
+  })
+
+  it("allows a middle shown check of several seats", () => {
+    expect(canDelete([event("a", "shown_check"), event("a", "shown_check"), event("b", "foul")], "a")).toBe(true)
   })
 
   it("refuses when part of a middle group depends", () => {
