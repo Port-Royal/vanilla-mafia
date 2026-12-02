@@ -293,16 +293,58 @@ RSpec.describe "API v1: the host state of a game" do
     end
   end
 
-  context "with an invalid sent_at" do
-    let(:sent_at) { "yesterday" }
+  # The contract takes sent_at as ISO-8601 text; anything else is refused, never compared with the stored clock.
+  {
+    "words" => "yesterday",
+    "text that is not ISO-8601" => "2026-12-02 18:20:31",
+    "epoch milliseconds" => 1_733_163_631_999,
+    "true" => true,
+    "an object" => { a: 1 },
+    "a list" => [ 1 ]
+  }.each do |description, value|
+    context "with #{description} as sent_at" do
+      let(:sent_at) { value }
 
-    before do
-      GameHostState.create!(game:, api_token:, phase: "night", sent_at: now, received_at: now)
-      request!(headers)
+      context "when the game has no host state" do
+        before { request!(headers) }
+
+        it "answers 422 invalid_host_state on sent_at" do
+          expect([ response.status, json.dig("error", "code"), json.dig("error", "details", "errors") ]).to eq([ 422, "invalid_host_state", { "sent_at" => [ "invalid" ] } ])
+        end
+
+        it "stores and broadcasts nothing" do
+          expect([ stored, viewers ]).to eq([ nil, [] ])
+        end
+      end
+
+      context "when the same writer stored a state" do
+        before do
+          GameHostState.create!(game:, api_token:, phase: "night", sent_at: now, received_at: now)
+          request!(headers)
+        end
+
+        it "answers 422 invalid_host_state on sent_at" do
+          expect([ response.status, json.dig("error", "details", "errors") ]).to eq([ 422, { "sent_at" => [ "invalid" ] } ])
+        end
+
+        it "keeps the stored state" do
+          expect([ stored.phase, stored.sent_at ]).to eq([ "night", now ])
+        end
+      end
+    end
+  end
+
+  context "with a speaker seat outside the day" do
+    let(:body) { { rules_version: version, phase: "night", timer: nil, speaker_seat: 7, sent_at: } }
+
+    before { request!(headers) }
+
+    it "applies the state without the seat" do
+      expect([ response.status, json.dig("host_state", "speaker_seat"), stored.speaker_seat ]).to eq([ 200, nil, nil ])
     end
 
-    it "answers 422 invalid_host_state" do
-      expect([ response.status, json.dig("error", "details", "errors") ]).to eq([ 422, { "sent_at" => [ "blank" ] } ])
+    it "broadcasts no seat" do
+      expect(viewers).to eq([ { scope: "host_state", phase: "night", timer: nil, speaker_seat: nil } ])
     end
   end
 end

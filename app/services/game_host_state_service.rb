@@ -34,11 +34,11 @@ class GameHostStateService
 
   def store(attributes)
     stored = @game.game_host_state
-    return Result.new(applied: false, host_state: stored) if stored && stored.repeated_by?(@sender, ActiveModel::Type::DateTime.new.cast(attributes[:sent_at]))
+    return Result.new(applied: false, host_state: stored) if stored && stored.repeated_by?(@sender, GameHostState.parse_time(attributes[:sent_at]))
 
     check_writable!
     state = stored || @game.build_game_host_state
-    state.assign_attributes(attributes.merge(api_token: @sender.api_token, received_at: Time.current))
+    state.assign_attributes(attributes.except(:sent_at).merge(sent_at_text: attributes[:sent_at], api_token: @sender.api_token, received_at: Time.current))
     raise Invalid, state unless state.save
 
     ActiveRecord.after_all_transactions_commit { GameProtocolChannel.broadcast_to(@game, { scope: "host_state" }.merge(state.public_payload)) }

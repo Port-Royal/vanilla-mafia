@@ -26,6 +26,30 @@ RSpec.describe GameHostStateService do
       end
     end
 
+    # A caller other than the API controller may pass any value; the model refuses it, nothing raises past Invalid.
+    context "with a hash as sent_at" do
+      it "raises Invalid on sent_at" do
+        expect { service.report(first.merge(sent_at: { "a" => 1 })) }
+          .to raise_error(described_class::Invalid) { |error| expect(error.errors).to eq(sent_at: [ :invalid ]) }
+      end
+    end
+
+    context "without sent_at" do
+      it "raises Invalid with sent_at blank" do
+        expect { service.report(first.except(:sent_at)) }
+          .to raise_error(described_class::Invalid) { |error| expect(error.errors).to eq(sent_at: [ :blank ]) }
+      end
+    end
+
+    context "without sent_at after a stored state" do
+      before { service.report(first) }
+
+      it "raises Invalid with sent_at blank" do
+        expect { service.report(first.except(:sent_at)) }
+          .to raise_error(described_class::Invalid) { |error| expect(error.errors).to eq(sent_at: [ :blank ]) }
+      end
+    end
+
     context "with a newer state" do
       let!(:stored_id) { service.report(first).host_state.id }
 

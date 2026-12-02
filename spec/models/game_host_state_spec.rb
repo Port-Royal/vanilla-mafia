@@ -26,6 +26,23 @@ RSpec.describe GameHostState do
     it { is_expected.to validate_presence_of(:received_at) }
     it { is_expected.to validate_numericality_of(:speaker_seat).only_integer.is_greater_than_or_equal_to(1).is_less_than_or_equal_to(10).allow_nil }
 
+    # A datetime column passes values that are not text through its cast unchanged.
+    %i[sent_at received_at].each do |field|
+      {
+        "a number" => 1_733_163_631_999,
+        "true" => true,
+        "a list" => [ 1 ]
+      }.each do |description, value|
+        context "with #{description} as #{field}" do
+          let(:attributes) { super().merge(field => value) }
+
+          it "is invalid on #{field}" do
+            expect(state.tap(&:validate).errors.details[field]).to eq([ { error: :invalid } ])
+          end
+        end
+      end
+    end
+
     context "without a timer" do
       let(:timer) { nil }
 
@@ -70,6 +87,73 @@ RSpec.describe GameHostState do
         it "is valid" do
           expect(state).to be_valid
         end
+      end
+    end
+  end
+
+  describe ".parse_time" do
+    {
+      "ISO-8601 text in UTC" => [ "2026-12-02T18:20:31.250Z", Time.utc(2026, 12, 2, 18, 20, 31.25r) ],
+      "ISO-8601 text with an offset" => [ "2026-12-02T21:20:31+03:00", Time.utc(2026, 12, 2, 18, 20, 31) ],
+      "a date without a time" => [ "2026-12-02", nil ],
+      "a time without the T" => [ "2026-12-02 18:20", nil ],
+      "words" => [ "yesterday", nil ],
+      "empty text" => [ "", nil ],
+      "a number" => [ 1_733_163_631_999, nil ],
+      "a Time" => [ Time.utc(2026, 12, 2), nil ],
+      "nil" => [ nil, nil ]
+    }.each do |description, (value, time)|
+      context "with #{description}" do
+        it "is #{time.inspect}" do
+          expect(described_class.parse_time(value)).to eq(time)
+        end
+      end
+    end
+  end
+
+  describe "#sent_at_text=" do
+    before { state.sent_at_text = text }
+
+    context "with ISO-8601 text" do
+      let(:text) { "2026-12-02T18:20:31.250Z" }
+
+      it "sets sent_at and is valid" do
+        expect([ state.sent_at, state.valid? ]).to eq([ Time.utc(2026, 12, 2, 18, 20, 31.25r), true ])
+      end
+    end
+
+    {
+      "text that is not ISO-8601" => "2026-12-02 18:20",
+      "a number" => 1_733_163_631_999,
+      "false" => false,
+      "an object" => { "a" => 1 }
+    }.each do |description, value|
+      context "with #{description}" do
+        let(:text) { value }
+
+        it "clears sent_at and is invalid on it, not blank" do
+          expect([ state.sent_at, state.tap(&:validate).errors.details[:sent_at] ]).to eq([ nil, [ { error: :invalid } ] ])
+        end
+      end
+    end
+
+    { "nil" => nil, "empty text" => "" }.each do |description, value|
+      context "with #{description}" do
+        let(:text) { value }
+
+        it "is blank on sent_at" do
+          expect(state.tap(&:validate).errors.details[:sent_at]).to eq([ { error: :blank } ])
+        end
+      end
+    end
+
+    context "with unreadable text and then a Time" do
+      let(:text) { "yesterday" }
+
+      before { state.sent_at = Time.utc(2026, 12, 2) }
+
+      it "is valid" do
+        expect(state).to be_valid
       end
     end
   end
@@ -148,6 +232,22 @@ RSpec.describe GameHostState do
 
     it "keeps the timer as given" do
       expect(described_class.find(state.id).timer).to eq(timer)
+    end
+
+    it "keeps the speaker seat in the day" do
+      expect(described_class.find(state.id).speaker_seat).to eq(7)
+    end
+
+    # The seat only means something in the day; at night it could point at whom the host attends to, so it never
+    # reaches the public overlay.
+    %w[deal night pause].each do |phase|
+      context "with a speaker seat in the #{phase} phase" do
+        let(:attributes) { super().merge(phase:) }
+
+        it "drops the seat" do
+          expect([ state.speaker_seat, described_class.find(state.id).speaker_seat ]).to eq([ nil, nil ])
+        end
+      end
     end
   end
 end

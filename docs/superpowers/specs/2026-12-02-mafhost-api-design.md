@@ -588,12 +588,15 @@ part of the journal and has no effect on the game record.
   `speech` «Речь», `defence` «Оправдание», `leaving` «Прощальная речь» and `deal` «Договорка»; any other mode (a custom
   timer) shows no mode label (open question 3, decided by the owner).
 - `speaker_seat`: integer 1..10, or `null` (owner amendment, open question 4). The seat whose speech it is; the overlay
-  highlights that tile while it shows the block and the phase is `day`.
-- `sent_at`: the sender's clock at sending. Used only to order states from the same writer. The server stores the
-  writer with the state; when the stored state has the same writer and a `sent_at` not older than the request's, the
-  request is ignored (`200` with `"applied": false`), so a late retry cannot roll the overlay back. A state from
-  another writer than the stored one (after a take over) is always applied and replaces the stored writer, so a new
-  device whose clock is behind the old one's does not freeze the overlay on the old timer.
+  highlights that tile while it shows the block and the phase is `day`. Outside `day` the server drops the seat: it
+  stores, answers and broadcasts `null`, since at night a seat could be whom the host attends to during a check.
+- `sent_at`: the sender's clock at sending, as ISO-8601 text with the time of day (`2026-12-02T18:20:31.250Z`).
+  Missing, it is refused with `422 invalid_host_state` and `sent_at: ["blank"]`; any other value (other text, a
+  number, a boolean, an object) with `sent_at: ["invalid"]`. Used only to order states from the same writer. The
+  server stores the writer with the state; when the stored state has the same writer and a `sent_at` not older than
+  the request's, the request is ignored (`200` with `"applied": false`), so a late retry cannot roll the overlay back.
+  A state from another writer than the stored one (after a take over) is always applied and replaces the stored
+  writer, so a new device whose clock is behind the old one's does not freeze the overlay on the old timer.
 
 Response `200`:
 
@@ -708,6 +711,9 @@ Evilution per project rules on the new models, services and controllers (`--spec
   rules version); 422 for "this request is wrong" (invalid event, not removable, too large).
 - **Host state** is a single last-value per game with its writer, outside the journal, ordered by `sent_at` within one
   writer and replaced unconditionally on a writer change, with heartbeat-based staleness and overlay-side ticking.
+- **Speaker seat outside the day** (gh-1280 review). The server drops it (stores and broadcasts `null`) rather than
+  refusing the state with 422: MafHost may keep a selected seat across phases, and the overlay highlights only in the
+  day anyway, so dropping keeps the client working while nothing outside the day reaches the public channel.
 
 ## Open questions
 

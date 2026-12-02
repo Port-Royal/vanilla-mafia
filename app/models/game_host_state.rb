@@ -14,8 +14,28 @@ class GameHostState < ApplicationRecord
 
   validates :phase, inclusion: { in: PHASES }
   validates :speaker_seat, numericality: { only_integer: true, greater_than_or_equal_to: 1, less_than_or_equal_to: 10 }, allow_nil: true
-  validates :sent_at, :received_at, presence: true
+  validates :received_at, presence: true
+  validate :sent_at_given
+  validate :times_are_times
   validate :timer_shape
+
+  # The seat only means something in the day. At night it could be whom the host attends to while the don or the
+  # sheriff checks, so it is never stored, and so never broadcast, outside the day.
+  before_save { self.speaker_seat = nil unless phase == "day" }
+
+  # A time as the API takes it: ISO-8601 text with the time of day. Anything else, a Time included, is nil.
+  def self.parse_time(text)
+    Time.iso8601(text) if text.is_a?(String)
+  rescue ArgumentError
+    nil
+  end
+
+  # The sender's clock as the API sent it. Text that is not ISO-8601, or a value that is not text, leaves `sent_at`
+  # empty and is refused as invalid rather than blank.
+  def sent_at_text=(text)
+    @sent_at_text = text
+    self.sent_at = self.class.parse_time(text)
+  end
 
   # Whether `sender` (GameWriter::Sender) is the token that sent this state.
   def sent_by?(sender)
@@ -43,6 +63,18 @@ class GameHostState < ApplicationRecord
   end
 
   private
+
+  def sent_at_given
+    errors.add(:sent_at, @sent_at_text.nil? || @sent_at_text == "" ? :blank : :invalid) if sent_at.nil?
+  end
+
+  # A datetime column passes a value that is not text through its cast unchanged.
+  def times_are_times
+    %i[sent_at received_at].each do |field|
+      value = public_send(field)
+      errors.add(field, :invalid) unless value.nil? || value.is_a?(Time)
+    end
+  end
 
   def timer_shape
     return if timer.nil?

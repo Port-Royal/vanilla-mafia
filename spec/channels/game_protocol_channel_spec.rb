@@ -148,5 +148,19 @@ RSpec.describe GameProtocolChannel do
     it "receives that message only, with no role, journal or writer" do
       expect(broadcasts).to eq([ { scope: "host_state", phase: "day", timer:, speaker_seat: 7 } ])
     end
+
+    # At night the seat could be whom the host attends to while the don or the sheriff checks.
+    context "when the state at night carries a seat" do
+      let(:report) do
+        lambda do
+          GameHostStateService.new(in_progress_game, sender: GameWriter::Sender.api(token), rules_version: GameProtocolEvent::RULES_VERSION)
+                              .report(phase: "night", timer: nil, speaker_seat: 7, sent_at: "2026-12-02T18:20:31.250Z")
+        end
+      end
+
+      it "receives no seat" do
+        expect(broadcasts).to eq([ { scope: "host_state", phase: "night", timer: nil, speaker_seat: nil } ])
+      end
+    end
   end
 end
