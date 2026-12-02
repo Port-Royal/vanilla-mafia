@@ -1,7 +1,7 @@
 <% details = [] %>
 <% details << t("games.overlay.status.#{participation.status}") unless participation.alive? %>
-<% if participation.best_move_seats.present? %>
-  <% details << t("games.redesign.best_move_seats_html", label: best_move_abbr, seats: participation.best_move_seats.join(", ")) %>
+<% if show_scores && participation.best_move.to_d.nonzero? %>
+  <% details << t("games.redesign.best_move_points_html", label: best_move_abbr, points: format_score(participation.best_move)) %>
 <% end %>
 <% shown_on_desktop = participation.first_shoot || details.any? %>
 <% minus = participation.minus.to_d %>

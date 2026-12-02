@@ -957,7 +957,7 @@ en:
     redesign:
       first_shoot: "FK"
       first_shoot_full: "first killed"
-      best_move_seats_html: "%{label}: %{seats}"
+      best_move_points_html: "%{label}: +%{points}"
       best_move_short: "BM"
       best_move_full: "best move"
       legend: "FK — first killed · BM — best move · Total = Score − Minus + BM points"
