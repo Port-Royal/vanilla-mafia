@@ -2,7 +2,7 @@
   "schema_version": 1,
   "rules_version": 1,
   "title": "The will names a sheriff, a wheel, red and black seats, and an optional text",
-  "rules": "A will is written in the leaving speech by the leaving player. Every part is written: sheriff and wheel as a seat or null, red and black as lists. It never names the leaving player and never a seat both red and black; a will that names nobody needs its text. Players 1..10, no roles on the form. The roles are dealt as don 1, mafia 3 and 4, sheriff 2.",
+  "rules": "A will is written in the leaving speech by the leaving player. Every part is written: sheriff and wheel as a seat or null, red and black as lists. It never names the leaving player and never a seat both red and black; a will that names nobody needs its text. Players 1..10, no roles on the form. The roles are dealt as don 1, mafia 3 and 4, sheriff 2. The text is free and is not read for seats: the parts are written as the judge gives them.",
   "players": [
     {"seat":1,"role_code":null},
     {"seat":2,"role_code":null},
@@ -98,9 +98,9 @@
       "error": "seat_empty"
     },
     {
-      "action": {"type":"will","sheriff":9,"wheel":1,"red":[2,9,9],"black":[3,4],"text":"234к, 67ч, 9ш"},
+      "action": {"type":"will","sheriff":9,"wheel":1,"red":[2,9,9],"black":[3,4],"text":"watch 7 tomorrow"},
       "events": [
-        {"kind":"will","phase":"day","day_number":0,"actor_seat":5,"target_seats":[],"text":"234к, 67ч, 9ш","metadata":{"sheriff":9,"wheel":1,"red":[2,9],"black":[3,4]}}
+        {"kind":"will","phase":"day","day_number":0,"actor_seat":5,"target_seats":[],"text":"watch 7 tomorrow","metadata":{"sheriff":9,"wheel":1,"red":[2,9],"black":[3,4]}}
       ]
     },
     {

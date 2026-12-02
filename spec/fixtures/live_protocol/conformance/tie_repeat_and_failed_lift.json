@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "rules_version": 1,
-  "title": "A tie among fewer candidates repeats, and a lift vote without a majority sends nobody out",
-  "rules": "Rules 4.4.13.2 and 4.4.13.3: a tie with fewer leaders than candidates repeats among the leaders; a repeat that ties all its candidates goes to the lift vote; without a majority of the living nobody leaves and the night comes. Players 1..10, no roles on the form. The roles are dealt as don 1, mafia 3 and 4, sheriff 2.",
+  "title": "A tie repeats, a repeat tie among fewer repeats again, a full repeat tie goes to a lift vote that fails",
+  "rules": "Rules 4.4.13, 4.4.13.2 and 4.4.13.3: a tie in the main vote repeats among the leaders; a tie in a repeat with fewer leaders than candidates repeats again among them; a repeat that ties all its candidates goes to the lift vote; without a majority of the living nobody leaves and the night comes. Players 1..10, no roles on the form. The roles are dealt as don 1, mafia 3 and 4, sheriff 2.",
   "players": [
     {"seat":1,"role_code":null},
     {"seat":2,"role_code":null},
@@ -65,10 +65,46 @@
       ]
     },
     {
+      "action": {"type":"set_speaker","seats":[4]},
+      "events": [
+        {"kind":"speaker","phase":"day","day_number":0,"actor_seat":4,"target_seats":[],"text":null,"metadata":{}}
+      ]
+    },
+    {
+      "action": {"type":"nominate","seats":[8]},
+      "events": [
+        {"kind":"nominate","phase":"day","day_number":0,"actor_seat":4,"target_seats":[8],"text":null,"metadata":{}}
+      ]
+    },
+    {
       "action": {"type":"start_vote"},
       "events": [
         {"kind":"speaker","phase":"day","day_number":0,"actor_seat":null,"target_seats":[],"text":null,"metadata":{}}
       ]
+    },
+    {
+      "action": {"type":"vote_for","seats":[1,2,3]},
+      "events": [
+        {"kind":"vote","phase":"day","day_number":0,"actor_seat":null,"target_seats":[5],"text":null,"metadata":{"voters":[1,2,3],"auto":[]}}
+      ]
+    },
+    {
+      "action": {"type":"vote_for","seats":[4,9,10]},
+      "events": [
+        {"kind":"vote","phase":"day","day_number":0,"actor_seat":null,"target_seats":[6],"text":null,"metadata":{"voters":[4,9,10],"auto":[]}}
+      ]
+    },
+    {
+      "action": {"type":"vote_for","seats":[5,6,7]},
+      "events": [
+        {"kind":"vote","phase":"day","day_number":0,"actor_seat":null,"target_seats":[7],"text":null,"metadata":{"voters":[5,6,7],"auto":[]}},
+        {"kind":"vote","phase":"day","day_number":0,"actor_seat":null,"target_seats":[8],"text":null,"metadata":{"voters":[8],"auto":[8]}},
+        {"kind":"round_closed","phase":"day","day_number":0,"actor_seat":null,"target_seats":[5,6,7],"text":null,"metadata":{"outcome":"repeat","leaders":[5,6,7]}}
+      ],
+      "state": {
+        "stage": "vote",
+        "round": {"type":"repeat","candidates":[5,6,7],"votes":{}}
+      }
     },
     {
       "action": {"type":"vote_for","seats":[1,2,3,4]},
@@ -77,10 +113,10 @@
       ]
     },
     {
-      "action": {"type":"vote_for","seats":[8,9,10,5]},
+      "action": {"type":"vote_for","seats":[5,6,7,8]},
       "events": [
-        {"kind":"vote","phase":"day","day_number":0,"actor_seat":null,"target_seats":[6],"text":null,"metadata":{"voters":[8,9,10,5],"auto":[]}},
-        {"kind":"vote","phase":"day","day_number":0,"actor_seat":null,"target_seats":[7],"text":null,"metadata":{"voters":[6,7],"auto":[6,7]}},
+        {"kind":"vote","phase":"day","day_number":0,"actor_seat":null,"target_seats":[6],"text":null,"metadata":{"voters":[5,6,7,8],"auto":[]}},
+        {"kind":"vote","phase":"day","day_number":0,"actor_seat":null,"target_seats":[7],"text":null,"metadata":{"voters":[9,10],"auto":[9,10]}},
         {"kind":"round_closed","phase":"day","day_number":0,"actor_seat":null,"target_seats":[5,6],"text":null,"metadata":{"outcome":"repeat","leaders":[5,6]}}
       ],
       "state": {
@@ -118,8 +154,8 @@
     "day": 0,
     "speaker": null,
     "first_speaker": 1,
-    "candidates": [5,6,7],
-    "nominated_by": {"1":5,"2":6,"3":7},
+    "candidates": [5,6,7,8],
+    "nominated_by": {"1":5,"2":6,"3":7,"4":8},
     "round": null,
     "leaving": [],
     "no_vote_day": null,

@@ -140,6 +140,14 @@
     {
       "action": {"type":"finish_game"},
       "error": "wrong_stage"
+    },
+    {
+      "undo": true,
+      "error": "game_finished",
+      "state": {
+        "stage": "finished",
+        "result": "mafia_victory"
+      }
     }
   ],
   "state": {
