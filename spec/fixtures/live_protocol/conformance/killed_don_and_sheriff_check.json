@@ -1,0 +1,128 @@
+{
+  "schema_version": 1,
+  "rules_version": 1,
+  "title": "The don and the sheriff killed by the night's shot still make their checks",
+  "rules": "The don and the sheriff check if they were in the game when the night began: the one killed by this night's shot still checks. A player who left the table can be checked. Players 1..10, no roles on the form. The roles are dealt as don 1, mafia 3 and 4, sheriff 2.",
+  "players": [
+    {"seat":1,"role_code":null},
+    {"seat":2,"role_code":null},
+    {"seat":3,"role_code":null},
+    {"seat":4,"role_code":null},
+    {"seat":5,"role_code":null},
+    {"seat":6,"role_code":null},
+    {"seat":7,"role_code":null},
+    {"seat":8,"role_code":null},
+    {"seat":9,"role_code":null},
+    {"seat":10,"role_code":null}
+  ],
+  "steps": [
+    {
+      "action": {"type":"finish_deal"},
+      "events": [
+        {"kind":"deal","phase":"deal","day_number":0,"actor_seat":null,"target_seats":[],"text":null,"metadata":{"mode":null,"shot":null}}
+      ]
+    },
+    {
+      "action": {"type":"assign_roles","seats":[1,3,4,2]},
+      "events": [
+        {"kind":"roles","phase":"deal","day_number":0,"actor_seat":null,"target_seats":[],"text":null,"metadata":{"roles":{"1":"don","2":"sheriff","3":"mafia","4":"mafia","5":"peace","6":"peace","7":"peace","8":"peace","9":"peace","10":"peace"},"previous_roles":{"1":null,"2":null,"3":null,"4":null,"5":null,"6":null,"7":null,"8":null,"9":null,"10":null}}}
+      ]
+    },
+    {
+      "action": {"type":"start_vote"},
+      "events": [
+        {"kind":"speaker","phase":"day","day_number":0,"actor_seat":null,"target_seats":[],"text":null,"metadata":{}},
+        {"kind":"vote_skipped","phase":"day","day_number":0,"actor_seat":null,"target_seats":[],"text":null,"metadata":{"reason":"no_candidates"}}
+      ]
+    },
+    {
+      "action": {"type":"shoot","seats":[2]},
+      "events": [
+        {"kind":"shot","phase":"night","day_number":0,"actor_seat":null,"target_seats":[2],"text":null,"metadata":{}},
+        {"kind":"player_left","phase":"night","day_number":0,"actor_seat":null,"target_seats":[2],"text":null,"metadata":{"reason":"killed"}}
+      ],
+      "state": {
+        "stage": "night_don"
+      }
+    },
+    {
+      "action": {"type":"don_check","seats":[2]},
+      "events": [
+        {"kind":"don_check","phase":"night","day_number":0,"actor_seat":1,"target_seats":[2],"text":null,"metadata":{"result":"sheriff"}}
+      ]
+    },
+    {
+      "action": {"type":"sheriff_check","seats":[1]},
+      "events": [
+        {"kind":"sheriff_check","phase":"night","day_number":0,"actor_seat":2,"target_seats":[1],"text":null,"metadata":{"result":"black"}},
+        {"kind":"night_closed","phase":"night","day_number":0,"actor_seat":null,"target_seats":[],"text":null,"metadata":{}}
+      ],
+      "state": {
+        "stage": "best_move",
+        "leaving": [2]
+      }
+    },
+    {
+      "action": {"type":"best_move","seats":[1,3,4]},
+      "events": [
+        {"kind":"best_move","phase":"day","day_number":1,"actor_seat":2,"target_seats":[1,3,4],"text":null,"metadata":{}}
+      ]
+    },
+    {
+      "action": {"type":"finish_leaving"},
+      "events": [
+        {"kind":"leaving_closed","phase":"day","day_number":1,"actor_seat":2,"target_seats":[],"text":null,"metadata":{}}
+      ]
+    },
+    {
+      "action": {"type":"start_vote"},
+      "events": [
+        {"kind":"speaker","phase":"day","day_number":1,"actor_seat":null,"target_seats":[],"text":null,"metadata":{}},
+        {"kind":"vote_skipped","phase":"day","day_number":1,"actor_seat":null,"target_seats":[],"text":null,"metadata":{"reason":"no_candidates"}}
+      ]
+    },
+    {
+      "action": {"type":"shoot","seats":[1]},
+      "events": [
+        {"kind":"shot","phase":"night","day_number":1,"actor_seat":null,"target_seats":[1],"text":null,"metadata":{}},
+        {"kind":"player_left","phase":"night","day_number":1,"actor_seat":null,"target_seats":[1],"text":null,"metadata":{"reason":"killed"}}
+      ],
+      "state": {
+        "stage": "night_don"
+      }
+    },
+    {
+      "action": {"type":"don_check","seats":[5]},
+      "events": [
+        {"kind":"don_check","phase":"night","day_number":1,"actor_seat":1,"target_seats":[5],"text":null,"metadata":{"result":"not_sheriff"}},
+        {"kind":"night_closed","phase":"night","day_number":1,"actor_seat":null,"target_seats":[],"text":null,"metadata":{}}
+      ],
+      "state": {
+        "stage": "leaving",
+        "day": 2,
+        "leaving": [1]
+      }
+    }
+  ],
+  "state": {
+    "stage": "leaving",
+    "day": 2,
+    "speaker": null,
+    "first_speaker": 4,
+    "candidates": [],
+    "nominated_by": {},
+    "round": null,
+    "leaving": [1],
+    "no_vote_day": null,
+    "alive": [3,4,5,6,7,8,9,10],
+    "out": {"1":{"reason":"killed","sanction":null},"2":{"reason":"killed","sanction":null}},
+    "fouls": {},
+    "tech": {},
+    "roles": {"1":"don","2":"sheriff","3":"mafia","4":"mafia","5":"peace","6":"peace","7":"peace","8":"peace","9":"peace","10":"peace"},
+    "zero_departures": [],
+    "pending_result": null,
+    "draw_suggested": false,
+    "deal": {"mode":null,"shot":null,"sheriff":null,"text":null},
+    "result": null
+  }
+}

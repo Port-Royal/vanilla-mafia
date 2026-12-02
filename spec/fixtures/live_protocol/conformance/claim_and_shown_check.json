@@ -1,0 +1,159 @@
+{
+  "schema_version": 1,
+  "rules_version": 1,
+  "title": "Claims, shown checks and other speech moves, by the speaker or another player",
+  "rules": "A move on a speech belongs to the speaker unless the judge names another living player as actor; speech_seat keeps whose speech it was. A claim names sheriff or don. A shown check writes one event per checked seat with its result (red, black, sheriff, not_sheriff), never the player's own seat. Players 1..10, no roles on the form. The roles are dealt as don 1, mafia 3 and 4, sheriff 2.",
+  "players": [
+    {"seat":1,"role_code":null},
+    {"seat":2,"role_code":null},
+    {"seat":3,"role_code":null},
+    {"seat":4,"role_code":null},
+    {"seat":5,"role_code":null},
+    {"seat":6,"role_code":null},
+    {"seat":7,"role_code":null},
+    {"seat":8,"role_code":null},
+    {"seat":9,"role_code":null},
+    {"seat":10,"role_code":null}
+  ],
+  "steps": [
+    {
+      "action": {"type":"finish_deal"},
+      "events": [
+        {"kind":"deal","phase":"deal","day_number":0,"actor_seat":null,"target_seats":[],"text":null,"metadata":{"mode":null,"shot":null}}
+      ]
+    },
+    {
+      "action": {"type":"assign_roles","seats":[1,3,4,2]},
+      "events": [
+        {"kind":"roles","phase":"deal","day_number":0,"actor_seat":null,"target_seats":[],"text":null,"metadata":{"roles":{"1":"don","2":"sheriff","3":"mafia","4":"mafia","5":"peace","6":"peace","7":"peace","8":"peace","9":"peace","10":"peace"},"previous_roles":{"1":null,"2":null,"3":null,"4":null,"5":null,"6":null,"7":null,"8":null,"9":null,"10":null}}}
+      ]
+    },
+    {
+      "action": {"type":"claim","role":"sheriff"},
+      "events": [
+        {"kind":"claim","phase":"day","day_number":0,"actor_seat":1,"target_seats":[],"text":null,"metadata":{"role":"sheriff","speech_seat":1}}
+      ]
+    },
+    {
+      "action": {"type":"shown_check","checks":[{"seat":3,"result":"black"},{"seat":7,"result":"red"}]},
+      "events": [
+        {"kind":"shown_check","phase":"day","day_number":0,"actor_seat":1,"target_seats":[3],"text":null,"metadata":{"result":"black","speech_seat":1}},
+        {"kind":"shown_check","phase":"day","day_number":0,"actor_seat":1,"target_seats":[7],"text":null,"metadata":{"result":"red","speech_seat":1}}
+      ]
+    },
+    {
+      "action": {"type":"claim","role":"don","actor":4},
+      "events": [
+        {"kind":"claim","phase":"day","day_number":0,"actor_seat":4,"target_seats":[],"text":null,"metadata":{"role":"don","speech_seat":1}}
+      ]
+    },
+    {
+      "action": {"type":"shown_check","actor":4,"checks":[{"seat":2,"result":"not_sheriff"}]},
+      "events": [
+        {"kind":"shown_check","phase":"day","day_number":0,"actor_seat":4,"target_seats":[2],"text":null,"metadata":{"result":"not_sheriff","speech_seat":1}}
+      ]
+    },
+    {
+      "action": {"type":"claim","role":"mafia"},
+      "error": "role_required"
+    },
+    {
+      "action": {"type":"shown_check","checks":[]},
+      "error": "checks_required"
+    },
+    {
+      "action": {"type":"shown_check","checks":[{"seat":1,"result":"red"}]},
+      "error": "own_check"
+    },
+    {
+      "action": {"type":"shown_check","checks":[{"seat":3,"result":"red"},{"seat":3,"result":"black"}]},
+      "error": "check_twice"
+    },
+    {
+      "action": {"type":"shown_check","checks":[{"seat":3,"result":"peace"}]},
+      "error": "result_required"
+    },
+    {
+      "action": {"type":"suspect","seats":[3,4,3]},
+      "events": [
+        {"kind":"suspect","phase":"day","day_number":0,"actor_seat":1,"target_seats":[3,4],"text":null,"metadata":{"speech_seat":1}}
+      ]
+    },
+    {
+      "action": {"type":"red","seats":[2],"actor":6},
+      "events": [
+        {"kind":"red","phase":"day","day_number":0,"actor_seat":6,"target_seats":[2],"text":null,"metadata":{"speech_seat":1}}
+      ]
+    },
+    {
+      "action": {"type":"team","seats":[3,4]},
+      "events": [
+        {"kind":"team","phase":"day","day_number":0,"actor_seat":1,"target_seats":[3,4],"text":null,"metadata":{"speech_seat":1}}
+      ]
+    },
+    {
+      "action": {"type":"check_request","seats":[8]},
+      "events": [
+        {"kind":"check_request","phase":"day","day_number":0,"actor_seat":1,"target_seats":[8],"text":null,"metadata":{"speech_seat":1}}
+      ]
+    },
+    {
+      "action": {"type":"note","text":"1 pauses"},
+      "events": [
+        {"kind":"note","phase":"day","day_number":0,"actor_seat":1,"target_seats":[],"text":"1 pauses","metadata":{}}
+      ]
+    },
+    {
+      "action": {"type":"note","text":" "},
+      "error": "text_required"
+    },
+    {
+      "action": {"type":"next_speaker"},
+      "events": [
+        {"kind":"speaker","phase":"day","day_number":0,"actor_seat":2,"target_seats":[],"text":null,"metadata":{}}
+      ]
+    },
+    {
+      "action": {"type":"remove_player","seats":[5]},
+      "events": [
+        {"kind":"player_left","phase":"day","day_number":0,"actor_seat":null,"target_seats":[5],"text":null,"metadata":{"reason":"removed"}}
+      ]
+    },
+    {
+      "action": {"type":"claim","role":"sheriff","actor":5},
+      "error": "not_alive"
+    },
+    {
+      "action": {"type":"check_request","seats":[5]},
+      "events": [
+        {"kind":"check_request","phase":"day","day_number":0,"actor_seat":2,"target_seats":[5],"text":null,"metadata":{"speech_seat":2}}
+      ],
+      "state": {
+        "speaker": 2,
+        "alive": [1,2,3,4,6,7,8,9,10],
+        "no_vote_day": 0
+      }
+    }
+  ],
+  "state": {
+    "stage": "speech",
+    "day": 0,
+    "speaker": 2,
+    "first_speaker": 1,
+    "candidates": [],
+    "nominated_by": {},
+    "round": null,
+    "leaving": [],
+    "no_vote_day": 0,
+    "alive": [1,2,3,4,6,7,8,9,10],
+    "out": {"5":{"reason":"removed","sanction":null}},
+    "fouls": {},
+    "tech": {},
+    "roles": {"1":"don","2":"sheriff","3":"mafia","4":"mafia","5":"peace","6":"peace","7":"peace","8":"peace","9":"peace","10":"peace"},
+    "zero_departures": [5],
+    "pending_result": null,
+    "draw_suggested": false,
+    "deal": {"mode":null,"shot":null,"sheriff":null,"text":null},
+    "result": null
+  }
+}

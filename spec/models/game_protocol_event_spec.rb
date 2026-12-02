@@ -36,6 +36,19 @@ RSpec.describe GameProtocolEvent do
     expect(described_class::PHASES).to eq(%w[deal day night])
   end
 
+  # machine.js exports the same number and Vitest checks it against the same fixtures.
+  describe "RULES_VERSION" do
+    let(:fixtures) { Rails.root.glob("spec/fixtures/live_protocol/conformance/*.json") }
+
+    it "has conformance fixtures to check against" do
+      expect(fixtures).not_to be_empty
+    end
+
+    it "is the rules version of every conformance fixture" do
+      expect(fixtures.map { |path| JSON.parse(path.read)["rules_version"] }.uniq).to eq([ described_class::RULES_VERSION ])
+    end
+  end
+
   describe "the field an error lands on" do
     before { event.valid? }
 

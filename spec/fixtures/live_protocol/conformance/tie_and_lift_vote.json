@@ -1,0 +1,175 @@
+{
+  "schema_version": 1,
+  "rules_version": 1,
+  "title": "Tie, repeat vote, and a lift vote that sends both leaders out",
+  "rules": "Rules 4.4.13 and 4.4.13.3: a tie leads to a repeat vote among the leaders; when the repeat ties with the same number of candidates, the lift vote decides: a majority of the living sends all leaders out. Two players leaving in the zero circle means the best move of the first night is recorded without points (6.11.4). Players 1..10, no roles on the form. The roles are dealt as don 1, mafia 3 and 4, sheriff 2.",
+  "players": [
+    {"seat":1,"role_code":null},
+    {"seat":2,"role_code":null},
+    {"seat":3,"role_code":null},
+    {"seat":4,"role_code":null},
+    {"seat":5,"role_code":null},
+    {"seat":6,"role_code":null},
+    {"seat":7,"role_code":null},
+    {"seat":8,"role_code":null},
+    {"seat":9,"role_code":null},
+    {"seat":10,"role_code":null}
+  ],
+  "steps": [
+    {
+      "action": {"type":"finish_deal"},
+      "events": [
+        {"kind":"deal","phase":"deal","day_number":0,"actor_seat":null,"target_seats":[],"text":null,"metadata":{"mode":null,"shot":null}}
+      ]
+    },
+    {
+      "action": {"type":"assign_roles","seats":[1,3,4,2]},
+      "events": [
+        {"kind":"roles","phase":"deal","day_number":0,"actor_seat":null,"target_seats":[],"text":null,"metadata":{"roles":{"1":"don","2":"sheriff","3":"mafia","4":"mafia","5":"peace","6":"peace","7":"peace","8":"peace","9":"peace","10":"peace"},"previous_roles":{"1":null,"2":null,"3":null,"4":null,"5":null,"6":null,"7":null,"8":null,"9":null,"10":null}}}
+      ]
+    },
+    {
+      "action": {"type":"set_speaker","seats":[1]},
+      "events": [
+        {"kind":"speaker","phase":"day","day_number":0,"actor_seat":1,"target_seats":[],"text":null,"metadata":{}}
+      ]
+    },
+    {
+      "action": {"type":"nominate","seats":[5]},
+      "events": [
+        {"kind":"nominate","phase":"day","day_number":0,"actor_seat":1,"target_seats":[5],"text":null,"metadata":{}}
+      ]
+    },
+    {
+      "action": {"type":"set_speaker","seats":[2]},
+      "events": [
+        {"kind":"speaker","phase":"day","day_number":0,"actor_seat":2,"target_seats":[],"text":null,"metadata":{}}
+      ]
+    },
+    {
+      "action": {"type":"nominate","seats":[6]},
+      "events": [
+        {"kind":"nominate","phase":"day","day_number":0,"actor_seat":2,"target_seats":[6],"text":null,"metadata":{}}
+      ]
+    },
+    {
+      "action": {"type":"start_vote"},
+      "events": [
+        {"kind":"speaker","phase":"day","day_number":0,"actor_seat":null,"target_seats":[],"text":null,"metadata":{}}
+      ]
+    },
+    {
+      "action": {"type":"vote_for","seats":[1,2,3,4,5]},
+      "events": [
+        {"kind":"vote","phase":"day","day_number":0,"actor_seat":null,"target_seats":[5],"text":null,"metadata":{"voters":[1,2,3,4,5],"auto":[]}},
+        {"kind":"vote","phase":"day","day_number":0,"actor_seat":null,"target_seats":[6],"text":null,"metadata":{"voters":[6,7,8,9,10],"auto":[6,7,8,9,10]}},
+        {"kind":"round_closed","phase":"day","day_number":0,"actor_seat":null,"target_seats":[5,6],"text":null,"metadata":{"outcome":"repeat","leaders":[5,6]}}
+      ],
+      "state": {
+        "stage": "vote",
+        "round": {"type":"repeat","candidates":[5,6],"votes":{}}
+      }
+    },
+    {
+      "action": {"type":"vote_for","seats":[1,2,3,4,5]},
+      "events": [
+        {"kind":"vote","phase":"day","day_number":0,"actor_seat":null,"target_seats":[5],"text":null,"metadata":{"voters":[1,2,3,4,5],"auto":[]}},
+        {"kind":"vote","phase":"day","day_number":0,"actor_seat":null,"target_seats":[6],"text":null,"metadata":{"voters":[6,7,8,9,10],"auto":[6,7,8,9,10]}},
+        {"kind":"round_closed","phase":"day","day_number":0,"actor_seat":null,"target_seats":[5,6],"text":null,"metadata":{"outcome":"lift","leaders":[5,6]}}
+      ],
+      "state": {
+        "stage": "vote",
+        "round": {"type":"lift","candidates":[5,6],"votes":{}}
+      }
+    },
+    {
+      "action": {"type":"vote_for","seats":[1,2,3,4,5,7]},
+      "events": [
+        {"kind":"vote","phase":"day","day_number":0,"actor_seat":null,"target_seats":[5,6],"text":null,"metadata":{"voters":[1,2,3,4,5,7],"auto":[],"lift":true}},
+        {"kind":"round_closed","phase":"day","day_number":0,"actor_seat":null,"target_seats":[5,6],"text":null,"metadata":{"outcome":"leave","leaders":[5,6]}},
+        {"kind":"player_left","phase":"day","day_number":0,"actor_seat":null,"target_seats":[5],"text":null,"metadata":{"reason":"voted"}},
+        {"kind":"player_left","phase":"day","day_number":0,"actor_seat":null,"target_seats":[6],"text":null,"metadata":{"reason":"voted"}}
+      ],
+      "state": {
+        "stage": "leaving",
+        "leaving": [5,6],
+        "alive": [1,2,3,4,7,8,9,10],
+        "zero_departures": [5,6]
+      }
+    },
+    {
+      "action": {"type":"will","text":"1 and 3 black"},
+      "events": [
+        {"kind":"will","phase":"day","day_number":0,"actor_seat":5,"target_seats":[],"text":"1 and 3 black","metadata":{"sheriff":null,"wheel":null,"red":[],"black":[]}}
+      ]
+    },
+    {
+      "action": {"type":"finish_leaving"},
+      "events": [
+        {"kind":"leaving_closed","phase":"day","day_number":0,"actor_seat":5,"target_seats":[],"text":null,"metadata":{}}
+      ]
+    },
+    {
+      "action": {"type":"finish_leaving"},
+      "events": [
+        {"kind":"leaving_closed","phase":"day","day_number":0,"actor_seat":6,"target_seats":[],"text":null,"metadata":{}}
+      ]
+    },
+    {
+      "action": {"type":"shoot","seats":[8]},
+      "events": [
+        {"kind":"shot","phase":"night","day_number":0,"actor_seat":null,"target_seats":[8],"text":null,"metadata":{}},
+        {"kind":"player_left","phase":"night","day_number":0,"actor_seat":null,"target_seats":[8],"text":null,"metadata":{"reason":"killed"}}
+      ]
+    },
+    {
+      "action": {"type":"don_check"},
+      "events": [
+        {"kind":"don_check","phase":"night","day_number":0,"actor_seat":1,"target_seats":[],"text":null,"metadata":{"result":null}}
+      ]
+    },
+    {
+      "action": {"type":"sheriff_check"},
+      "events": [
+        {"kind":"sheriff_check","phase":"night","day_number":0,"actor_seat":2,"target_seats":[],"text":null,"metadata":{"result":null}},
+        {"kind":"night_closed","phase":"night","day_number":0,"actor_seat":null,"target_seats":[],"text":null,"metadata":{}}
+      ]
+    },
+    {
+      "action": {"type":"best_move","seats":[1,3,4]},
+      "events": [
+        {"kind":"best_move","phase":"day","day_number":1,"actor_seat":8,"target_seats":[1,3,4],"text":null,"metadata":{"no_points":true}}
+      ],
+      "state": {
+        "stage": "leaving"
+      }
+    },
+    {
+      "action": {"type":"finish_leaving"},
+      "events": [
+        {"kind":"leaving_closed","phase":"day","day_number":1,"actor_seat":8,"target_seats":[],"text":null,"metadata":{}}
+      ]
+    }
+  ],
+  "state": {
+    "stage": "speech",
+    "day": 1,
+    "speaker": 2,
+    "first_speaker": 2,
+    "candidates": [],
+    "nominated_by": {},
+    "round": null,
+    "leaving": [],
+    "no_vote_day": null,
+    "alive": [1,2,3,4,7,9,10],
+    "out": {"5":{"reason":"voted","sanction":null},"6":{"reason":"voted","sanction":null},"8":{"reason":"killed","sanction":null}},
+    "fouls": {},
+    "tech": {},
+    "roles": {"1":"don","2":"sheriff","3":"mafia","4":"mafia","5":"peace","6":"peace","7":"peace","8":"peace","9":"peace","10":"peace"},
+    "zero_departures": [5,6],
+    "pending_result": null,
+    "draw_suggested": false,
+    "deal": {"mode":null,"shot":null,"sheriff":null,"text":null},
+    "result": null
+  }
+}
