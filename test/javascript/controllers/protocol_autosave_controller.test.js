@@ -1,5 +1,6 @@
 import { Application } from "@hotwired/stimulus"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { teardown } from "../support/stimulus.js"
 import ProtocolAutosaveController from "../../../app/javascript/controllers/protocol_autosave_controller.js"
 
 describe("ProtocolAutosaveController", () => {
@@ -41,11 +42,8 @@ describe("ProtocolAutosaveController", () => {
     await Promise.resolve()
   })
 
-  // Application.stop() leaves controllers connected, so the element goes first to let them remove their listeners.
-  afterEach(async () => {
-    document.body.innerHTML = ""
-    await Promise.resolve()
-    application.stop()
+  afterEach(() => {
+    teardown(application)
     vi.unstubAllGlobals()
     vi.useRealTimers()
   })

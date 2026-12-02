@@ -1,5 +1,6 @@
 import { Application } from "@hotwired/stimulus"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { teardown } from "../support/stimulus.js"
 import SlugSuggestController from "../../../app/javascript/controllers/slug_suggest_controller.js"
 
 describe("SlugSuggestController", () => {
@@ -29,8 +30,7 @@ describe("SlugSuggestController", () => {
   })
 
   afterEach(() => {
-    application.stop()
-    document.body.innerHTML = ""
+    teardown(application)
   })
 
   it("lowercases the text and joins words with a dash", () => {

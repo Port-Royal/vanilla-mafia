@@ -1,5 +1,6 @@
 import { Application } from "@hotwired/stimulus"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { teardown } from "../support/stimulus.js"
 
 const cable = vi.hoisted(() => ({ create: null, unsubscribe: null, callbacks: null, params: null }))
 
@@ -37,8 +38,7 @@ describe("TableOverlayController", () => {
   })
 
   afterEach(() => {
-    if (application) application.stop()
-    document.body.innerHTML = ""
+    if (application) teardown(application)
   })
 
   describe("with a game on screen", () => {

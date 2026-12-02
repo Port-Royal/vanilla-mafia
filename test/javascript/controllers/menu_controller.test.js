@@ -1,5 +1,6 @@
 import { Application } from "@hotwired/stimulus"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { teardown } from "../support/stimulus.js"
 import MenuController from "../../../app/javascript/controllers/menu_controller.js"
 
 const menuMarkup = (name) => `
@@ -45,8 +46,7 @@ describe("MenuController", () => {
   })
 
   afterEach(() => {
-    application.stop()
-    document.body.innerHTML = ""
+    teardown(application)
   })
 
   describe("toggle", () => {

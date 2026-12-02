@@ -1,5 +1,6 @@
 import { Application } from "@hotwired/stimulus"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { teardown } from "../support/stimulus.js"
 import ClipboardController from "../../../app/javascript/controllers/clipboard_controller.js"
 
 describe("ClipboardController", () => {
@@ -27,8 +28,7 @@ describe("ClipboardController", () => {
   })
 
   afterEach(() => {
-    application.stop()
-    document.body.innerHTML = ""
+    teardown(application)
     vi.useRealTimers()
   })
 

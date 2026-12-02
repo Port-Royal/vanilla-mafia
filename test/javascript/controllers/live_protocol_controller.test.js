@@ -1,5 +1,6 @@
 import { Application } from "@hotwired/stimulus"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { teardown } from "../support/stimulus.js"
 import LiveProtocolController from "../../../app/javascript/controllers/live_protocol_controller.js"
 import { decide, replay } from "../../../app/javascript/live_protocol/machine.js"
 import { emptyUi } from "../../../app/javascript/live_protocol/console.js"
@@ -13,15 +14,6 @@ const events = journal(actions)
 
 class TestController extends LiveProtocolController {
   get textsValue() { return texts }
-}
-
-// Application#stop leaves connected controllers in place, with their listeners on document and
-// window, so a controller from an earlier example would still answer the keys of the next one.
-// Unloading the identifier disconnects each controller before the application stops.
-const teardown = (application) => {
-  application.unload("live-protocol")
-  application.stop()
-  document.body.innerHTML = ""
 }
 
 describe("LiveProtocolController scroll positions", () => {

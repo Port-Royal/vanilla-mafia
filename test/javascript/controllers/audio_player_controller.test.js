@@ -1,5 +1,6 @@
 import { Application } from "@hotwired/stimulus"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { teardown } from "../support/stimulus.js"
 import AudioPlayerController from "../../../app/javascript/controllers/audio_player_controller.js"
 
 describe("AudioPlayerController", () => {
@@ -46,8 +47,7 @@ describe("AudioPlayerController", () => {
   })
 
   afterEach(() => {
-    application.stop()
-    document.body.innerHTML = ""
+    teardown(application)
     delete navigator.mediaSession
     vi.unstubAllGlobals()
     vi.useRealTimers()
