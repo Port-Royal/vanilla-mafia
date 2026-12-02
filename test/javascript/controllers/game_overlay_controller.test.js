@@ -788,10 +788,12 @@ describe("GameOverlayController OBS scene of the technical pause", () => {
 
   beforeEach(() => {
     vi.useFakeTimers()
+    let program = "Камера"
     window.obsstudio = {
       getControlLevel: vi.fn((callback) => callback(4)),
-      getScenes: vi.fn((callback) => callback(["День", "Голосование", "Итоги", "Пауза"])),
-      setCurrentScene: vi.fn()
+      getScenes: vi.fn((callback) => callback(["День", "Голосование", "Итоги", "Пауза", "Камера"])),
+      getCurrentScene: vi.fn((callback) => callback({ name: program })),
+      setCurrentScene: vi.fn((name) => { program = name })
     }
   })
 
@@ -906,6 +908,59 @@ describe("GameOverlayController OBS scene of the technical pause", () => {
 
     it("switches to it during the pause", () => {
       expect(scenes()).toEqual(["Пауза"])
+    })
+
+    it("switches back to the scene from before the pause when the pause ends", () => {
+      receive({ scope: "host_state", ...day })
+
+      expect(scenes()).toEqual(["Пауза", "Камера"])
+    })
+
+    it("switches back to the scene from before the pause once the pause is older than ninety seconds", () => {
+      vi.advanceTimersByTime(90250)
+
+      expect(scenes()).toEqual(["Пауза", "Камера"])
+    })
+
+    it("does not switch again on later host states and journal phases", () => {
+      receive({ scope: "host_state", ...day })
+      vi.advanceTimersByTime(90250)
+      receive({ scope: "phase", phase: "voting" })
+      receive({ scope: "host_state", ...day })
+
+      expect(scenes()).toEqual(["Пауза", "Камера"])
+    })
+
+    it("switches back to the scene from before the pause after a reload during it", async () => {
+      teardown(application)
+      await mount({ search: "?scene_pause=Пауза", hostState: { ...pause, age_ms: 1000 } })
+      receive({ scope: "host_state", ...day })
+
+      expect(scenes()).toEqual(["Пауза", "Камера"])
+    })
+
+    it("keeps the scene from before the pause under this game", () => {
+      expect(window.localStorage.getItem("obs-scene-before-pause:7")).toBe("Камера")
+    })
+  })
+
+  describe("when the URL names the pause scene and a scene of another phase", () => {
+    beforeEach(async () => {
+      await mount({ search: "?scene_voting=Голосование&scene_pause=Пауза" })
+      receive({ scope: "host_state", ...pause })
+    })
+
+    it("switches to the scene of the journal phase reached during the pause", () => {
+      receive({ scope: "phase", phase: "voting" })
+      receive({ scope: "host_state", ...day })
+
+      expect(scenes()).toEqual(["Пауза", "Голосование"])
+    })
+
+    it("switches back to the scene from before the pause in a phase without a scene", () => {
+      receive({ scope: "host_state", ...day })
+
+      expect(scenes()).toEqual(["Пауза", "Камера"])
     })
   })
 

@@ -139,7 +139,8 @@ export default class extends Controller {
     if (!mapping) return
     this.sceneSwitcher = new ObsSceneSwitcher(mapping, {
       obs: window.obsstudio,
-      memory: rememberedPhase(`obs-scene-phase:${this.gameIdValue}`)
+      memory: rememberedPhase(`obs-scene-phase:${this.gameIdValue}`),
+      sceneBeforePause: rememberedPhase(`obs-scene-before-pause:${this.gameIdValue}`)
     })
     this.showScene()
   }
