@@ -1,5 +1,6 @@
 import { Application } from "@hotwired/stimulus"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { stopApplication, teardown } from "../support/stimulus.js"
 import GameOverlayController from "../../../app/javascript/controllers/game_overlay_controller.js"
 
 const cable = vi.hoisted(() => ({ params: null, callbacks: null }))
@@ -45,8 +46,7 @@ describe("GameOverlayController role hiding", () => {
   })
 
   afterEach(() => {
-    application.stop()
-    document.body.innerHTML = ""
+    teardown(application)
   })
 
   describe("when hide_roles turns on", () => {
@@ -147,8 +147,7 @@ describe("GameOverlayController name fitting", () => {
   })
 
   afterEach(() => {
-    application.stop()
-    document.body.innerHTML = ""
+    teardown(application)
     delete document.fonts
     delete Range.prototype.getBoundingClientRect
   })
@@ -220,7 +219,7 @@ describe("GameOverlayController name fitting", () => {
 
   describe("when the web font finishes loading", () => {
     it("fits the names again once it is ready", async () => {
-      application.stop()
+      stopApplication(application)
       let fontsLoaded
       Object.defineProperty(document, "fonts", { configurable: true, value: { ready: new Promise((resolve) => { fontsLoaded = resolve }) } })
       await start()
@@ -256,8 +255,7 @@ describe("GameOverlayController nominees", () => {
   })
 
   afterEach(() => {
-    application.stop()
-    document.body.innerHTML = ""
+    teardown(application)
   })
 
   it("lists the seats in order in their team's colour", () => {
@@ -307,7 +305,7 @@ describe("GameOverlayController nominees", () => {
   })
 
   it("starts from what the page rendered", async () => {
-    application.stop()
+    stopApplication(application)
     document.getElementById("game-overlay").dataset.gameOverlayNomineesValue = "[3]"
     application = Application.start()
     application.register("game-overlay", GameOverlayController)
@@ -346,8 +344,7 @@ describe("GameOverlayController night block", () => {
   })
 
   afterEach(() => {
-    application.stop()
-    document.body.innerHTML = ""
+    teardown(application)
   })
 
   const checks = [{ night: 1, kind: "don", target_seat: 2, result: "sheriff" }, { night: 2, kind: "don", target_seat: null, result: null }, { night: 1, kind: "sheriff", target_seat: 4, result: "black" }]
@@ -419,7 +416,7 @@ describe("GameOverlayController night block", () => {
   })
 
   it("starts from what the page rendered", async () => {
-    application.stop()
+    stopApplication(application)
     document.getElementById("game-overlay").dataset.gameOverlayShotsValue = JSON.stringify([{ night: 1, target_seat: 5, team: null }])
     application = Application.start()
     application.register("game-overlay", GameOverlayController)
@@ -450,8 +447,7 @@ describe("GameOverlayController role badge colours", () => {
   })
 
   afterEach(() => {
-    application.stop()
-    document.body.innerHTML = ""
+    teardown(application)
   })
 
   it("marks the badge with its role", () => {
@@ -506,8 +502,7 @@ describe("GameOverlayController fouls", () => {
   })
 
   afterEach(() => {
-    application.stop()
-    document.body.innerHTML = ""
+    teardown(application)
   })
 
   it("draws a foul bar per foul, then a tech bar per technical foul", () => {
@@ -555,8 +550,7 @@ describe("GameOverlayController info block", () => {
   })
 
   afterEach(() => {
-    application.stop()
-    document.body.innerHTML = ""
+    teardown(application)
   })
 
   describe("when the judge is set", () => {
@@ -686,8 +680,7 @@ describe("GameOverlayController OBS scenes", () => {
   })
 
   afterEach(() => {
-    application.stop()
-    document.body.innerHTML = ""
+    teardown(application)
     delete window.obsstudio
     window.localStorage.clear()
     window.history.replaceState({}, "", "/")
@@ -781,8 +774,7 @@ describe("GameOverlayController reconnection", () => {
   })
 
   afterEach(() => {
-    application.stop()
-    document.body.innerHTML = ""
+    teardown(application)
   })
 
   it("does not reload on the first connection", () => {

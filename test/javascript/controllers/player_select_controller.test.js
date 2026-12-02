@@ -1,5 +1,6 @@
 import { Application } from "@hotwired/stimulus"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { teardown } from "../support/stimulus.js"
 import PlayerSelectController from "../../../app/javascript/controllers/player_select_controller.js"
 
 describe("PlayerSelectController", () => {
@@ -46,8 +47,7 @@ describe("PlayerSelectController", () => {
   })
 
   afterEach(() => {
-    application.stop()
-    document.body.innerHTML = ""
+    teardown(application)
   })
 
   describe("when the arrow key opens the menu", () => {

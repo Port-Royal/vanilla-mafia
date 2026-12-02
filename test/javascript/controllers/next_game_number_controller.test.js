@@ -1,5 +1,6 @@
 import { Application } from "@hotwired/stimulus"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { teardown } from "../support/stimulus.js"
 import NextGameNumberController from "../../../app/javascript/controllers/next_game_number_controller.js"
 
 const reply = (body, ok = true) => Promise.resolve({ ok, json: () => Promise.resolve(body) })
@@ -47,9 +48,8 @@ describe("NextGameNumberController", () => {
   })
 
   afterEach(() => {
-    application.stop()
+    teardown(application)
     vi.unstubAllGlobals()
-    document.body.innerHTML = ""
   })
 
   describe("on load", () => {

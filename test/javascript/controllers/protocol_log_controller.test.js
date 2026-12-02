@@ -1,5 +1,6 @@
 import { Application } from "@hotwired/stimulus"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { teardown } from "../support/stimulus.js"
 import ProtocolLogController from "../../../app/javascript/controllers/protocol_log_controller.js"
 import { decide, replay } from "../../../app/javascript/live_protocol/machine.js"
 
@@ -35,8 +36,7 @@ describe("ProtocolLogController", () => {
   })
 
   afterEach(() => {
-    application.stop()
-    document.body.innerHTML = ""
+    teardown(application)
   })
 
   it("shows the log of the game with nobody highlighted", () => {
