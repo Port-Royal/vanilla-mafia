@@ -841,6 +841,113 @@ RSpec.describe "Judge::Protocols" do
       end
     end
 
+    context "with the live protocol log" do
+      let(:log) { response.parsed_body.at_css("#protocol-live-log") }
+      let(:log_data) { log.at_css("[data-controller='protocol-log']") }
+
+      before { sign_in admin }
+
+      context "when the game is finished and has events" do
+        let_it_be(:logged_game) { create(:game, result: "peace_victory") }
+        let_it_be(:seated) { create(:game_participation, game: logged_game, player: player, seat: 4, role: nil) }
+        let_it_be(:nomination) { create(:game_protocol_event, game: logged_game, position: 2, kind: "nominate", actor_seat: 4, target_seats: [ 6 ]) }
+        let_it_be(:note) { create(:game_protocol_event, game: logged_game, position: 1, kind: "note", actor_seat: 4) }
+
+        before { get edit_judge_protocol_path(logged_game) }
+
+        it "shows the block under the protocol form" do
+          expect(response.parsed_body.css("form + #protocol-live-log")).to be_present
+        end
+
+        it "titles the block" do
+          expect(log.at_css("h2").text.strip).to eq(I18n.t("live_protocols.screen.review.title"))
+        end
+
+        it "passes the events in position order" do
+          expect(JSON.parse(log_data["data-protocol-log-events-value"]).pluck("kind")).to eq(%w[note nominate])
+        end
+
+        it "passes the seated players" do
+          expect(JSON.parse(log_data["data-protocol-log-players-value"]))
+            .to eq([ { "seat" => 4, "name" => "Тестовый", "role_code" => nil, "status" => "alive" } ])
+        end
+
+        it "passes the screen texts with the summary" do
+          expect(JSON.parse(log_data["data-protocol-log-texts-value"]).dig("summary", "pick"))
+            .to eq(I18n.t("live_protocols.screen.summary.pick"))
+        end
+      end
+
+      context "when the game is finished without events" do
+        let_it_be(:quiet_game) { create(:game, result: "draw") }
+
+        before { get edit_judge_protocol_path(quiet_game) }
+
+        it "leaves the block out" do
+          expect(log).to be_nil
+        end
+      end
+
+      context "when the game is in progress with events" do
+        let_it_be(:running_game) { create(:game, result: "in_progress") }
+        let_it_be(:running_event) { create(:game_protocol_event, game: running_game, position: 1) }
+
+        before { get edit_judge_protocol_path(running_game) }
+
+        it "leaves the block out" do
+          expect(log).to be_nil
+        end
+      end
+
+      context "when saving the finished game fails" do
+        let_it_be(:failing_game) { create(:game, result: "mafia_victory") }
+        let_it_be(:failing_event) { create(:game_protocol_event, game: failing_game, position: 1) }
+
+        before do
+          patch judge_protocol_path(failing_game), params: {
+            game: { game_number: "", played_on: "2025-01-01", result: "mafia_victory", competition_id: competition.id },
+            participations: valid_participations_params
+          }
+        end
+
+        it "keeps the block on the form shown again" do
+          expect(log).to be_present
+        end
+      end
+
+      context "when saving a finished result for a running game fails" do
+        let_it_be(:still_running_game) { create(:game, result: "in_progress") }
+        let_it_be(:running_event) { create(:game_protocol_event, game: still_running_game, position: 1) }
+
+        before do
+          patch judge_protocol_path(still_running_game), params: {
+            game: { game_number: "", played_on: "2025-01-01", result: "mafia_victory", competition_id: competition.id },
+            participations: valid_participations_params
+          }
+        end
+
+        it "leaves the block out, since the game is still running" do
+          expect(log).to be_nil
+        end
+      end
+
+      context "when reopening a finished game fails to save" do
+        let_it_be(:reopened_game) { create(:game, result: "mafia_victory") }
+        let_it_be(:reopened_event) { create(:game_protocol_event, game: reopened_game, position: 1) }
+
+        before do
+          patch judge_protocol_path(reopened_game), params: {
+            game: { game_number: "", played_on: "2025-01-01", result: "in_progress", competition_id: competition.id },
+            participations: valid_participations_params
+          }
+        end
+
+        it "keeps the block, since the game is still finished" do
+          expect(log).to be_present
+        end
+      end
+    end
+
     context "with a saved game number" do
       let(:saved_game) { create(:game) }
 

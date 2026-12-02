@@ -18,3 +18,14 @@ export function stageLabel({ phase, day_number: day }, texts) {
   if (phase === "night") return fill(texts.strip.night, { number: day + 1 })
   return day === 0 ? texts.strip.zero : fill(texts.strip.day, { number: day })
 }
+
+// Entries under the heading of their stage, each heading once where its stage starts.
+export function byStage(events, texts, entry) {
+  let current = null
+  return events.map((event) => {
+    const label = stageLabel(event, texts)
+    const header = label === current ? "" : `<h4 class="lp-stage">${escapeHtml(label)}</h4>`
+    current = label
+    return header + entry(event)
+  }).join("")
+}

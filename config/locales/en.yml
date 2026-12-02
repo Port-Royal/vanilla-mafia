@@ -122,6 +122,10 @@ en:
       game_only: "This game's overlay"
     live_link: "Live protocol"
     screen:
+      review:
+        title: "Live protocol of the game"
+        pick: "Highlight a player"
+        nobody: "Nobody: game summary"
       filter:
         hint: "Press a seat or click it to see only that player's events. Esc clears the choice."
         actions: "Their actions"
