@@ -16,15 +16,15 @@ RSpec.describe "Live protocol send queue" do
     sign_in admin
     visit live_judge_protocol_path(game)
     expect(page).to have_css("#lp-work")
-    press_keys("1", "2", "3", "4", :return)
-    expect(page).to have_css("[data-seat='1'] [data-role='don']")
     press_keys(:return)
+    expect(page).to have_text(I18n.t("live_protocols.screen.roles.title"))
+    press_keys("1", "3", "4", "2", :return)
     expect(page).to have_css(".lp-seat--speaking", text: "1")
     expect(page).to have_css(".lp-status", exact_text: saved_text)
   end
 
   it "writes the journal and the roles to the server" do
-    expect([ journal_kinds.call, seats.first.reload.role_code ]).to eq([ %w[roles deal], "don" ])
+    expect([ journal_kinds.call, seats.first.reload.role_code ]).to eq([ %w[deal roles], "don" ])
   end
 
   it "comes back to the same stage after a reload" do
@@ -48,7 +48,7 @@ RSpec.describe "Live protocol send queue" do
     expect(page).to have_css(".lp-status--bad", text: I18n.t("live_protocols.screen.connection.offline"))
     restore_connection.call
     expect(page).to have_css(".lp-status", exact_text: saved_text, wait: 10)
-    expect(journal_kinds.call).to eq(%w[roles deal nominate])
+    expect(journal_kinds.call).to eq(%w[deal roles nominate])
   end
 
   it "keeps unsent events through a reload with no doubles" do
@@ -58,7 +58,7 @@ RSpec.describe "Live protocol send queue" do
     visit live_judge_protocol_path(game)
     expect(page).to have_css(".lp-chip", count: 1, text: "5")
     expect(page).to have_css(".lp-status", exact_text: saved_text, wait: 10)
-    expect(journal_kinds.call).to eq(%w[roles deal nominate])
+    expect(journal_kinds.call).to eq(%w[deal roles nominate])
   end
 
   it "does not ask the server to delete what it never received" do
@@ -69,13 +69,14 @@ RSpec.describe "Live protocol send queue" do
     expect(page).to have_css(".lp-seat--speaking", text: "1")
     restore_connection.call
     expect(page).to have_css(".lp-status", exact_text: saved_text, wait: 10)
-    expect(journal_kinds.call).to eq(%w[roles deal nominate])
+    expect(journal_kinds.call).to eq(%w[deal roles nominate])
   end
 
   it "undoes on the server and returns the roles" do
     press_keys([ :control, "z" ])
-    press_keys([ :control, "z" ])
     expect(page).to have_text(I18n.t("live_protocols.screen.roles.title"))
+    press_keys([ :control, "z" ])
+    expect(page).to have_text(I18n.t("live_protocols.screen.deal.title"))
     expect(page).to have_css(".lp-status", exact_text: saved_text)
     expect([ journal_kinds.call, seats.first.reload.role_code ]).to eq([ [], nil ])
   end

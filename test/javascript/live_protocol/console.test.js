@@ -15,8 +15,8 @@ function session(actions = []) {
   return replay(players, events)
 }
 
-const speech = () => session([{ type: "assign_roles", seats: [1, 2, 3, 4] }, { type: "finish_deal" }])
-const night = () => session([{ type: "assign_roles", seats: [1, 2, 3, 4] }, { type: "finish_deal" }, { type: "start_vote" }])
+const speech = () => session([{ type: "finish_deal" }, { type: "assign_roles", seats: [1, 3, 4, 2] }])
+const night = () => session([{ type: "finish_deal" }, { type: "assign_roles", seats: [1, 3, 4, 2] }, { type: "start_vote" }])
 const press = (ui, state, ...codes) => codes.reduce((last, code) => handleKey(last.ui, state, key(code)), { ui })
 
 describe("digitOf", () => {
@@ -53,14 +53,14 @@ describe("keys anywhere", () => {
   })
 
   it("does nothing after the end of the game", () => {
-    const over = session([{ type: "assign_roles", seats: [1, 2, 3, 4] }, { type: "finish_deal" }, { type: "finish_game", result: "draw" }])
+    const over = session([{ type: "finish_deal" }, { type: "assign_roles", seats: [1, 3, 4, 2] }, { type: "finish_game", result: "draw" }])
 
     expect(press(emptyUi(), over, "KeyF").ui.pending).toBeNull()
   })
 })
 
 describe("the roles step", () => {
-  const roles = replay(players, [])
+  const roles = session([{ type: "finish_deal" }])
 
   it("collects seats", () => {
     expect(press(emptyUi(), roles, "Digit1", "Digit2").ui.marks).toEqual([1, 2])
@@ -84,7 +84,7 @@ describe("the roles step", () => {
 })
 
 describe("the deal", () => {
-  const deal = session([{ type: "assign_roles", seats: [1, 2, 3, 4] }])
+  const deal = replay(players, [])
 
   it.each([["KeyS", "static"], ["KeyD", "dynamic"]])("%s sets the mode", (code, mode) => {
     expect(press(emptyUi(), deal, code).ui.deal.mode).toBe(mode)
@@ -184,13 +184,13 @@ describe("sanctions", () => {
   })
 
   it("is not available during the deal", () => {
-    expect(press(emptyUi(), session([{ type: "assign_roles", seats: [1, 2, 3, 4] }]), "KeyX").ui.pending).toBeNull()
+    expect(press(emptyUi(), replay(players, []), "KeyX").ui.pending).toBeNull()
   })
 })
 
 describe("the vote", () => {
   const voting = () => session([
-    { type: "assign_roles", seats: [1, 2, 3, 4] }, { type: "finish_deal" },
+    { type: "finish_deal" }, { type: "assign_roles", seats: [1, 3, 4, 2] },
     { type: "nominate", seats: [5] }, { type: "next_speaker" }, { type: "nominate", seats: [6] }, { type: "start_vote" }
   ])
 
@@ -214,7 +214,7 @@ describe("the vote", () => {
 
   describe("after a player left the table", () => {
     const decided = () => session([
-      { type: "assign_roles", seats: [1, 2, 3, 4] }, { type: "finish_deal" },
+      { type: "finish_deal" }, { type: "assign_roles", seats: [1, 3, 4, 2] },
       { type: "nominate", seats: [5] }, { type: "next_speaker" }, { type: "nominate", seats: [6] },
       { type: "next_speaker" }, { type: "nominate", seats: [7] }, { type: "start_vote" },
       { type: "vote_for", seats: [1, 2, 3, 4, 5, 6] }, { type: "remove_player", seats: [10] }
@@ -243,7 +243,7 @@ describe("the vote", () => {
 })
 
 describe("the night", () => {
-  const donStep = () => session([{ type: "assign_roles", seats: [1, 2, 3, 4] }, { type: "finish_deal" }, { type: "start_vote" }, { type: "shoot", seats: [5] }])
+  const donStep = () => session([{ type: "finish_deal" }, { type: "assign_roles", seats: [1, 3, 4, 2] }, { type: "start_vote" }, { type: "shoot", seats: [5] }])
 
   it("a number shoots", () => {
     expect(press(emptyUi(), night(), "Digit5").action).toEqual({ type: "shoot", seats: [5] })
@@ -266,7 +266,7 @@ describe("the night", () => {
   })
 
   it("keeps the miss mode between shooters", () => {
-    const state = session([{ type: "assign_roles", seats: [1, 2, 3, 4] }, { type: "finish_deal" }, { type: "start_vote" }, { type: "miss_shot", miss: "no_shot" }])
+    const state = session([{ type: "finish_deal" }, { type: "assign_roles", seats: [1, 3, 4, 2] }, { type: "start_vote" }, { type: "miss_shot", miss: "no_shot" }])
 
     expect(press(emptyUi(), state, "Digit5").action).toEqual({ type: "miss_shot", seats: [5] })
   })
@@ -280,15 +280,15 @@ describe("the night", () => {
   })
 
   it("a number checks for the sheriff", () => {
-    const state = session([{ type: "assign_roles", seats: [1, 2, 3, 4] }, { type: "finish_deal" }, { type: "start_vote" }, { type: "shoot", seats: [5] }, { type: "don_check" }])
+    const state = session([{ type: "finish_deal" }, { type: "assign_roles", seats: [1, 3, 4, 2] }, { type: "start_vote" }, { type: "shoot", seats: [5] }, { type: "don_check" }])
 
     expect(press(emptyUi(), state, "Digit3").action).toEqual({ type: "sheriff_check", seats: [3] })
   })
 })
 
 describe("the best move and the will", () => {
-  const bestMove = () => session([{ type: "assign_roles", seats: [1, 2, 3, 4] }, { type: "finish_deal" }, { type: "start_vote" }, { type: "shoot", seats: [5] }, { type: "don_check" }, { type: "sheriff_check" }])
-  const leaving = () => session([{ type: "assign_roles", seats: [1, 2, 3, 4] }, { type: "finish_deal" }, { type: "start_vote" }, { type: "shoot", seats: [5] }, { type: "don_check" }, { type: "sheriff_check" }, { type: "best_move" }])
+  const bestMove = () => session([{ type: "finish_deal" }, { type: "assign_roles", seats: [1, 3, 4, 2] }, { type: "start_vote" }, { type: "shoot", seats: [5] }, { type: "don_check" }, { type: "sheriff_check" }])
+  const leaving = () => session([{ type: "finish_deal" }, { type: "assign_roles", seats: [1, 3, 4, 2] }, { type: "start_vote" }, { type: "shoot", seats: [5] }, { type: "don_check" }, { type: "sheriff_check" }, { type: "best_move" }])
 
   it("collects numbers", () => {
     expect(press(emptyUi(), bestMove(), "Digit1", "Digit3").ui.marks).toEqual([1, 3])
@@ -345,11 +345,11 @@ describe("finishing the game", () => {
 
 describe("rolesShown", () => {
   const ui = emptyUi()
-  const killed = session([{ type: "assign_roles", seats: [1, 2, 3, 4] }, { type: "finish_deal" }, { type: "start_vote" }, { type: "shoot", seats: [5] }, { type: "don_check" }, { type: "sheriff_check" }])
+  const killed = session([{ type: "finish_deal" }, { type: "assign_roles", seats: [1, 3, 4, 2] }, { type: "start_vote" }, { type: "shoot", seats: [5] }, { type: "don_check" }, { type: "sheriff_check" }])
 
   it.each([
-    ["the roles step", replay(players, []), true],
-    ["the deal", session([{ type: "assign_roles", seats: [1, 2, 3, 4] }]), true],
+    ["the deal", replay(players, []), true],
+    ["the roles step", session([{ type: "finish_deal" }]), true],
     ["the speech", speech(), false],
     ["the night", night(), true],
     ["the best move", killed, false]
@@ -444,11 +444,11 @@ describe("restorePlayers", () => {
 })
 
 describe("keys with no meaning", () => {
-  const base = [{ type: "assign_roles", seats: [1, 2, 3, 4] }, { type: "finish_deal" }]
+  const base = [{ type: "finish_deal" }, { type: "assign_roles", seats: [1, 3, 4, 2] }]
   const toBest = [...base, { type: "start_vote" }, { type: "shoot", seats: [5] }, { type: "don_check" }, { type: "sheriff_check" }]
   const stages = {
-    roles: [],
-    deal: [{ type: "assign_roles", seats: [1, 2, 3, 4] }],
+    deal: [],
+    roles: [{ type: "finish_deal" }],
     speech: base,
     vote: [...base, { type: "nominate", seats: [5] }, { type: "next_speaker" }, { type: "nominate", seats: [6] }, { type: "start_vote" }],
     night_shot: [...base, { type: "start_vote" }],
@@ -505,7 +505,7 @@ describe("keys with no meaning", () => {
   })
 
   it("keeps other seats when one is taken back", () => {
-    expect(press(emptyUi(), replay(players, []), "Digit1", "Digit2", "Digit1").ui.marks).toEqual([2])
+    expect(press(emptyUi(), session([{ type: "finish_deal" }]), "Digit1", "Digit2", "Digit1").ui.marks).toEqual([2])
   })
 
   it("leaves the miss mode after an answer", () => {
@@ -546,7 +546,7 @@ describe("the last details", () => {
 })
 
 describe("the player filter after the game", () => {
-  const over = () => session([{ type: "assign_roles", seats: [1, 2, 3, 4] }, { type: "finish_deal" }, { type: "finish_game", result: "draw" }])
+  const over = () => session([{ type: "finish_deal" }, { type: "assign_roles", seats: [1, 3, 4, 2] }, { type: "finish_game", result: "draw" }])
 
   it("a number picks the player", () => {
     expect(press(emptyUi(), over(), "Digit4").ui.filter).toBe(4)
@@ -570,7 +570,7 @@ describe("the player filter after the game", () => {
 })
 
 describe("the numpad Enter", () => {
-  const base = [{ type: "assign_roles", seats: [1, 2, 3, 4] }, { type: "finish_deal" }]
+  const base = [{ type: "finish_deal" }, { type: "assign_roles", seats: [1, 3, 4, 2] }]
   const toBest = [...base, { type: "start_vote" }, { type: "shoot", seats: [5] }, { type: "don_check" }, { type: "sheriff_check" }]
   const voting = () => session([...base, { type: "nominate", seats: [5] }, { type: "next_speaker" }, { type: "nominate", seats: [6] }, { type: "start_vote" }])
   const confirm = (ui, state, ...codes) => handleKey(press(ui, state, ...codes).ui, state, key("NumpadEnter"))
@@ -580,11 +580,11 @@ describe("the numpad Enter", () => {
   })
 
   it("assigns the roles", () => {
-    expect(confirm(emptyUi(), replay(players, []), "Digit1", "Digit2", "Digit3", "Digit4").action).toEqual({ type: "assign_roles", seats: [1, 2, 3, 4] })
+    expect(confirm(emptyUi(), session([base[0]]), "Digit1", "Digit2", "Digit3", "Digit4").action).toEqual({ type: "assign_roles", seats: [1, 2, 3, 4] })
   })
 
   it("finishes the deal", () => {
-    expect(confirm(emptyUi(), session([base[0]]), "KeyS").action).toEqual({ type: "finish_deal", mode: "static", seats: [], text: null })
+    expect(confirm(emptyUi(), replay(players, []), "KeyS").action).toEqual({ type: "finish_deal", mode: "static", seats: [], text: null })
   })
 
   it("saves the marked seats of a pending action", () => {

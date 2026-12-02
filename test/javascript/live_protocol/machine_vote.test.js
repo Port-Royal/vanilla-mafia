@@ -31,7 +31,7 @@ function game(startPlayers = allPlayers) {
     }
   }
   const [a, b, c, d] = startPlayers.map((player) => player.seat)
-  return api.do({ type: "assign_roles", seats: [a, b, c, d] }).do({ type: "finish_deal" })
+  return api.do({ type: "finish_deal" }).do({ type: "assign_roles", seats: [a, c, d, b] })
 }
 
 const voting = (...candidates) => game().nominate(...candidates).do({ type: "start_vote" })
@@ -381,16 +381,16 @@ describe("sanctions", () => {
     expect(game().remove(3).try({ type: "foul", seats: [3] }).error).toBe("not_alive")
   })
 
-  it.each(["foul", "tech", "remove_player", "cancel_foul", "cancel_tech"])("%s refuses during the roles and the deal", (type) => {
+  it.each(["foul", "tech", "remove_player", "cancel_foul", "cancel_tech"])("%s refuses during the deal", (type) => {
     const dealing = () => decide(replay(allPlayers, []), { type, seats: [1] })
 
     expect(dealing().error).toBe("wrong_stage")
   })
 
-  it.each(["foul", "tech", "remove_player", "cancel_foul", "cancel_tech"])("%s refuses during the deal", (type) => {
-    const assigned = decide(replay(allPlayers, []), { type: "assign_roles", seats: [1, 2, 3, 4] }).events
+  it.each(["foul", "tech", "remove_player", "cancel_foul", "cancel_tech"])("%s refuses during the roles", (type) => {
+    const dealt = decide(replay(allPlayers, []), { type: "finish_deal" }).events
 
-    expect(decide(replay(allPlayers, assigned), { type, seats: [1] }).error).toBe("wrong_stage")
+    expect(decide(replay(allPlayers, dealt), { type, seats: [1] }).error).toBe("wrong_stage")
   })
 
   it("removes on the 4th foul", () => {

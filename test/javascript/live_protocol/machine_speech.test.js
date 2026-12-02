@@ -17,16 +17,21 @@ const play = (actions, startPlayers = players) => {
 const stateAfter = (actions, startPlayers = players) => replay(startPlayers, play(actions, startPlayers))
 const errorAfter = (actions, action) => decide(stateAfter(actions), action)
 
-const assignRoles = { type: "assign_roles", seats: [1, 2, 3, 4] }
-const startGame = [assignRoles, { type: "finish_deal" }]
+// Typed in the judge's order: the don, the two mafia, the sheriff.
+const assignRoles = { type: "assign_roles", seats: [1, 3, 4, 2] }
+const finishDeal = { type: "finish_deal" }
+const startGame = [finishDeal, assignRoles]
 const twoCandidates = [{ type: "nominate", seats: [5] }, { type: "next_speaker" }, { type: "nominate", seats: [6] }, { type: "set_speaker", seats: [1] }]
 const closeNight = { kind: "night_closed", phase: "night", day_number: 0, actor_seat: null, target_seats: [], text: null, metadata: {} }
+const zeroNightEvent = (kind, fields) => ({ kind, phase: "deal", day_number: 0, actor_seat: null, target_seats: [], text: null, metadata: {}, ...fields })
+const rolesEvent = zeroNightEvent("roles", { metadata: { roles: { 1: "don", 2: "sheriff", 3: "mafia", 4: "mafia", 5: "peace" } } })
+const dealEvent = zeroNightEvent("deal", { target_seats: [5], text: "план", metadata: { mode: "static", shot: 3 } })
 
 describe("replay of an empty journal", () => {
   const state = replay(players, [])
 
-  it("starts at the roles stage", () => {
-    expect(state.stage).toBe("roles")
+  it("starts at the deal stage", () => {
+    expect(state.stage).toBe("deal")
   })
 
   it("lists every seated player alive with no sanctions", () => {
@@ -50,9 +55,67 @@ describe("replay of an empty journal", () => {
   })
 })
 
+describe("finish_deal", () => {
+  it("stores the mode, the shot, the claimed sheriff and the text", () => {
+    const { events } = decide(replay(players, []), { type: "finish_deal", mode: "dynamic", shot: 7, seats: [5], text: "план" })
+
+    expect(events).toEqual([{
+      kind: "deal",
+      phase: "deal",
+      day_number: 0,
+      actor_seat: null,
+      target_seats: [5],
+      text: "план",
+      metadata: { mode: "dynamic", shot: 7 }
+    }])
+  })
+
+  it("needs nothing filled in", () => {
+    const { events } = decide(replay(players, []), finishDeal)
+
+    expect(events[0]).toMatchObject({ target_seats: [], text: null, metadata: { mode: null, shot: null } })
+  })
+
+  it("needs no roles", () => {
+    expect(decide(replay(players, []), { type: "finish_deal", shot: 3, seats: [5] }).error).toBeNull()
+  })
+
+  it("keeps the deal in the state", () => {
+    const state = stateAfter([{ type: "finish_deal", mode: "static", seats: [5], text: "план" }])
+
+    expect(state.deal).toEqual({ mode: "static", shot: null, sheriff: 5, text: "план" })
+  })
+
+  it("has no deal details before it", () => {
+    expect(replay(players, []).deal).toEqual({ mode: null, shot: null, sheriff: null, text: null })
+  })
+
+  it("moves to the roles with no speaker yet", () => {
+    expect(stateAfter([finishDeal])).toMatchObject({ stage: "roles", day: 0, speaker: null, firstSpeaker: null })
+  })
+
+  it("refuses once the deal is recorded", () => {
+    expect(errorAfter([finishDeal], finishDeal).error).toBe("wrong_stage")
+  })
+
+  it("refuses a claimed sheriff nobody sits on", () => {
+    expect(decide(replay(players.slice(0, 5), []), { type: "finish_deal", seats: [9] }).error).toBe("seat_empty")
+  })
+
+  it("refuses more than one claimed sheriff", () => {
+    expect(decide(replay(players, []), { type: "finish_deal", seats: [5, 6] })).toEqual({ events: [], error: "one_seat_required" })
+  })
+
+  it("refuses a shot nobody sits on", () => {
+    expect(decide(replay(players.slice(0, 5), []), { type: "finish_deal", shot: 9 }).error).toBe("seat_empty")
+  })
+})
+
 describe("assign_roles", () => {
-  it("writes the don, the sheriff, two mafia and peace for the rest", () => {
-    const { events } = decide(replay(players.slice(0, 5), []), { type: "assign_roles", seats: [1, 2, 3, 4] })
+  const dealt = (startPlayers = players) => replay(startPlayers, play([finishDeal], startPlayers))
+
+  it("takes the don, two mafia and the sheriff in that order, peace for the rest", () => {
+    const { events } = decide(dealt(players.slice(0, 5)), assignRoles)
 
     expect(events).toEqual([{
       kind: "roles",
@@ -68,10 +131,22 @@ describe("assign_roles", () => {
     }])
   })
 
-  it("moves to the deal and applies the roles", () => {
-    const state = stateAfter([assignRoles])
+  it("reads the last seat as the sheriff", () => {
+    expect(decide(dealt(), { type: "assign_roles", seats: [7, 8, 9, 10] }).events[0].metadata.roles)
+      .toMatchObject({ 7: "don", 8: "mafia", 9: "mafia", 10: "sheriff" })
+  })
 
-    expect([state.stage, state.players[1].role, state.players[4].role, state.players[5].role]).toEqual(["deal", "don", "mafia", "peace"])
+  it("applies the roles and starts the zero circle with player 1", () => {
+    const state = stateAfter(startGame)
+
+    expect(state).toMatchObject({ stage: "speech", day: 0, speaker: 1, firstSpeaker: 1 })
+    expect([state.players[1].role, state.players[2].role, state.players[4].role, state.players[5].role]).toEqual(["don", "sheriff", "mafia", "peace"])
+  })
+
+  it("starts with the lowest seat when seat 1 is empty", () => {
+    const seated = players.slice(2)
+
+    expect(stateAfter([finishDeal, { type: "assign_roles", seats: [3, 4, 5, 6] }], seated).speaker).toBe(3)
   })
 
   it.each([
@@ -80,20 +155,20 @@ describe("assign_roles", () => {
     ["a repeated seat", [1, 2, 3, 3]],
     ["no seats", []]
   ])("refuses %s", (_name, chosen) => {
-    expect(decide(replay(players, []), { type: "assign_roles", seats: chosen })).toEqual({ events: [], error: "roles_incomplete" })
+    expect(decide(dealt(), { type: "assign_roles", seats: chosen })).toEqual({ events: [], error: "roles_incomplete" })
   })
 
   it("refuses a seat nobody sits on", () => {
-    expect(decide(replay(players.slice(0, 5), []), { type: "assign_roles", seats: [1, 2, 3, 9] }).error).toBe("roles_incomplete")
+    expect(decide(dealt(players.slice(0, 5)), { type: "assign_roles", seats: [1, 2, 3, 9] }).error).toBe("roles_incomplete")
   })
 
   describe("without seats", () => {
     const filled = players.map((player) => ({ ...player, role_code: { 1: "don", 2: "sheriff", 3: "mafia", 4: "mafia" }[player.seat] || "peace" }))
 
     it("confirms a complete set from the form", () => {
-      const state = stateAfter([{ type: "assign_roles" }], filled)
+      const state = stateAfter([finishDeal, { type: "assign_roles" }], filled)
 
-      expect([state.stage, state.players[2].role]).toEqual(["deal", "sheriff"])
+      expect([state.stage, state.players[2].role]).toEqual(["speech", "sheriff"])
     })
 
     it.each([
@@ -106,72 +181,50 @@ describe("assign_roles", () => {
     ])("refuses a set with %s", (_name, change) => {
       const broken = filled.map((player) => (player.seat in change ? { ...player, role_code: change[player.seat] } : player))
 
-      expect(decide(replay(broken, []), { type: "assign_roles" }).error).toBe("roles_incomplete")
+      expect(decide(dealt(broken), { type: "assign_roles" }).error).toBe("roles_incomplete")
     })
   })
 
-  it("refuses outside the roles stage", () => {
-    expect(errorAfter([assignRoles], assignRoles).error).toBe("wrong_stage")
+  it("refuses before the deal", () => {
+    expect(decide(replay(players, []), assignRoles).error).toBe("wrong_stage")
+  })
+
+  it("refuses once the roles are recorded", () => {
+    expect(errorAfter(startGame, assignRoles).error).toBe("wrong_stage")
   })
 })
 
-describe("finish_deal", () => {
-  const dealt = [assignRoles]
+// Journals written before the deal moved ahead of the roles hold the roles first.
+describe("replay of a journal with the roles before the deal", () => {
+  it("waits for the deal after the roles", () => {
+    const state = replay(players, [rolesEvent])
 
-  it("stores the mode, the shot, the claimed sheriff and the text", () => {
-    const { events } = errorAfter(dealt, { type: "finish_deal", mode: "dynamic", shot: 7, seats: [5], text: "план" })
-
-    expect(events).toEqual([{
-      kind: "deal",
-      phase: "deal",
-      day_number: 0,
-      actor_seat: null,
-      target_seats: [5],
-      text: "план",
-      metadata: { mode: "dynamic", shot: 7 }
-    }])
+    expect([state.stage, state.speaker, state.firstSpeaker, state.players[2].role]).toEqual(["deal", null, null, "sheriff"])
   })
 
-  it("needs nothing filled in", () => {
-    const { events } = errorAfter(dealt, { type: "finish_deal" })
-
-    expect(events[0]).toMatchObject({ target_seats: [], text: null, metadata: { mode: null, shot: null } })
+  it("lets the deal be recorded after the roles", () => {
+    expect(decide(replay(players, [rolesEvent]), finishDeal).error).toBeNull()
   })
 
-  it("keeps the deal in the state", () => {
-    const state = stateAfter([assignRoles, { type: "finish_deal", mode: "static", seats: [5], text: "план" }])
-
-    expect(state.deal).toEqual({ mode: "static", shot: null, sheriff: 5, text: "план" })
+  it("refuses the roles again", () => {
+    expect(decide(replay(players, [rolesEvent]), assignRoles).error).toBe("wrong_stage")
   })
 
-  it("has no deal details before it", () => {
-    expect(replay(players, []).deal).toEqual({ mode: null, shot: null, sheriff: null, text: null })
+  it("starts the zero circle after the deal", () => {
+    expect(replay(players, [rolesEvent, dealEvent])).toMatchObject({ stage: "speech", day: 0, speaker: 1, firstSpeaker: 1 })
   })
 
-  it("starts the zero circle with player 1", () => {
-    expect(stateAfter(startGame)).toMatchObject({ stage: "speech", day: 0, speaker: 1, firstSpeaker: 1 })
+  it("rebuilds the same state as the deal-first order", () => {
+    const withoutLog = ({ log, ...rest }) => rest
+
+    expect(withoutLog(replay(players, [rolesEvent, dealEvent]))).toEqual(withoutLog(replay(players, [dealEvent, rolesEvent])))
   })
 
-  it("starts with the lowest seat when seat 1 is empty", () => {
-    const seated = players.slice(2)
+  it("plays on from there", () => {
+    const events = [rolesEvent, dealEvent]
+    const { events: produced } = decide(replay(players, events), { type: "nominate", seats: [5] })
 
-    expect(stateAfter([{ type: "assign_roles", seats: [3, 4, 5, 6] }, { type: "finish_deal" }], seated).speaker).toBe(3)
-  })
-
-  it("refuses outside the deal", () => {
-    expect(decide(replay(players, []), { type: "finish_deal" }).error).toBe("wrong_stage")
-  })
-
-  it("refuses a claimed sheriff nobody sits on", () => {
-    expect(decide(replay(players.slice(0, 5), play([assignRoles], players.slice(0, 5))), { type: "finish_deal", seats: [9] }).error).toBe("seat_empty")
-  })
-
-  it("refuses more than one claimed sheriff", () => {
-    expect(errorAfter(dealt, { type: "finish_deal", seats: [5, 6] })).toEqual({ events: [], error: "one_seat_required" })
-  })
-
-  it("refuses a shot nobody sits on", () => {
-    expect(decide(replay(players.slice(0, 5), play([assignRoles], players.slice(0, 5))), { type: "finish_deal", shot: 9 }).error).toBe("seat_empty")
+    expect(replay(players, [...events, ...produced]).candidates).toEqual([5])
   })
 })
 
@@ -201,14 +254,14 @@ describe("speech notes", () => {
 
   it("refuses a seat nobody sits on", () => {
     const seated = players.slice(0, 5)
-    const events = play([assignRoles, { type: "finish_deal" }], seated)
+    const events = play(startGame, seated)
 
     expect(decide(replay(seated, events), { type: "team", seats: [9] }).error).toBe("seat_empty")
   })
 
   it("refuses when only some of the seats are taken", () => {
     const seated = players.slice(0, 5)
-    const events = play([assignRoles, { type: "finish_deal" }], seated)
+    const events = play(startGame, seated)
 
     expect(decide(replay(seated, events), { type: "team", seats: [2, 9] }).error).toBe("seat_empty")
   })
@@ -226,11 +279,11 @@ describe("speech notes", () => {
   })
 
   it("refuses outside the speech", () => {
-    expect(errorAfter([assignRoles], { type: "note", text: "x" }).error).toBe("wrong_stage")
+    expect(errorAfter([finishDeal], { type: "note", text: "x" }).error).toBe("wrong_stage")
   })
 
   it("logs every event in order", () => {
-    expect(stateAfter([...startGame, { type: "note", text: "x" }]).log.map((event) => event.kind)).toEqual(["roles", "deal", "note"])
+    expect(stateAfter([...startGame, { type: "note", text: "x" }]).log.map((event) => event.kind)).toEqual(["deal", "roles", "note"])
   })
 })
 
@@ -264,7 +317,7 @@ describe("nominate", () => {
 
   it("refuses a seat nobody sits on", () => {
     const seated = players.slice(0, 5)
-    const events = play([assignRoles, { type: "finish_deal" }], seated)
+    const events = play(startGame, seated)
 
     expect(decide(replay(seated, events), { type: "nominate", seats: [9] }).error).toBe("not_alive")
   })
@@ -278,7 +331,7 @@ describe("nominate", () => {
   })
 
   it("refuses outside the speech", () => {
-    expect(errorAfter([assignRoles], { type: "nominate", seats: [5] }).error).toBe("wrong_stage")
+    expect(errorAfter([finishDeal], { type: "nominate", seats: [5] }).error).toBe("wrong_stage")
   })
 })
 
@@ -326,7 +379,7 @@ describe("cancel_nomination", () => {
   })
 
   it("refuses outside the speech", () => {
-    expect(errorAfter([assignRoles], { type: "cancel_nomination", seats: [5] }).error).toBe("wrong_stage")
+    expect(errorAfter([finishDeal], { type: "cancel_nomination", seats: [5] }).error).toBe("wrong_stage")
   })
 
   it("makes a deleted nomination count as never made", () => {
@@ -378,7 +431,7 @@ describe("next_speaker", () => {
   })
 
   it("refuses outside the speech", () => {
-    expect(errorAfter([assignRoles], { type: "next_speaker" }).error).toBe("wrong_stage")
+    expect(errorAfter([finishDeal], { type: "next_speaker" }).error).toBe("wrong_stage")
   })
 })
 
@@ -404,7 +457,7 @@ describe("set_speaker", () => {
   })
 
   it("refuses outside the speech", () => {
-    expect(errorAfter([assignRoles], { type: "set_speaker", seats: [2] }).error).toBe("wrong_stage")
+    expect(errorAfter([finishDeal], { type: "set_speaker", seats: [2] }).error).toBe("wrong_stage")
   })
 })
 
@@ -418,7 +471,7 @@ describe("start_vote", () => {
   })
 
   it("refuses outside the speech", () => {
-    expect(errorAfter([assignRoles], { type: "start_vote" }).error).toBe("wrong_stage")
+    expect(errorAfter([finishDeal], { type: "start_vote" }).error).toBe("wrong_stage")
   })
 })
 
@@ -533,7 +586,7 @@ describe("purity", () => {
   it("logs a kind it has no rule for", () => {
     const state = replay(players, [{ ...closeNight, kind: "suspect" }])
 
-    expect([state.stage, state.log.length]).toEqual(["roles", 1])
+    expect([state.stage, state.log.length]).toEqual(["deal", 1])
   })
 })
 
@@ -541,7 +594,7 @@ describe("previous roles", () => {
   it("keep what the seats held before the event", () => {
     const filled = players.slice(0, 5).map((player) => ({ ...player, role_code: player.seat === 5 ? "don" : null }))
 
-    expect(decide(replay(filled, []), { type: "assign_roles", seats: [1, 2, 3, 4] }).events[0].metadata.previous_roles)
+    expect(decide(replay(filled, play([finishDeal], filled)), assignRoles).events[0].metadata.previous_roles)
       .toEqual({ 1: null, 2: null, 3: null, 4: null, 5: "don" })
   })
 })
