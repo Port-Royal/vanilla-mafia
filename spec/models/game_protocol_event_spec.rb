@@ -2,6 +2,9 @@ require "rails_helper"
 
 RSpec.describe GameProtocolEvent do
   let_it_be(:game) { create(:game) }
+  let_it_be(:role_don) { create(:role, code: "don") }
+  # Outcomes write to seated players, so the seats they name are taken.
+  let_it_be(:seated) { [ 1, 2, 5 ].map { |seat| create(:game_participation, game:, seat:, role_code: nil) } }
 
   let(:event) { build(:game_protocol_event, game:, **attrs) }
   let(:attrs) { {} }
@@ -15,6 +18,8 @@ RSpec.describe GameProtocolEvent do
 
     it { is_expected.to validate_presence_of(:client_id) }
     it { is_expected.to validate_presence_of(:action_id) }
+    it { is_expected.to validate_length_of(:client_id).is_at_most(64) }
+    it { is_expected.to validate_length_of(:action_id).is_at_most(64) }
     it { is_expected.to validate_uniqueness_of(:client_id).scoped_to(:game_id) }
     it { is_expected.to validate_uniqueness_of(:position).scoped_to(:game_id) }
     it { is_expected.to validate_inclusion_of(:kind).in_array(described_class::KINDS) }
@@ -408,6 +413,84 @@ RSpec.describe GameProtocolEvent do
 
       it "is valid" do
         expect(event).to be_valid
+      end
+    end
+  end
+
+  context "with a best move without an actor in a game where every player is seated" do
+    let(:attrs) { { kind: "best_move", target_seats: [ 1, 2, 5 ] } }
+
+    it "calls only the actor blank" do
+      event.valid?
+
+      expect(event.errors.details).to eq(actor_seat: [ { error: :blank } ])
+    end
+  end
+
+  # An outcome writes to the player on a seat, so a seat it names must be taken in this game.
+  describe "the seats an outcome writes to" do
+    let_it_be(:unseated) { create(:game_participation, game:, seat: nil, role_code: nil) }
+    let_it_be(:other_game_seat) { create(:game_participation, seat: 7, role_code: nil) }
+
+    before { event.valid? }
+
+    {
+      "roles for taken seats" => { kind: "roles", phase: "deal", metadata: { "roles" => { "1" => "don", "2" => nil } } },
+      "player_left of a taken seat" => { kind: "player_left", target_seats: [ 2 ], metadata: { "reason" => "killed" } },
+      "player_restored of a taken seat" => { kind: "player_restored", target_seats: [ 1, 5 ] },
+      "best_move by a taken seat" => { kind: "best_move", actor_seat: 5, target_seats: [ 1, 2, 7 ] },
+      "best_move declined by a taken seat" => { kind: "best_move", actor_seat: 5, target_seats: [] },
+      "roles giving two seats the same role" => { kind: "roles", phase: "deal", metadata: { "roles" => { "1" => "don", "2" => "don" } } },
+      "roles with the previous roles of taken seats" => { kind: "roles", phase: "deal", metadata: { "roles" => { "1" => "don" }, "previous_roles" => { "1" => nil, "2" => "don" } } },
+      "player_left naming a taken seat twice" => { kind: "player_left", target_seats: [ 2, 2 ], metadata: { "reason" => "killed" } }
+    }.each do |name, given|
+      context "with #{name}" do
+        let(:attrs) { given }
+
+        it "is valid" do
+          expect(event.errors.details).to eq({})
+        end
+      end
+    end
+
+    {
+      "roles for an empty seat" => [ { kind: "roles", phase: "deal", metadata: { "roles" => { "1" => "don", "7" => nil } } }, { metadata: [ { error: :not_seated } ] } ],
+      "roles for a seat that is no number" => [ { kind: "roles", phase: "deal", metadata: { "roles" => { "x" => nil } } }, { metadata: [ { error: :not_seated } ] } ],
+      "roles with an unknown role" => [ { kind: "roles", phase: "deal", metadata: { "roles" => { "1" => "nobody" } } }, { metadata: [ { error: :invalid } ] } ],
+      "roles with a role that is no text" => [ { kind: "roles", phase: "deal", metadata: { "roles" => { "1" => [ "don" ] } } }, { metadata: [ { error: :invalid } ] } ],
+      "previous roles that are text" => [ { kind: "roles", phase: "deal", metadata: { "roles" => { "1" => "don" }, "previous_roles" => "x" } }, { metadata: [ { error: :invalid } ] } ],
+      "previous roles that are a number" => [ { kind: "roles", phase: "deal", metadata: { "roles" => { "1" => "don" }, "previous_roles" => 42 } }, { metadata: [ { error: :invalid } ] } ],
+      "previous roles that are true" => [ { kind: "roles", phase: "deal", metadata: { "roles" => { "1" => "don" }, "previous_roles" => true } }, { metadata: [ { error: :invalid } ] } ],
+      "previous roles for an empty seat" => [ { kind: "roles", phase: "deal", metadata: { "roles" => { "1" => "don" }, "previous_roles" => { "7" => nil } } }, { metadata: [ { error: :not_seated } ] } ],
+      "previous roles with an unknown role" => [ { kind: "roles", phase: "deal", metadata: { "roles" => { "1" => "don" }, "previous_roles" => { "1" => "nobody" } } }, { metadata: [ { error: :invalid } ] } ],
+      "player_left of an empty seat" => [ { kind: "player_left", target_seats: [ 2, 7 ], metadata: { "reason" => "voted" } }, { target_seats: [ { error: :not_seated } ] } ],
+      "player_left with seats as text" => [ { kind: "player_left", target_seats: "2", metadata: { "reason" => "voted" } }, { target_seats: [ { error: :invalid } ] } ],
+      "player_restored of an empty seat" => [ { kind: "player_restored", target_seats: [ 7 ] }, { target_seats: [ { error: :not_seated } ] } ],
+      "best_move with no actor" => [ { kind: "best_move", target_seats: [ 1, 2, 5 ] }, { actor_seat: [ { error: :blank } ] } ],
+      "best_move by an empty seat" => [ { kind: "best_move", actor_seat: 7, target_seats: [ 1, 2, 5 ] }, { actor_seat: [ { error: :not_seated } ] } ]
+    }.each do |name, (given, details)|
+      context "with #{name}" do
+        let(:attrs) { given }
+
+        it "names the field and the reason" do
+          expect(event.errors.details).to eq(details)
+        end
+      end
+    end
+
+    context "with an unknown role for an empty seat" do
+      let(:attrs) { { kind: "roles", phase: "deal", metadata: { "roles" => { "7" => "nobody" } } } }
+
+      it "names both reasons" do
+        expect(event.errors.details).to eq(metadata: [ { error: :invalid }, { error: :not_seated } ])
+      end
+    end
+
+    context "with the not_seated message" do
+      let(:attrs) { { kind: "player_restored", target_seats: [ 7 ] } }
+
+      it "is translated" do
+        expect(event.errors.full_messages).to eq([ "#{GameProtocolEvent.human_attribute_name(:target_seats)} #{I18n.t('activerecord.errors.models.game_protocol_event.not_seated')}" ])
       end
     end
   end

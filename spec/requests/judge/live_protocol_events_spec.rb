@@ -687,6 +687,24 @@ RSpec.describe "Judge live protocol" do
       end
     end
 
+    context "when a late duplicate of the request that wrote an undone action arrives" do
+      let(:left) { event.merge(kind: "player_left", target_seats: [ 2 ], metadata: { reason: "voted" }) }
+
+      before do
+        post_events.call(left)
+        delete_action.call("a1")
+        post_events.call(left)
+      end
+
+      it "answers saved" do
+        expect(response.parsed_body).to eq("saved" => [ "c1" ])
+      end
+
+      it "writes nothing back" do
+        expect([ journal.count, seat_two.reload.status ]).to eq([ 0, "alive" ])
+      end
+    end
+
     context "when the action is already gone" do
       before { delete_action.call("missing") }
 

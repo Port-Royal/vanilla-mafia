@@ -1,0 +1,318 @@
+require "rails_helper"
+
+RSpec.describe ProtocolJournalService do
+  let_it_be(:role_don) { create(:role, code: "don") }
+
+  let(:game) { create(:game) }
+  let!(:seat_two) { create(:game_participation, game:, seat: 2, role_code: nil) }
+  let(:service) { described_class.new(game) }
+  let(:journal) { game.game_protocol_events.order(:position) }
+  let(:note) { { client_id: "c1", action_id: "a1", kind: "note", phase: "day", day_number: 1, text: "hello" } }
+  let(:left) { note.merge(client_id: "c2", kind: "player_left", target_seats: [ 2 ], metadata: { reason: "voted" }) }
+  let(:sent) { [] }
+
+  before do
+    allow(GameProtocolChannel).to receive(:broadcast_to) { |_target, payload| sent << payload }
+  end
+
+  describe "#write" do
+    context "with new events" do
+      let!(:saved) { service.write([ note, left, note.merge(text: "again") ]) }
+
+      it "returns every distinct client id" do
+        expect(saved).to eq(%w[c1 c2])
+      end
+
+      it "saves them in order at the next positions" do
+        expect(journal.map { |event| [ event.client_id, event.position, event.text ] }).to eq([ [ "c1", 1, "hello" ], [ "c2", 2, "hello" ] ])
+      end
+
+      it "applies the outcomes" do
+        expect(seat_two.reload.status).to eq("voted_out")
+      end
+
+      it "broadcasts what changed for the overlay" do
+        expect(sent).to include({ scope: "participation", seat: 2, field: "status", value: "voted_out" }, { scope: "phase", phase: "day" })
+      end
+    end
+
+    context "when the game knows some of the client ids" do
+      before do
+        create(:game_protocol_event, game:, client_id: "c1", position: 4)
+        create(:game_protocol_tombstone, game:, client_id: "c2")
+        create(:game_protocol_tombstone, client_id: "c3")
+      end
+
+      it "saves only the unknown ones and lists all" do
+        expect([ service.write([ note, left, note.merge(client_id: "c3") ]), journal.pluck(:client_id, :position) ])
+          .to eq([ %w[c1 c2 c3], [ [ "c1", 4 ], [ "c3", 5 ] ] ])
+      end
+    end
+
+    context "when the game knows a client id that is sent as a number" do
+      before { create(:game_protocol_event, game:, client_id: "5", position: 1) }
+
+      it "counts it as known and lists it as stored" do
+        expect([ service.write([ note.merge(client_id: 5) ]), journal.pluck(:client_id) ]).to eq([ [ "5" ], [ "5" ] ])
+      end
+    end
+
+    context "with a client id sent both as a number and as text" do
+      it "saves the first and lists it once" do
+        expect([ service.write([ note.merge(client_id: 5), note.merge(client_id: "5", text: "again") ]), journal.pluck(:text) ])
+          .to eq([ [ "5" ], [ "hello" ] ])
+      end
+    end
+
+    context "when the write is rolled back by an outer transaction" do
+      before do
+        ActiveRecord::Base.transaction do
+          service.write([ left ])
+          raise ActiveRecord::Rollback
+        end
+      end
+
+      it "broadcasts nothing" do
+        expect(sent).to be_empty
+      end
+    end
+
+    context "when an outcome fails another record's validation" do
+      let(:best_move) { note.merge(kind: "best_move", actor_seat: 2, target_seats: [ 2, 3, 4 ]) }
+
+      it "names the event with a base refusal" do
+        expect(capture_error { service.write([ best_move ]) }.details).to eq(client_id: "c1", index: 0, errors: { base: [ :rejected ] })
+      end
+    end
+
+    context "when the write fails for another reason" do
+      before { allow(SyncProtocolEventService).to receive(:apply).and_raise(ArgumentError, "bug") }
+
+      it "lets the error through" do
+        expect { service.write([ note ]) }.to raise_error(ArgumentError, "bug")
+      end
+    end
+
+    context "when the game is finished" do
+      let(:game) { create(:game, result: "draw") }
+
+      it "refuses something new" do
+        expect { service.write([ note ]) }.to raise_error(described_class::GameFinished)
+      end
+
+      it "accepts a retry that adds nothing" do
+        create(:game_protocol_event, game:, client_id: "c1")
+
+        expect(service.write([ note ])).to eq([ "c1" ])
+      end
+    end
+
+    context "with another rules version" do
+      let(:service) { described_class.new(game, rules_version: GameProtocolEvent::RULES_VERSION + 1) }
+
+      it "refuses something new and tells the client's version" do
+        expect { service.write([ note ]) }
+          .to raise_error(an_instance_of(described_class::RulesVersionMismatch).and(having_attributes(client: GameProtocolEvent::RULES_VERSION + 1)))
+      end
+
+      it "says both versions in the message" do
+        expect { service.write([ note ]) }
+          .to raise_error("rules version #{GameProtocolEvent::RULES_VERSION + 1} is not #{GameProtocolEvent::RULES_VERSION}")
+      end
+
+      it "accepts a retry that adds nothing" do
+        create(:game_protocol_tombstone, game:, client_id: "c1")
+
+        expect(service.write([ note ])).to eq([ "c1" ])
+      end
+    end
+
+    context "when the game is finished and the rules version differs" do
+      let(:game) { create(:game, result: "draw") }
+      let(:service) { described_class.new(game, rules_version: 1) }
+
+      it "names the rules version first" do
+        expect { service.write([ note ]) }.to raise_error(described_class::RulesVersionMismatch)
+      end
+    end
+
+    context "when an event is invalid" do
+      let(:bad) { note.merge(client_id: "c3", kind: "bogus", metadata: "text") }
+      let(:error) { capture_error { service.write([ note, note, bad ]) } }
+
+      it "names the event, its index in the batch and the errors" do
+        expect(error.details).to eq(client_id: "c3", index: 2, errors: { kind: [ :inclusion ], metadata: [ :invalid ] })
+      end
+
+      it "keeps the validation message" do
+        expect(I18n.with_locale(:en) { error.message }).to eq("Validation failed: Kind is not included in the list, Metadata is invalid")
+      end
+
+      it "saves nothing of the batch" do
+        error
+
+        expect(journal.count).to eq(0)
+      end
+
+      it "broadcasts nothing" do
+        error
+
+        expect(sent).to be_empty
+      end
+    end
+
+    context "when an event is refused outside validation" do
+      let(:error) { capture_error { service.write([ note, left ]) } }
+
+      before do
+        allow(SyncProtocolEventService).to receive(:apply).and_call_original
+        allow(SyncProtocolEventService).to receive(:apply).with(having_attributes(kind: "player_left")).and_raise(ActiveRecord::RecordNotFound, "gone")
+      end
+
+      it "names the event with a base refusal" do
+        expect([ error.details, error.message ]).to eq([ { client_id: "c2", index: 1, errors: { base: [ :rejected ] } }, "gone" ])
+      end
+
+      it "saves nothing of the batch" do
+        error
+
+        expect(journal.count).to eq(0)
+      end
+    end
+
+    context "when an outcome fails on a foreign key" do
+      let(:error) { capture_error { service.write([ note ]) } }
+
+      before { allow(SyncProtocolEventService).to receive(:apply).and_raise(ActiveRecord::InvalidForeignKey, "fk") }
+
+      it "names the event with a base refusal" do
+        expect(error.details).to eq(client_id: "c1", index: 0, errors: { base: [ :rejected ] })
+      end
+    end
+  end
+
+  describe "#delete_action" do
+    context "with the last action" do
+      before do
+        service.write([ note, left ])
+        sent.clear
+      end
+
+      it "deletes its events" do
+        service.delete_action("a1")
+
+        expect(journal.count).to eq(0)
+      end
+
+      it "reverts the outcomes" do
+        service.delete_action("a1")
+
+        expect(seat_two.reload.status).to eq("alive")
+      end
+
+      it "keeps the deleted client ids with their action" do
+        freeze_time do
+          service.delete_action("a1")
+
+          expect(game.game_protocol_tombstones.order(:client_id).map { |row| row.slice(:client_id, :action_id, :deleted_at).symbolize_keys })
+            .to eq([ { client_id: "c1", action_id: "a1", deleted_at: Time.current }, { client_id: "c2", action_id: "a1", deleted_at: Time.current } ])
+        end
+      end
+
+      it "broadcasts the reverted outcome" do
+        service.delete_action("a1")
+
+        expect(sent).to include({ scope: "participation", seat: 2, field: "status", value: "alive" })
+      end
+
+      it "does not write the deleted events back on a late duplicate" do
+        service.delete_action("a1")
+
+        expect([ service.write([ note, left ]), journal.count ]).to eq([ %w[c1 c2], 0 ])
+      end
+    end
+
+    context "when no event has the action" do
+      it "changes nothing, even with another rules version on a finished game" do
+        game.update!(result: "draw")
+
+        expect { described_class.new(game, rules_version: 1).delete_action("missing") }.not_to raise_error
+      end
+    end
+
+    context "when the game is finished" do
+      before do
+        create(:game_protocol_event, game:, action_id: "a1")
+        game.update!(result: "draw")
+      end
+
+      it "refuses" do
+        expect { service.delete_action("a1") }.to raise_error(described_class::GameFinished)
+      end
+
+      it "names the rules version first" do
+        expect { described_class.new(game, rules_version: 1).delete_action("a1") }.to raise_error(described_class::RulesVersionMismatch)
+      end
+    end
+
+    context "with a middle action later events depend on" do
+      before do
+        create(:game_protocol_event, game:, action_id: "mid", position: 1, kind: "foul")
+        create(:game_protocol_event, game:, action_id: "end", position: 2)
+      end
+
+      it "refuses because it is depended on" do
+        expect { service.delete_action("mid") }
+          .to raise_error(an_instance_of(described_class::ActionNotRemovable).and(having_attributes(reason: "depended_on", message: "action cannot be deleted")))
+      end
+    end
+
+    context "with the finish of a reopened game" do
+      before do
+        create(:game_protocol_event, game:, action_id: "a1", position: 1, kind: "player_left", target_seats: [ 2 ], metadata: { "reason" => "voted" })
+        create(:game_protocol_event, game:, action_id: "a1", position: 2, kind: "game_finished", metadata: { "result" => "draw" })
+        seat_two.update!(status: "voted_out")
+      end
+
+      it "refuses because the finish cannot be reverted" do
+        expect { service.delete_action("a1") }
+          .to raise_error(an_instance_of(described_class::ActionNotRemovable).and(having_attributes(reason: "game_finished", message: "game_finished cannot be reverted")))
+      end
+
+      it "keeps everything" do
+        capture_error { service.delete_action("a1") }
+
+        expect([ journal.count, game.game_protocol_tombstones.count, seat_two.reload.status ]).to eq([ 2, 0, "voted_out" ])
+      end
+    end
+
+    context "when a revert fails for another reason" do
+      before do
+        create(:game_protocol_event, game:, action_id: "a1")
+        allow(SyncProtocolEventService).to receive(:revert).and_raise(ArgumentError, "bug")
+      end
+
+      it "lets the error through" do
+        expect { service.delete_action("a1") }.to raise_error(ArgumentError, "bug")
+      end
+    end
+
+    context "when a revert is refused outside validation" do
+      before do
+        create(:game_protocol_event, game:, client_id: "c9", action_id: "a1", kind: "player_restored", target_seats: [ 2 ])
+        allow(SyncProtocolEventService).to receive(:revert).and_raise(ActiveRecord::RecordNotFound, "gone")
+      end
+
+      it "names the event with a base refusal" do
+        expect(capture_error { service.delete_action("a1") }.details).to eq(client_id: "c9", errors: { base: [ :rejected ] })
+      end
+    end
+  end
+
+  def capture_error
+    yield
+    nil
+  rescue described_class::Refused => error
+    error
+  end
+end

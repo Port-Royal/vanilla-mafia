@@ -22,8 +22,10 @@ class GameProtocolEvent < ApplicationRecord
 
   belongs_to :game
 
-  validates :client_id, presence: true, uniqueness: { scope: :game_id }
-  validates :action_id, presence: true
+  ID_LENGTH = 64
+
+  validates :client_id, presence: true, length: { maximum: ID_LENGTH }, uniqueness: { scope: :game_id }
+  validates :action_id, presence: true, length: { maximum: ID_LENGTH }
   validates :position, numericality: { only_integer: true }, uniqueness: { scope: :game_id }
   validates :kind, inclusion: { in: KINDS }
   validates :phase, inclusion: { in: PHASES }
@@ -32,6 +34,7 @@ class GameProtocolEvent < ApplicationRecord
   validate :target_seats_are_seats
   validate :metadata_is_a_hash
   validate :outcome_is_complete
+  validate :outcome_seats_are_taken
 
   # The last action can always be undone. Deleting from the middle replays the journal,
   # so only actions that later events do not depend on may go.
@@ -82,6 +85,41 @@ class GameProtocolEvent < ApplicationRecord
     when "shown_check"
       shown_check_names_one_seat
     end
+  end
+
+  # An outcome writes to the player on each seat it names, so every one of them must be taken in this game.
+  def outcome_seats_are_taken
+    return unless metadata.is_a?(Hash)
+
+    case kind
+    when "roles" then roles_name_taken_seats
+    when "player_left", "player_restored" then seats_taken(:target_seats, target_seats)
+    when "best_move" then best_move_by_taken_seat
+    end
+  end
+
+  # Undoing the roles writes the previous roles back, so they are checked like the roles.
+  def roles_name_taken_seats
+    roles, previous = metadata.values_at("roles", "previous_roles")
+    return unless roles.is_a?(Hash)
+    return errors.add(:metadata, :invalid) unless previous.nil? || previous.is_a?(Hash)
+
+    lists = [ roles, previous || {} ]
+    codes = lists.flat_map(&:values).compact
+    errors.add(:metadata, :invalid) unless codes.all?(String) && Role.where(code: codes).count == codes.uniq.size
+    seats_taken(:metadata, lists.flat_map(&:keys))
+  end
+
+  def best_move_by_taken_seat
+    return errors.add(:actor_seat, :blank) if actor_seat.nil?
+
+    seats_taken(:actor_seat, [ actor_seat ])
+  end
+
+  def seats_taken(field, seats)
+    return unless seats.is_a?(Array)
+
+    errors.add(field, :not_seated) unless game.game_participations.where(seat: seats).count == seats.uniq.size
   end
 
   # A claim and a shown check belong to the player who made them, on the speech of the player

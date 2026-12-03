@@ -109,6 +109,10 @@ ru:
         title: "Название"
         description: "Описание"
         staff: "Организаторская"
+    errors:
+      models:
+        game_protocol_event:
+          not_seated: "называет пустое место"
   avo:
     competition:
       slug_hint: "Оставьте пустым для автогенерации из названия"
