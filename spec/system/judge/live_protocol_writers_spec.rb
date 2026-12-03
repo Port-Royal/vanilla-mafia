@@ -126,6 +126,36 @@ RSpec.describe "Live protocol: one writer per game" do
       expect(mafhost_writes(note.call(2)).first).to eq(409)
     end
 
+    # The page's own answer to «Взять ведение» held back until the channel's news of the take over was handled
+    # and the keys began a step (#1322): that late answer must not read the journal again and undo the step.
+    it "keeps the keys pressed when the channel tells of the take over before its answer" do
+      expect(mafhost_writes(note.call(1)).first).to eq(200)
+      expect(page).to have_css(".lp-log", text: "Заметка 1")
+      page.execute_script(<<~JS)
+        const fetch = window.fetch
+        window.fetch = (url, options = {}) => {
+          const answer = fetch(url, options)
+          if (!String(url).endsWith("/writer")) return answer
+          answer.then(() => { document.body.dataset.writerAnswered = "true" })
+          return new Promise((resolve) => { window.releaseWriterAnswer = () => resolve(answer) })
+        }
+      JS
+
+      click_button texts[:take_over]
+      within("[role='dialog']") { click_button texts[:take_over] }
+      expect(page).to have_css("#lp-work")
+      press_keys(:return)
+      expect(page).to have_text(I18n.t("live_protocols.screen.roles.title"))
+      press_keys("1")
+      expect(page).to have_css("body[data-writer-answered]")
+      page.execute_script("window.releaseWriterAnswer()")
+
+      press_keys("3", "4", "2", :return)
+      expect(page).to have_css(".lp-seat--speaking", text: "1")
+      expect(page).to have_css(".lp-status", exact_text: saved_text)
+      expect(journal_kinds.call).to eq(%w[note deal roles])
+    end
+
     it "keeps MafHost as the writer when the take over is cancelled" do
       click_button texts[:take_over]
       within("[role='dialog']") { click_button texts[:cancel] }

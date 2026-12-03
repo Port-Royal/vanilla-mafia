@@ -179,6 +179,7 @@ export default class extends Controller {
 
   async takeOver() {
     this.confirming = false
+    const lostBefore = this.lost
     let response
     try {
       response = await this.fetchJson(this.writerUrlValue, "POST", { writer_id: this.writerId, take_over: true })
@@ -192,13 +193,17 @@ export default class extends Controller {
       this.render()
       return
     }
+    this.hint = ""
     // The channel's news of the take over can come before this answer: the page then read the journal
-    // and writes already, and reading it again would undo the keys pressed since.
-    if (!this.readOnly) return
+    // and writes already, and reading it again would undo the keys pressed since. Another writer may
+    // also have taken the game again since: that loss stands.
+    if (!this.readOnly || this.lost !== lostBefore) {
+      this.render()
+      return
+    }
     // A page that only shows has nothing unsent: the queue went when the game was lost, so nothing is
     // left to report as refused either.
     this.lost = null
-    this.hint = ""
     this.ui = emptyUi()
     this.connection = "saved"
     await this.refresh()
