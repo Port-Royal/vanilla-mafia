@@ -253,8 +253,8 @@ Behaviour, the same as `Judge::LiveProtocolEventsController#create` today (gh-12
 - The batch is atomic: one invalid event rolls back the whole batch.
 - `saved` lists every distinct `client_id` of the batch, the ones saved now and the ones the server already knew
   (including deleted ones: for the client they are done, there is nothing left to send).
-- `events` must be an array (`422 batch_invalid` otherwise; missing or null `events` is an empty batch). `client_id`
-  is compared as text: a numeric id is stored and answered in `saved` as its text.
+- `events` must be an array of objects (`422 batch_invalid` otherwise; missing or null `events` is an empty batch).
+  `client_id` is compared as text: a numeric id is stored and answered in `saved` as its text.
 - A batch holds at most 500 events (`422 batch_too_large`). A client with a longer backlog sends it in order, in
   several requests.
 - The order inside a batch and across batches is the client's order. The client sends one request at a time per
@@ -459,7 +459,7 @@ Client guidance:
 | 409 | `rules_version_mismatch` | a write with another `rules_version` | `{server, client}` |
 | 422 | `event_invalid` | an event failed validation, or the shared write path refused it (see "Server prerequisites"); nothing of the batch was saved | `{client_id, index, errors: {field: [codes]}}`; codes are Rails error types (`blank`, `invalid`, `inclusion`, `too_long`, `taken`) plus `not_seated`; `base: ["rejected"]` for a refusal outside validation |
 | 422 | `batch_too_large` | more than 500 events | `{limit: 500}` |
-| 422 | `batch_invalid` | `events` is present but not an array | |
+| 422 | `batch_invalid` | `events` is present but not an array (`events must be an array`), or holds an element that is not an object (`events must be an array of objects`); nothing of the batch was saved | |
 | 422 | `action_not_removable` | delete of an action later events depend on, or of an action holding `game_finished` | `{action_id, reason: "depended_on"\|"game_finished"}` |
 | 422 | `invalid_host_state` | host state fails validation | `{errors}` |
 | 422 | `rules_version_required` | write without `rules_version` | |
@@ -468,7 +468,8 @@ Client guidance:
 | 400 | `bad_request` | a required parameter is missing or has the wrong shape | |
 
 Precedence for a write: authentication (401), access and game (404), request shape (`rules_version_required`,
-`batch_too_large`), then, under the game lock: "nothing new" (200 / 204), `rules_version_mismatch`, finished game,
+`batch_invalid` for an `events` that is not an array, `batch_too_large`, `batch_invalid` for an element that is not
+an object), then, under the game lock: "nothing new" (200 / 204), `rules_version_mismatch`, finished game,
 writer, validation. "Nothing new" is:
 
 - a batch: the server already knows every `client_id` in it (saved or tombstoned);
