@@ -32,7 +32,7 @@ module Api::V1::JournalWrites
   end
 
   def journal
-    ProtocolJournalService.new(@game, rules_version:)
+    ProtocolJournalService.new(@game, sender: writer_sender, rules_version:)
   end
 
   # A query parameter is always text, and a JSON client may send the number as text too.

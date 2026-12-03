@@ -23,10 +23,13 @@ describe("SendQueue", () => {
   let delays
   let post
   let remove
+  let claim
+  let claimed
 
   const build = () => new SendQueue({
     post,
     remove,
+    claim,
     storage,
     storageKey: "queue",
     onStatus: (status) => statuses.push(status),
@@ -41,6 +44,8 @@ describe("SendQueue", () => {
     storage = memoryStorage()
     post = vi.fn(async (events) => { posted.push(events) })
     remove = vi.fn(async (id) => { removed.push(id) })
+    claimed = []
+    claim = vi.fn(async () => { claimed.push(posted.length) })
   })
 
   it("sends events in order", async () => {
@@ -320,6 +325,74 @@ describe("SendQueue", () => {
 
     expect(JSON.parse(storage.data.queue)).toEqual([{ type: "delete", actionId: "x" }])
   })
+  describe("claiming the game", () => {
+    it("claims before sending what follows", async () => {
+      const queue = build()
+      queue.enqueueClaim()
+      queue.enqueue([event("a")])
+      await queue.flush()
+
+      expect([claimed, posted]).toEqual([[0], [[event("a")]]])
+    })
+
+    it("keeps the claim in storage until it is answered", () => {
+      claim = vi.fn(() => new Promise(() => {}))
+      build().enqueueClaim()
+
+      expect(JSON.parse(storage.data.queue)).toEqual([{ type: "claim" }])
+    })
+
+    it("sends the claim at once", () => {
+      claim = vi.fn(() => new Promise(() => {}))
+      build().enqueueClaim()
+
+      expect(claim).toHaveBeenCalledTimes(1)
+    })
+
+    it("stops on a refused claim and sends nothing after it", async () => {
+      claim = vi.fn(async () => { throw new PermanentError(409) })
+      const queue = build()
+      queue.enqueueClaim()
+      queue.enqueue([event("a")])
+      await queue.flush()
+
+      expect([posted, statuses.at(-1)]).toEqual([[], "rejected"])
+    })
+  })
+
+  describe("discarding", () => {
+    it("drops every unsent item and forgets them in storage", () => {
+      post = vi.fn(() => new Promise(() => {}))
+      const queue = build()
+      queue.enqueue([event("a")])
+      queue.enqueueDelete("x")
+      queue.discard()
+
+      expect([queue.items, JSON.parse(storage.data.queue)]).toEqual([[], []])
+    })
+
+    it("sends nothing more after the request on its way", async () => {
+      const first = deferred()
+      post = vi.fn(() => first.promise)
+      const queue = build()
+      queue.enqueue([event("a")])
+      queue.enqueue([event("b")])
+      const flushed = queue.flush()
+      queue.discard()
+      first.resolve()
+      await flushed
+
+      expect([post.mock.calls.length, statuses.at(-1)]).toEqual([1, "saved"])
+    })
+  })
+
+  it("carries the body of a refusal", () => {
+    expect(new PermanentError(409, { writer: { kind: "web" } }).body).toEqual({ writer: { kind: "web" } })
+  })
+
+  it("has no body for a bare refusal", () => {
+    expect(new PermanentError(422).body).toBeNull()
+  })
 })
 
 describe("applyQueued", () => {
@@ -335,6 +408,10 @@ describe("applyQueued", () => {
     const server = [event("a", "x"), event("b", "y")]
 
     expect(applyQueued(server, [{ type: "delete", actionId: "y" }])).toEqual({ events: [event("a", "x")], removed: [event("b", "y")] })
+  })
+
+  it("skips a claim", () => {
+    expect(applyQueued([event("a", "x"), { client_id: "b" }], [{ type: "claim" }])).toEqual({ events: [event("a", "x"), { client_id: "b" }], removed: [] })
   })
 
   it("applies them in queue order", () => {

@@ -49,6 +49,47 @@ RSpec.describe "Judge::Protocols" do
         end
       end
 
+      context "with writers of the games" do
+        let!(:led_by_mafhost) { create(:game, game_number: 77, competition:) }
+        let!(:led_in_browser) { create(:game, game_number: 78, competition:) }
+        let!(:released) { create(:game, game_number: 79, competition:) }
+        let!(:free) { create(:game, game_number: 80, competition:) }
+        let!(:finished) { create(:game, game_number: 81, result: "draw", competition:) }
+        let(:notes) { response.parsed_body.css(".writer-note").map { |node| node.text.strip } }
+
+        before do
+          create(:game_writer, :api, game: led_by_mafhost, user: admin)
+          create(:game_writer, game: led_in_browser, user: create(:user, player: create(:player, name: "Анна")))
+          create(:game_writer, :released, game: released, user: admin)
+          create(:game_writer, game: finished, user: admin)
+          get judge_protocols_path
+        end
+
+        it "notes who leads each in-progress game, and nothing for the free ones" do
+          expect(notes).to eq([ I18n.t("game_protocols.index.led_by_mafhost"), I18n.t("game_protocols.index.led_by", user: "Анна") ])
+        end
+
+        it "puts the note under the game in its row" do
+          expect(response.parsed_body.css("#in-progress-protocols tbody tr").map { |row| row.css(".writer-note").size }).to eq([ 1, 1, 0, 0 ])
+        end
+      end
+
+      context "when counting queries with writers" do
+        let(:sql) { queries_during { get judge_protocols_path } }
+
+        before do
+          3.times do |number|
+            game = create(:game, game_number: 90 + number, competition:)
+            create(:game_writer, game:, user: create(:user, player: create(:player)))
+          end
+        end
+
+        it "loads the writers, their users and players in one query each" do
+          expect([ /FROM "game_writers"/, /FROM "users" WHERE "users"."id" IN/, /FROM "players" WHERE "players"."id" IN/ ]
+            .map { |pattern| sql.grep(pattern).size }).to eq([ 1, 1, 1 ])
+        end
+      end
+
       context "with in-progress games saved out of date order" do
         let!(:later) { create(:game, game_number: 1, played_on: Date.current, competition:) }
         let!(:earlier) { create(:game, game_number: 2, played_on: Date.current - 1, competition:) }

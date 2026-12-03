@@ -74,4 +74,39 @@ RSpec.describe GameProtocolChannel do
       end
     end
   end
+  # The writer claim and the journal are judge information: they go to LiveProtocolChannel only, never to this
+  # channel, which admits anyone while the game is in progress.
+  describe "what a public subscriber hears" do
+    let_it_be(:token) { create(:api_token, user: create(:user, :judge)) }
+    let_it_be(:seat) { create(:game_participation, game: in_progress_game, seat: 2, role_code: nil) }
+
+    let(:sender) { GameWriter::Sender.api(token) }
+    let(:note) { { client_id: "public-c1", action_id: "public-a1", kind: "note", phase: "day", day_number: 1, text: "hello" } }
+    let(:judge_scopes) { a_hash_including(scope: a_string_matching(/\A(writer|journal)\z/)) }
+    let(:judge_information) do
+      lambda do
+        ProtocolJournalService.new(in_progress_game, sender:).write([ note ])
+        ProtocolJournalService.new(in_progress_game, sender:).delete_action("public-a1")
+        GameWriterService.new(in_progress_game, GameWriter::Sender.web(token.user, "w1")).claim!(take_over: true)
+        GameWriterService.new(in_progress_game, GameWriter::Sender.web(token.user, "w1")).release!
+      end
+    end
+
+    before do
+      stub_connection(current_user: nil)
+      subscribe(game_id: in_progress_game.id)
+    end
+
+    it "receives no writer and no journal message" do
+      expect { judge_information.call }.not_to have_broadcasted_to(in_progress_game).from_channel(described_class).with(judge_scopes)
+    end
+
+    it "receives no writer field in any message" do
+      expect { judge_information.call }.not_to have_broadcasted_to(in_progress_game).from_channel(described_class).with(a_hash_including(:writer))
+    end
+
+    it "receives no journal events in any message" do
+      expect { judge_information.call }.not_to have_broadcasted_to(in_progress_game).from_channel(described_class).with(a_hash_including(:events))
+    end
+  end
 end

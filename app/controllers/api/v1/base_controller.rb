@@ -14,12 +14,22 @@ class Api::V1::BaseController < ActionController::API
   before_action :authenticate_token!
   before_action :require_live_protocol_access!
 
+  # Any write a writer may not make (one writer per game) answers who leads instead.
+  rescue_from(GameWriterService::Conflict) do |error|
+    render_error(:conflict, "writer_conflict", error.message, { writer: GameWriterSerializer.new(error.writer).for_api(writer_sender) })
+  end
+
   private
 
   attr_reader :current_api_token
 
   def current_user
     current_api_token.user
+  end
+
+  # An API writer is its token: one device.
+  def writer_sender
+    GameWriter::Sender.api(current_api_token)
   end
 
   def forbid_caching

@@ -202,4 +202,39 @@ RSpec.describe "API v1: deleting a game action" do
       expect([ response.status, json ]).to eq([ 404, error_body("not_found", "Not found") ])
     end
   end
+  context "when another writer leads" do
+    before do
+      create(:game_writer, game:, user: judge, web_id: "w1", claimed_at: Time.utc(2026, 12, 2, 17, 58, 40))
+      request!(headers)
+    end
+
+    it "answers 409 writer_conflict with the writer" do
+      expect([ response.status, json.dig("error", "code"), json.dig("error", "details", "writer", "kind") ]).to eq([ 409, "writer_conflict", "web" ])
+    end
+
+    it "deletes nothing" do
+      expect(journal.count).to eq(2)
+    end
+  end
+
+  context "when another writer leads and the action is gone" do
+    let(:action_id) { "missing" }
+
+    before do
+      create(:game_writer, game:, user: judge, web_id: "w1")
+      request!(headers)
+    end
+
+    it "answers 204: nothing changes" do
+      expect(response.status).to eq(204)
+    end
+  end
+
+  context "when the game never had a writer" do
+    before { request!(headers) }
+
+    it "claims the game for the token" do
+      expect(game.reload.game_writer.api_token).to eq(api_token)
+    end
+  end
 end

@@ -9,7 +9,8 @@ RSpec.describe "Judge live protocol" do
   let!(:seat_two) { create(:game_participation, game:, seat: 2, role_code: nil) }
   let(:current_user) { judge }
   let(:event) { { client_id: "c1", action_id: "a1", kind: "note", phase: "day", day_number: 1, text: "hello" } }
-  let(:post_events) { ->(*events) { post live_events_judge_protocol_path(game), params: { events: }, as: :json } }
+  let(:writer_id) { "web-writer-1" }
+  let(:post_events) { ->(*events) { post live_events_judge_protocol_path(game), params: { events:, writer_id: }, as: :json } }
   let(:journal) { game.game_protocol_events.order(:position) }
 
   before { sign_in current_user }
@@ -72,6 +73,20 @@ RSpec.describe "Judge live protocol" do
       end
     end
 
+    it "hands over where to read the journal and to take over" do
+      node = css_select("#live-protocol").first
+      expect([ node["data-live-protocol-journal-url-value"], node["data-live-protocol-writer-url-value"] ])
+        .to eq([ live_journal_judge_protocol_path(game), live_writer_judge_protocol_path(game) ])
+    end
+
+    it "hands over no writer for a game nobody leads" do
+      expect(css_select("#live-protocol").first["data-live-protocol-writer-value"]).to eq("null")
+    end
+
+    it "hands over the clock of the user's time format" do
+      expect(css_select("#live-protocol").first["data-live-protocol-hour12-value"]).to eq("false")
+    end
+
     it "does not flag a game of today" do
       expect(css_select("#live-protocol-bar .unfinished-flag")).to be_empty
     end
@@ -106,6 +121,44 @@ RSpec.describe "Judge live protocol" do
       it "keeps the rest of the screen texts" do
         expect(texts["finish"]["done"]).to eq(I18n.t("live_protocols.screen.finish.done"))
       end
+    end
+  end
+
+  describe "GET /judge/protocols/:id/live with a writer" do
+    let(:writer_value) { JSON.parse(css_select("#live-protocol").first["data-live-protocol-writer-value"]) }
+
+    before do
+      create(:game_writer, game:, user: judge, web_id: "w1", claimed_at: Time.utc(2026, 12, 2, 17, 58, 40))
+      get live_judge_protocol_path(game)
+    end
+
+    context "when the game is in progress" do
+      it "hands over the writer for the page to know whether it leads" do
+        expect(writer_value).to eq("kind" => "web", "user" => judge.email, "claimed_at" => "2026-12-02T17:58:40.000Z", "web_id" => "w1", "user_id" => judge.id)
+      end
+
+      it "hands over the signed-in user for the page to know itself" do
+        expect(css_select("#live-protocol").first["data-live-protocol-user-id-value"]).to eq(judge.id.to_s)
+      end
+    end
+
+    context "when the game is finished" do
+      let(:game) { create(:game, result: "draw") }
+
+      it "hands over no writer: the claim no longer gates anything" do
+        expect(writer_value).to be_nil
+      end
+    end
+  end
+
+  describe "GET /judge/protocols/:id/live for a user with the 12-hour clock" do
+    before do
+      judge.update!(datetime_format: "us_12h")
+      get live_judge_protocol_path(game)
+    end
+
+    it "hands over the 12-hour clock" do
+      expect(css_select("#live-protocol").first["data-live-protocol-hour12-value"]).to eq("true")
     end
   end
 
@@ -332,7 +385,7 @@ RSpec.describe "Judge live protocol" do
     end
 
     context "when no events are sent" do
-      before { post live_events_judge_protocol_path(game), params: {}, as: :json }
+      before { post live_events_judge_protocol_path(game), params: { writer_id: }, as: :json }
 
       it "saves nothing and answers an empty list" do
         expect(response.parsed_body).to eq("saved" => [])
@@ -392,7 +445,7 @@ RSpec.describe "Judge live protocol" do
 
     it "sends the list after its deletion" do
       post_events.call(nomination)
-      delete live_event_judge_protocol_path(game, "a1"), as: :json
+      delete live_event_judge_protocol_path(game, "a1"), params: { writer_id: }, as: :json
 
       expect(sent.last).to eq(scope: "nominees", seats: [])
     end
@@ -424,7 +477,7 @@ RSpec.describe "Judge live protocol" do
     end
 
     it "sends them again after an undo" do
-      delete live_event_judge_protocol_path(game, "a1"), as: :json
+      delete live_event_judge_protocol_path(game, "a1"), params: { writer_id: }, as: :json
 
       expect(sent.last).to eq([ game, { scope: "fouls", fouls: {} } ])
     end
@@ -473,7 +526,7 @@ RSpec.describe "Judge live protocol" do
 
       it "sends the list without it after an undo" do
         post_events.call(check)
-        delete live_event_judge_protocol_path(game, "a1"), as: :json
+        delete live_event_judge_protocol_path(game, "a1"), params: { writer_id: }, as: :json
 
         expect(sent.last).to eq([ game, { scope: "checks", checks: [] } ])
       end
@@ -518,7 +571,7 @@ RSpec.describe "Judge live protocol" do
 
     it "sends the phase back after an undo" do
       post_events.call(to_vote)
-      delete live_event_judge_protocol_path(game, "a2"), as: :json
+      delete live_event_judge_protocol_path(game, "a2"), params: { writer_id: }, as: :json
 
       expect(phases.last).to eq([ game, { scope: "phase", phase: "day" } ])
     end
@@ -547,7 +600,7 @@ RSpec.describe "Judge live protocol" do
   end
 
   describe "DELETE /judge/protocols/:id/live/events/:action_id" do
-    let(:delete_action) { ->(action_id) { delete live_event_judge_protocol_path(game, action_id), as: :json } }
+    let(:delete_action) { ->(action_id) { delete live_event_judge_protocol_path(game, action_id), params: { writer_id: }, as: :json } }
 
     context "with the last action" do
       let!(:other) { create(:game_protocol_event, game:, action_id: "keep", position: 1) }
@@ -767,9 +820,128 @@ RSpec.describe "Judge live protocol" do
 
       it "refuses to delete" do
         create(:game_protocol_event, game:, action_id: "a1")
-        delete live_event_judge_protocol_path(game, "a1"), as: :json
+        delete live_event_judge_protocol_path(game, "a1"), params: { writer_id: }, as: :json
 
         expect([ response.status, journal.count ]).to eq([ 404, 1 ])
+      end
+    end
+  end
+  describe "one writer per game" do
+    let_it_be(:token) { create(:api_token, user: judge, name: "Pixel 8 стол 1") }
+
+    let(:judges) { [] }
+
+    before { allow(LiveProtocolChannel).to receive(:broadcast_to) { |_target, payload| judges << payload } }
+
+    context "when the game never had a writer" do
+      before { post_events.call(event) }
+
+      it "claims the game for this browser as the signed-in user" do
+        expect(game.reload.game_writer.slice(:user_id, :web_id, :api_token_id).symbolize_keys).to eq(user_id: judge.id, web_id: "web-writer-1", api_token_id: nil)
+      end
+
+      it "tells the judges who leads and that the journal changed" do
+        expect(judges.map { |payload| payload[:scope] }).to eq(%w[writer journal])
+      end
+    end
+
+    context "when MafHost leads" do
+      before do
+        create(:game_writer, :api, game:, user: judge, api_token: token, claimed_at: Time.utc(2026, 12, 2, 18, 20))
+        post_events.call(event)
+      end
+
+      it "answers 409 with the writer for the page" do
+        expect([ response.status, response.parsed_body ])
+          .to eq([ 409, { "writer" => { "kind" => "api_token", "device" => "Pixel 8 стол 1", "user" => judge.email, "claimed_at" => "2026-12-02T18:20:00.000Z" } } ])
+      end
+
+      it "saves nothing" do
+        expect(journal.count).to eq(0)
+      end
+    end
+
+    context "when another browser leads" do
+      before do
+        create(:game_writer, game:, user: judge, web_id: "web-writer-2")
+        create(:game_protocol_event, game:, action_id: "a1")
+        delete live_event_judge_protocol_path(game, "a1"), params: { writer_id: }, as: :json
+      end
+
+      it "refuses a delete with the writer" do
+        expect([ response.status, response.parsed_body.dig("writer", "web_id") ]).to eq([ 409, "web-writer-2" ])
+      end
+
+      it "keeps the action" do
+        expect(journal.count).to eq(1)
+      end
+    end
+
+    context "when another judge sends the web id of the browser that leads" do
+      before do
+        create(:game_writer, game:, user: create(:user, :judge), web_id: writer_id)
+        post_events.call(event)
+      end
+
+      it "answers 409 with the writer and saves nothing" do
+        expect([ response.status, response.parsed_body.dig("writer", "web_id"), journal.count ]).to eq([ 409, writer_id, 0 ])
+      end
+    end
+
+    context "when a write comes without a writer id" do
+      let(:writer_id) { "" }
+
+      before { post_events.call(event) }
+
+      it "answers 422 and saves nothing" do
+        expect([ response.status, journal.count, game.reload.game_writer ]).to eq([ 422, 0, nil ])
+      end
+    end
+
+    context "when a delete comes without a writer id" do
+      before do
+        create(:game_protocol_event, game:, action_id: "a1")
+        delete live_event_judge_protocol_path(game, "a1"), as: :json
+      end
+
+      it "answers 422 and deletes nothing" do
+        expect([ response.status, journal.count ]).to eq([ 422, 1 ])
+      end
+    end
+
+    context "when the writer id is too long" do
+      let(:writer_id) { "x" * 65 }
+
+      before { post_events.call(event) }
+
+      it "answers 422 and saves nothing" do
+        expect([ response.status, journal.count ]).to eq([ 422, 0 ])
+      end
+    end
+
+    context "when a write without a writer id meets another writer" do
+      let(:writer_id) { "" }
+
+      before do
+        create(:game_writer, :api, game:)
+        post_events.call(event)
+      end
+
+      it "refuses the request before asking who leads" do
+        expect(response).to have_http_status(:unprocessable_content)
+      end
+    end
+
+    context "when a write with a 64-character writer id meets another writer" do
+      let(:writer_id) { "x" * 64 }
+
+      before do
+        create(:game_writer, :api, game:)
+        post_events.call(event)
+      end
+
+      it "asks who leads" do
+        expect(response).to have_http_status(:conflict)
       end
     end
   end

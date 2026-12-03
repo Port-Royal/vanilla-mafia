@@ -21,7 +21,10 @@
           <% @in_progress_games.each do |game| %>
             <tr>
               <td class="tabular-nums"><%= game.game_number %></td>
-              <td><%= game.competition.name %></td>
+              <td>
+                <%= game.competition.name %>
+                <%= writer_note(game) %>
+              </td>
               <td class="whitespace-nowrap tabular-nums">
                 <%= game.played_on %>
                 <% if game.unfinished_from_past_day? %>

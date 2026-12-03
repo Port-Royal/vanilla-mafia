@@ -1,0 +1,155 @@
+require "rails_helper"
+require "net/http"
+
+# One writer per game, with two real writers: this browser on the web live protocol and a MafHost device writing
+# through the API of the same running server. The test cable adapter delivers in process like the async one, so the
+# page hears LiveProtocolChannel for real.
+RSpec.describe "Live protocol: one writer per game" do
+  let_it_be(:admin) { create(:user, :admin, player: create(:player, name: "Mr. Wolf")) }
+  let_it_be(:token) { create(:api_token, user: admin, name: "Pixel 8") }
+  let_it_be(:roles) { %w[don sheriff mafia peace].map { |code| create(:role, code: code) } }
+  let_it_be(:toggle) { create(:feature_toggle, key: "live_protocol", enabled: true) }
+
+  let(:game) { create(:game) }
+  let!(:seats) { (1..10).map { |seat| create(:game_participation, game:, seat:, role_code: nil) } }
+
+  let(:texts) { I18n.t("live_protocols.screen.writer") }
+  let(:saved_text) { I18n.t("live_protocols.screen.connection.saved") }
+  let(:controller_js) { 'window.Stimulus.getControllerForElementAndIdentifier(document.getElementById("live-protocol"), "live-protocol")' }
+  let(:journal_kinds) { -> { game.game_protocol_events.order(:position).pluck(:kind) } }
+  let(:note) { ->(id) { { client_id: "mafhost-#{id}", action_id: "mafhost-#{id}", kind: "note", phase: "day", day_number: 0, text: "Заметка #{id}" } } }
+  let(:start_game) do
+    lambda do
+      press_keys(:return)
+      expect(page).to have_text(I18n.t("live_protocols.screen.roles.title"))
+      press_keys("1", "3", "4", "2", :return)
+      expect(page).to have_css(".lp-seat--speaking", text: "1")
+      expect(page).to have_css(".lp-status", exact_text: saved_text)
+    end
+  end
+
+  # MafHost, over HTTP to the server the browser talks to.
+  def api(method, path, body = nil)
+    uri = URI.join(Capybara.current_session.server.base_url, path)
+    request = Net::HTTP.const_get(method.to_s.capitalize).new(uri, "Authorization" => "Bearer #{token.value}", "Content-Type" => "application/json")
+    request.body = body.to_json if body
+    response = Net::HTTP.start(uri.host, uri.port) { |http| http.request(request) }
+    [ response.code.to_i, response.body.presence && JSON.parse(response.body) ]
+  end
+
+  def mafhost_writes(*events)
+    api(:post, "/api/v1/games/#{game.slug}/events", { rules_version: GameProtocolEvent::RULES_VERSION, events: })
+  end
+
+  def mafhost_claims(take_over:)
+    api(:post, "/api/v1/games/#{game.slug}/writer", { take_over: })
+  end
+
+  before do
+    sign_in admin
+    visit live_judge_protocol_path(game)
+  end
+
+  context "when the web leads and MafHost takes over" do
+    before do
+      expect(page).to have_css("#lp-work")
+      start_game.call
+    end
+
+    it "refuses MafHost's write while the web leads" do
+      expect(mafhost_writes(note.call(1)).then { |status, body| [ status, body.dig("error", "code"), body.dig("error", "details", "writer", "kind") ] })
+        .to eq([ 409, "writer_conflict", "web" ])
+    end
+
+    it "switches to view only as soon as the channel says MafHost took over" do
+      expect(mafhost_claims(take_over: true).first).to eq(200)
+
+      expect(page).to have_css(".lp-writer--lost[role='alert']", text: /Ведение перехватил MafHost «Pixel 8» в \d{1,2}:\d{2}/)
+      expect(page).to have_no_css(".lp-writer--lost .lp-writer-hint")
+      expect(page).to have_no_css("#lp-work")
+    end
+
+    it "drops the web's next action on the 409, alerts, and gives the game back on take over" do
+      page.execute_script("#{controller_js}.subscription.unsubscribe()")
+      expect(mafhost_claims(take_over: true).first).to eq(200)
+
+      press_keys("n", "5")
+      expect(page).to have_css(".lp-writer--lost[role='alert']", text: /Ведение перехватил MafHost «Pixel 8» в \d{1,2}:\d{2}/)
+      expect(page).to have_css(".lp-writer--lost .lp-writer-hint", text: "1 действие не успело сохраниться и отброшено. Страница перешла в режим просмотра.")
+      expect(page).to have_no_css("#lp-work")
+      expect(page).to have_no_css(".lp-chip", text: "5")
+      expect(journal_kinds.call).to eq(%w[deal roles])
+
+      expect(mafhost_writes(note.call(1)).first).to eq(200)
+
+      click_button texts[:take_back]
+      within("[role='dialog']") do
+        expect(page).to have_text("MafHost «Pixel 8» перестанет записывать протокол этой игры.")
+        click_button texts[:take_over]
+      end
+      expect(page).to have_no_css(".lp-writer")
+      expect(page).to have_css("#lp-work")
+      expect(page).to have_css(".lp-log", text: "Заметка 1")
+
+      expect(mafhost_writes(note.call(2)).then { |status, body| [ status, body.dig("error", "details", "writer", "kind") ] }).to eq([ 409, "web" ])
+
+      press_keys("n", "5")
+      expect(page).to have_css(".lp-chip", text: "5")
+      expect(page).to have_css(".lp-status", exact_text: saved_text)
+      expect(journal_kinds.call).to eq(%w[deal roles note nominate])
+    end
+  end
+
+  context "when MafHost leads before the page opens" do
+    before do
+      mafhost_claims(take_over: false)
+      visit live_judge_protocol_path(game)
+    end
+
+    it "shows who leads, follows the journal, and writes after a take over" do
+      expect(page).to have_css(".lp-writer[role='status']", text: /Игру ведёт MafHost «Pixel 8» \(Mr. Wolf\) с \d{1,2}:\d{2}/)
+      expect(page).to have_css(".lp-writer", text: texts[:read_only_hint])
+      expect(page).to have_no_css("#lp-work")
+
+      press_keys(:return)
+      expect(journal_kinds.call).to eq([])
+
+      expect(mafhost_writes(note.call(1)).first).to eq(200)
+      expect(page).to have_css(".lp-log", text: "Заметка 1")
+
+      click_button texts[:take_over]
+      within("[role='dialog']") { click_button texts[:take_over] }
+      expect(page).to have_no_css(".lp-writer")
+
+      start_game.call
+      expect(journal_kinds.call).to eq(%w[note deal roles])
+      expect(mafhost_writes(note.call(2)).first).to eq(409)
+    end
+
+    it "keeps MafHost as the writer when the take over is cancelled" do
+      click_button texts[:take_over]
+      within("[role='dialog']") { click_button texts[:cancel] }
+
+      expect(page).to have_css(".lp-writer[role='status']")
+      expect(game.reload.game_writer.api_token).to eq(token)
+    end
+  end
+
+  context "when the web reloads with unsent actions" do
+    before do
+      expect(page).to have_css("#lp-work")
+      start_game.call
+      page.execute_script("window.fetch = () => Promise.reject(new TypeError('offline'))")
+      press_keys("n", "5")
+      expect(page).to have_css(".lp-status--bad")
+      visit live_judge_protocol_path(game)
+    end
+
+    it "resumes as the same writer and sends its queue" do
+      expect(page).to have_css(".lp-status", exact_text: saved_text, wait: 10)
+      expect(journal_kinds.call).to eq(%w[deal roles nominate])
+      expect(page).to have_no_css(".lp-writer")
+      expect(game.reload.game_writer.web_id).to eq(page.evaluate_script("localStorage.getItem('live_protocol_writer_#{game.id}')"))
+    end
+  end
+end

@@ -7,6 +7,7 @@ class ApiToken < ApplicationRecord
   LAST_USED_PRECISION = 1.minute
 
   belongs_to :user
+  has_many :game_writers, dependent: :delete_all
 
   attr_reader :value
 

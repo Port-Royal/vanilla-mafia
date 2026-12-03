@@ -3,9 +3,10 @@
 # request wrote; every outcome goes through SyncProtocolEventService and the overlay hears of what changed once the
 # write commits. A refusal raises one of the errors below, which rolls the whole write back.
 #
-# A retry after a lost response must succeed, so the game state and the rules version only matter when the request
-# would change something: a batch whose client ids the game already knows, or a delete of an action that is gone,
-# succeeds whatever they are. The deleted client ids stay known (GameProtocolTombstone), so a late duplicate of the
+# A retry after a lost response must succeed, so the game state, the rules version and the writer only matter when the
+# request would change something: a batch whose client ids the game already knows, or a delete of an action that is
+# gone, succeeds whatever they are. A write that changes something claims the game for its sender or is refused when
+# another writer leads (GameWriterService), and tells the judges' pages that the journal changed. The deleted client ids stay known (GameProtocolTombstone), so a late duplicate of the
 # request that wrote them cannot write them back.
 class ProtocolJournalService
   EVENT_FIELDS = [ :client_id, :action_id, :kind, :phase, :day_number, :actor_seat, :text, { target_seats: [], metadata: {} } ].freeze
@@ -47,9 +48,11 @@ class ProtocolJournalService
     end
   end
 
-  # The web page sends no rules version: it is served with the matching rules.
-  def initialize(game, rules_version: GameProtocolEvent::RULES_VERSION)
+  # `sender` is the client writing (GameWriter::Sender). The web page sends no rules version: it is served with the
+  # matching rules.
+  def initialize(game, sender:, rules_version: GameProtocolEvent::RULES_VERSION)
     @game = game
+    @sender = sender
     @rules_version = rules_version
   end
 
@@ -73,6 +76,7 @@ class ProtocolJournalService
 
     check_writable!
     fresh.each { |attrs, index| save_event(attrs, index) }
+    announce_journal_change
   end
 
   def new_events(events)
@@ -100,6 +104,7 @@ class ProtocolJournalService
     raise ActionNotRemovable.new("depended_on", "action cannot be deleted") unless GameProtocolEvent.removable_group?(events)
 
     events.reverse_each { |event| destroy_event(event) }
+    announce_journal_change
   end
 
   def destroy_event(event)
@@ -115,6 +120,12 @@ class ProtocolJournalService
   def check_writable!
     raise RulesVersionMismatch, @rules_version unless @rules_version == GameProtocolEvent::RULES_VERSION
     raise GameFinished unless @game.in_progress?
+
+    GameWriterService.new(@game, @sender).claim_for_write!
+  end
+
+  def announce_journal_change
+    ActiveRecord.after_all_transactions_commit { LiveProtocolChannel.journal_changed(@game) }
   end
 
   # Viewers see who stands for the vote, the shots and, with roles public, the checks; the overlay also follows the

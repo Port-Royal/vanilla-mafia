@@ -39,7 +39,7 @@ RSpec.describe "API v1: overlay broadcasts of journal writes" do
   end
 
   def write_through_web(events)
-    post live_events_judge_protocol_path(web_game), params: { events: }, as: :json
+    post live_events_judge_protocol_path(web_game), params: { events:, writer_id: "web-writer-1" }, as: :json
   end
 
   def write_through_api(events)
@@ -48,7 +48,7 @@ RSpec.describe "API v1: overlay broadcasts of journal writes" do
   end
 
   def delete_through_web(action_id)
-    delete live_event_judge_protocol_path(web_game, action_id), as: :json
+    delete live_event_judge_protocol_path(web_game, action_id), params: { writer_id: "web-writer-1" }, as: :json
   end
 
   def delete_through_api(action_id)
