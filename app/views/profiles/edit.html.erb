@@ -67,4 +67,8 @@
       </div>
     </fieldset>
   <% end %>
+
+  <% if @api_tokens %>
+    <%= render "api_tokens", tokens: @api_tokens, new_token: @new_api_token, can_create: @can_create_api_tokens %>
+  <% end %>
 </div>

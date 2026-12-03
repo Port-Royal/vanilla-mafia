@@ -36,6 +36,8 @@ en:
       document: "Document"
       game_breakdown: "Game breakdown"
     attributes:
+      api_token:
+        name: "Device name"
       document:
         title: "Title"
         slug: "Slug"
@@ -1051,6 +1053,26 @@ en:
         awards:
           one: "award"
           other: "awards"
+  api_tokens:
+    panel:
+      title: "API tokens"
+      hint: "For MafHost and other judge apps. One token per device."
+      empty: "No tokens yet."
+      name_label: "Device name"
+      name_placeholder: "For example: Pixel 8 table 1"
+      create: "Create token"
+      revoke: "Revoke"
+      revoke_confirm: "Revoke the token “%{name}”? The app using this token will stop working."
+      created_title: "Token “%{name}” created"
+      created_hint: "Copy it now and paste it into MafHost. It will not be shown again: if you lose it, revoke it and create a new one."
+      value_label: "Token"
+      copy: "Copy"
+    status:
+      created: "Created %{date}"
+      used: "Used %{time}"
+      never_used: "Never used"
+      today: "today"
+      today_at: "today at %{time}"
   profiles:
     edit:
       title: "Edit profile"

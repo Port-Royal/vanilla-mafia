@@ -1,4 +1,6 @@
 class User < ApplicationRecord
+  LIVE_PROTOCOL_FEATURE = "live_protocol".freeze
+
   devise :database_authenticatable, :registerable, :recoverable, :rememberable, :validatable,
          :lockable, :timeoutable, :omniauthable, omniauth_providers: [ :google_oauth2 ]
 
@@ -10,6 +12,7 @@ class User < ApplicationRecord
   has_many :grants, through: :user_grants
   has_many :announcement_dismissals, dependent: :destroy
   has_one :podcast_feed_token, dependent: :destroy
+  has_many :api_tokens, dependent: :destroy
 
   enum :datetime_format, {
     european_24h: "european_24h",
@@ -20,6 +23,10 @@ class User < ApplicationRecord
   validates :locale, inclusion: { in: I18n.available_locales.map(&:to_s) }
   validates :password, password_strength: true, if: :password_required?
   validates :player_id, uniqueness: true, allow_nil: true
+
+  # API tokens are managed on /profile/edit, which needs a claimed player: losing the player revokes them, so no
+  # working token is left that its owner cannot see or revoke.
+  after_update :revoke_api_tokens, if: -> { saved_change_to_player_id? && player_id.nil? }
 
   scope :telegram_stubs, -> { where(stub_source: "telegram") }
 
@@ -79,6 +86,11 @@ class User < ApplicationRecord
     admin? || judge?
   end
 
+  # The live protocol and its API: judge or admin grant, behind the `live_protocol` feature toggle.
+  def live_protocol_access?
+    can_manage_protocols? && FeatureToggle.enabled?(LIVE_PROTOCOL_FEATURE)
+  end
+
   def can_manage_news?
     admin? || editor?
   end
@@ -101,5 +113,12 @@ class User < ApplicationRecord
 
   def pending_dispute?
     player_claims.disputes.pending.exists?
+  end
+
+  private
+
+  def revoke_api_tokens
+    now = Time.current
+    api_tokens.active.update_all(revoked_at: now, updated_at: now)
   end
 end

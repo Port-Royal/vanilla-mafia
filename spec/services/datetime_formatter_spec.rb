@@ -59,6 +59,24 @@ RSpec.describe DatetimeFormatter do
       end
     end
 
+    context "with the time type" do
+      it "formats european_24h time as HH:MM" do
+        expect(fmt(Time.utc(2026, 4, 15, 9, 5), format: "european_24h", type: :time)).to eq("09:05")
+      end
+
+      it "formats iso time as HH:MM" do
+        expect(fmt(Time.utc(2026, 4, 15, 18, 4), format: "iso", type: :time)).to eq("18:04")
+      end
+
+      it "formats us_12h time with AM/PM" do
+        expect(fmt(Time.utc(2026, 4, 15, 18, 4), format: "us_12h", type: :time)).to eq("6:04 PM")
+      end
+
+      it "converts the time to Current.time_zone" do
+        expect(fmt(utc_time, format: "european_24h", type: :time, zone: "Europe/Moscow")).to eq("15:30")
+      end
+    end
+
     context "time zone conversion" do
       it "converts datetime to Current.time_zone before formatting" do
         expect(fmt(utc_time, format: "european_24h", zone: "Europe/Moscow")).to eq("15.04.2026 15:30")

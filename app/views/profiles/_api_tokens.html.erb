@@ -1,0 +1,57 @@
+<%# Personal API tokens. A new token's value comes from the flash once, right after it is created. The create form
+    only for a user who may create tokens; without that the panel only lists the tokens left, to revoke them. %>
+<% if new_token %>
+  <% content_for :head, tag.meta(name: "turbo-cache-control", content: "no-cache") %>
+<% end %>
+<% created = new_token && tokens.find { |token| token.id == new_token["id"] } %>
+<section id="api-tokens" class="vm-panel mt-6 space-y-4 p-6" aria-labelledby="api-tokens-title">
+  <div class="space-y-1">
+    <h2 id="api-tokens-title" class="text-sm font-semibold text-ink"><%= t("api_tokens.panel.title") %></h2>
+    <p class="text-xs text-ink-muted"><%= t("api_tokens.panel.hint") %></p>
+  </div>
+
+  <% if created %>
+    <div role="status" class="space-y-2.5 rounded-lg border border-gold-line bg-gold-wash p-3.5" data-controller="clipboard">
+      <p class="text-sm font-semibold text-gold-ink"><%= t("api_tokens.panel.created_title", name: created.name) %></p>
+      <p class="text-xs text-gold-ink"><%= t("api_tokens.panel.created_hint") %></p>
+      <div class="flex items-stretch gap-2">
+        <input type="text" readonly value="<%= new_token["value"] %>" aria-label="<%= t("api_tokens.panel.value_label") %>"
+               data-clipboard-target="source"
+               class="vm-input min-w-0 flex-1 border-gold-line px-2 font-mono text-xs select-all">
+        <button type="button" data-action="click->clipboard#copy" data-clipboard-target="button"
+                class="vm-btn vm-btn--primary shrink-0 px-3">
+          <%= t("api_tokens.panel.copy") %>
+        </button>
+      </div>
+    </div>
+  <% end %>
+
+  <% if tokens.any? %>
+    <ul class="border-t border-line-soft">
+      <% tokens.each do |token| %>
+        <li id="<%= dom_id(token) %>"
+            class="flex items-center gap-3 border-b border-line-soft py-2.5 <%= "bg-gold-wash px-2" if token == created %>">
+          <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span class="text-sm font-semibold break-words text-ink"><%= token.name %></span>
+            <span class="text-[11px] text-ink-muted"><%= api_token_status(token) %></span>
+          </div>
+          <%= button_to t("api_tokens.panel.revoke"), profile_api_token_path(token),
+                method: :delete,
+                form: { data: { turbo_confirm: t("api_tokens.panel.revoke_confirm", name: token.name) } },
+                class: "vm-btn vm-btn--danger shrink-0 px-3" %>
+        </li>
+      <% end %>
+    </ul>
+  <% else %>
+    <p class="text-sm text-ink-muted"><%= t("api_tokens.panel.empty") %></p>
+  <% end %>
+
+  <% if can_create %>
+    <%= form_with model: ApiToken.new, url: profile_api_tokens_path, class: "space-y-1.5" do |f| %>
+      <%= f.label :name, t("api_tokens.panel.name_label"), class: "vm-field-label" %>
+      <%= f.text_field :name, class: "vm-input", required: true, maxlength: ApiToken::NAME_MAX_LENGTH,
+            autocomplete: "off", placeholder: t("api_tokens.panel.name_placeholder") %>
+      <%= f.submit t("api_tokens.panel.create"), class: "vm-btn vm-btn--ghost w-full" %>
+    <% end %>
+  <% end %>
+</section>

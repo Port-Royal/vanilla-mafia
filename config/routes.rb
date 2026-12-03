@@ -68,7 +68,9 @@ Rails.application.routes.draw do
   end
   resource :locale, only: [ :update ]
   resource :datetime_format, only: [ :update ]
-  resource :profile, only: [ :edit, :update ]
+  resource :profile, only: [ :edit, :update ] do
+    resources :api_tokens, only: [ :create, :destroy ]
+  end
   resource :notification_settings, only: [ :edit, :update ]
   resources :announcement_dismissals, only: [ :create ], path: "announcements/dismiss"
 
@@ -91,6 +93,12 @@ Rails.application.routes.draw do
   match "/404", to: "errors#show", via: :all, defaults: { code: 404 }
   match "/422", to: "errors#show", via: :all, defaults: { code: 422 }
   match "/500", to: "errors#show", via: :all, defaults: { code: 500 }
+
+  namespace :api do
+    namespace :v1 do
+      get "me", to: "me#show"
+    end
+  end
 
   namespace :webhooks do
     post "telegram", to: "telegram#create", as: :telegram

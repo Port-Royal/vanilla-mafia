@@ -1,7 +1,5 @@
-# Shared access control for the live protocol: judge or admin grant, behind the `live_protocol` feature toggle.
+# Shared access control for the live protocol: `User#live_protocol_access?`, the same rule as the API.
 class Judge::LiveProtocolBaseController < ApplicationController
-  FEATURE_KEY = "live_protocol".freeze
-
   before_action :authenticate_user!
   before_action :require_live_protocol_access!
   before_action :set_game
@@ -9,7 +7,7 @@ class Judge::LiveProtocolBaseController < ApplicationController
   private
 
   def require_live_protocol_access!
-    head :not_found unless current_user.can_manage_protocols? && FeatureToggle.enabled?(FEATURE_KEY)
+    head :not_found unless current_user.live_protocol_access?
   end
 
   def set_game

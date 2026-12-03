@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_23_130000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_02_084122) do
   create_table "action_text_rich_texts", force: :cascade do |t|
     t.text "body"
     t.datetime "created_at", null: false
@@ -67,6 +67,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_23_130000) do
     t.datetime "updated_at", null: false
     t.string "version", null: false
     t.index ["grant_code"], name: "index_announcements_on_grant_code"
+  end
+
+  create_table "api_tokens", force: :cascade do |t|
+    t.datetime "created_at", null: false
+    t.datetime "last_used_at"
+    t.string "name", null: false
+    t.datetime "revoked_at"
+    t.string "token_digest", null: false
+    t.datetime "updated_at", null: false
+    t.integer "user_id", null: false
+    t.index ["token_digest"], name: "index_api_tokens_on_token_digest", unique: true
+    t.index ["user_id"], name: "index_api_tokens_on_user_id"
   end
 
   create_table "awards", force: :cascade do |t|
@@ -503,6 +515,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_23_130000) do
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
   add_foreign_key "announcement_dismissals", "announcements"
   add_foreign_key "announcement_dismissals", "users"
+  add_foreign_key "api_tokens", "users"
   add_foreign_key "breakdown_moves", "breakdown_speeches"
   add_foreign_key "breakdown_moves", "breakdown_vote_rounds"
   add_foreign_key "breakdown_night_actions", "breakdown_phases"

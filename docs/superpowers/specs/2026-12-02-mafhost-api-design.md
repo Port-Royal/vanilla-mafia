@@ -458,6 +458,7 @@ Client guidance:
 | 422 | `invalid_host_state` | host state fails validation | `{errors}` |
 | 422 | `rules_version_required` | write without `rules_version` | |
 | 400 | (Rails default) | body is not JSON | |
+| 400 | `bad_request` | a required parameter is missing or has the wrong shape | |
 
 Precedence for a write: authentication (401), access and game (404), request shape (`rules_version_required`,
 `batch_too_large`), then, under the game lock: "nothing new" (200 / 204), `rules_version_mismatch`, finished game,

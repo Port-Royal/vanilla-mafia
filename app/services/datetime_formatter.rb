@@ -5,15 +5,18 @@ class DatetimeFormatter
   FORMATS = {
     "european_24h" => {
       date: "%d.%m.%Y",
-      datetime: "%d.%m.%Y %H:%M"
+      datetime: "%d.%m.%Y %H:%M",
+      time: "%H:%M"
     },
     "iso" => {
       date: "%Y-%m-%d",
-      datetime: "%Y-%m-%d %H:%M"
+      datetime: "%Y-%m-%d %H:%M",
+      time: "%H:%M"
     },
     "us_12h" => {
       date: "%m/%d/%Y",
-      datetime: "%m/%d/%Y %-I:%M %p"
+      datetime: "%m/%d/%Y %-I:%M %p",
+      time: "%-I:%M %p"
     }
   }.freeze
 
