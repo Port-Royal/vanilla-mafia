@@ -4,7 +4,7 @@ require "rails_helper"
 
 RSpec.describe NewsController do
   let_it_be(:author) { create(:user) }
-  let_it_be(:published_article) { create(:news, :published, author: author) }
+  let_it_be(:published_article, reload: true) { create(:news, :published, author: author) }
   let_it_be(:draft_article) { create(:news, author: author) }
 
   describe "GET /news" do
@@ -167,8 +167,6 @@ RSpec.describe NewsController do
 
     context "when there are no published articles" do
       before { News.update_all(status: :draft, published_at: nil) }
-
-      after { published_article.update!(status: :published, published_at: Time.current) }
 
       it "shows empty message" do
         get news_index_path
