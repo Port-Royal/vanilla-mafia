@@ -10,8 +10,14 @@ class Player < ApplicationRecord
   has_many :news_player_mentions, dependent: :destroy
   has_many :breakdown_seats, dependent: :nullify
   has_many :mentioning_news, through: :news_player_mentions, source: :news
-  has_one :user, dependent: :nullify
+  has_one :user
   has_one_attached :photo
+
+  # Unlinks through the user instead of `dependent: :nullify`, which writes the column without callbacks: the user's
+  # own unlink callback then revokes their API tokens. The destroy transaction keeps this safe: if the destroy is halted
+  # or raises, whatever the callback order, the unlink and the revoke roll back with it. Declaring it after the
+  # restricting associations only skips those writes when a restriction stops the destroy.
+  before_destroy :unlink_user
 
   PHOTO_CONTENT_TYPES = %w[image/jpeg image/png image/webp].freeze
   MAX_PHOTO_SIZE = 5.megabytes
@@ -54,6 +60,15 @@ class Player < ApplicationRecord
   }
 
   private
+
+  # Skips validation, like the nullify it replaces: an invalid user must not block deleting the player.
+  def unlink_user
+    claimant = user
+    return unless claimant
+
+    claimant.player = nil
+    claimant.save!(validate: false)
+  end
 
   def validate_photo
     unless photo.content_type.in?(PHOTO_CONTENT_TYPES)

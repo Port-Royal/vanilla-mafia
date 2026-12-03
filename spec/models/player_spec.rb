@@ -140,6 +140,101 @@ RSpec.describe Player, type: :model do
     end
   end
 
+  describe "destroying a claimed player" do
+    let!(:player) { create(:player) }
+    let!(:user) { create(:user, :judge, player:) }
+    let!(:active) { create(:api_token, user:) }
+    let!(:foreign) { create(:api_token) }
+
+    context "when the player is destroyed" do
+      before { player.destroy! }
+
+      it "unlinks the user" do
+        expect(user.reload.player_id).to be_nil
+      end
+
+      it "revokes the active tokens of the user" do
+        expect(active.reload.revoked_at).to be_within(5.seconds).of(Time.current)
+      end
+
+      it "keeps the tokens of other users active" do
+        expect(foreign.reload.revoked_at).to be_nil
+      end
+    end
+
+    context "when the user would fail validation" do
+      before do
+        user.update_column(:locale, "xx")
+        player.destroy!
+      end
+
+      it "still destroys the player" do
+        expect(described_class.exists?(player.id)).to be(false)
+      end
+
+      it "still revokes the active tokens of the user" do
+        expect(active.reload.revoked_at).to be_present
+      end
+    end
+
+    context "when the player has games and cannot be destroyed" do
+      before do
+        create(:game_participation, player:)
+        player.destroy
+      end
+
+      it "keeps the player" do
+        expect(described_class.exists?(player.id)).to be(true)
+      end
+
+      it "keeps the user linked" do
+        expect(user.reload.player_id).to eq(player.id)
+      end
+
+      it "keeps the tokens active" do
+        expect(active.reload.revoked_at).to be_nil
+      end
+    end
+
+    context "when the delete fails after the user is unlinked" do
+      before do
+        allow(player).to receive(:destroy_row).and_raise(ActiveRecord::InvalidForeignKey)
+      end
+
+      it "raises the error" do
+        expect { player.destroy }.to raise_error(ActiveRecord::InvalidForeignKey)
+      end
+
+      context "once the destroy has been rolled back" do
+        before do
+          player.destroy
+        rescue ActiveRecord::InvalidForeignKey
+          nil
+        end
+
+        it "keeps the player" do
+          expect(described_class.exists?(player.id)).to be(true)
+        end
+
+        it "keeps the user linked" do
+          expect(user.reload.player_id).to eq(player.id)
+        end
+
+        it "keeps the tokens active" do
+          expect(active.reload.revoked_at).to be_nil
+        end
+      end
+    end
+  end
+
+  describe "destroying an unclaimed player" do
+    let!(:player) { create(:player) }
+
+    it "destroys the player" do
+      expect { player.destroy! }.to change(described_class, :count).by(-1)
+    end
+  end
+
   describe '.ordered' do
     let_it_be(:charlie) { create(:player, name: 'Charlie', position: 2) }
     let_it_be(:alice) { create(:player, name: 'Alice', position: 1) }
