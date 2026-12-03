@@ -97,6 +97,9 @@ Rails.application.routes.draw do
   namespace :api do
     namespace :v1 do
       get "me", to: "me#show"
+      resources :games, only: [ :index, :show ], param: :slug do
+        get :events, on: :member, to: "game_events#index"
+      end
     end
   end
 

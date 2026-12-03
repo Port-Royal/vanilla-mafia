@@ -520,6 +520,15 @@ RSpec.describe Game, type: :model do
       end
     end
 
+    context 'with a game saved first but started later' do
+      let_it_be(:started_later) { create(:game, table_number: 1, played_on: today, created_at: 1.hour.ago) }
+      let_it_be(:started_earlier) { create(:game, table_number: 1, played_on: today, created_at: 2.hours.ago) }
+
+      it 'picks it by the start time, not the record order' do
+        expect(current).to eq(started_later)
+      end
+    end
+
     context 'with games started at the same moment' do
       let_it_be(:moment) { 1.hour.ago }
       let_it_be(:first) { create(:game, table_number: 1, played_on: today, created_at: moment) }
@@ -709,6 +718,50 @@ RSpec.describe Game, type: :model do
 
     it 'lists only games in progress from a past day' do
       expect(described_class.unfinished_from_past_day).to contain_exactly(stale)
+    end
+  end
+
+  describe '.played_today' do
+    let_it_be(:today) { create(:game, played_on: Date.current) }
+    let_it_be(:finished_today) { create(:game, played_on: Date.current, result: "draw") }
+    let_it_be(:yesterday) { create(:game, played_on: Date.current - 1) }
+    let_it_be(:tomorrow) { create(:game, played_on: Date.current + 1) }
+    let_it_be(:undated) { create(:game, played_on: nil) }
+
+    it 'lists the games played today, whatever their result' do
+      expect(described_class.played_today).to contain_exactly(today, finished_today)
+    end
+  end
+
+  describe '.by_day_and_table' do
+    let_it_be(:competition) { create(:competition, :series) }
+    let_it_be(:other_competition) { create(:competition, :series) }
+    let_it_be(:day) { Date.new(2026, 12, 2) }
+    let_it_be(:undated) { create(:game, competition:, played_on: nil, table_number: 1, game_number: 1) }
+    let_it_be(:second_table) { create(:game, competition:, played_on: day, table_number: 2, game_number: 1) }
+    let_it_be(:no_table) { create(:game, competition:, played_on: day, table_number: nil, game_number: 4) }
+    let_it_be(:first_table_later) { create(:game, competition: other_competition, played_on: day, table_number: 1, game_number: 3) }
+    let_it_be(:first_table) { create(:game, competition:, played_on: day, table_number: 1, game_number: 3) }
+    let_it_be(:day_before) { create(:game, competition:, played_on: day - 1, table_number: 3, game_number: 9) }
+
+    it 'sorts by day, table (blank as table 1), game number and id, undated games last' do
+      expect(described_class.by_day_and_table).to eq([ day_before, first_table_later, first_table, no_table, second_table, undated ])
+    end
+  end
+
+  describe '#seated_participations' do
+    let_it_be(:game) { create(:game) }
+    let_it_be(:seventh) { create(:game_participation, game:, seat: 7) }
+    let_it_be(:unseated) { create(:game_participation, game:, seat: nil) }
+    let_it_be(:first) { create(:game_participation, game:, seat: 1) }
+    let_it_be(:other_game_seat) { create(:game_participation, seat: 2) }
+
+    it "lists this game's seated participations by seat" do
+      expect(game.seated_participations).to eq([ first, seventh ])
+    end
+
+    it 'loads the players with them' do
+      expect(game.seated_participations.map { |participation| participation.association(:player) }).to all(be_loaded)
     end
   end
 

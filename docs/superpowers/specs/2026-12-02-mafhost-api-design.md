@@ -104,6 +104,9 @@ Query parameters:
   on a past day), or omitted for both together.
 - `table`: a table number. Table 1 also matches games saved without a table number, as `Game.at_table` does.
 
+An empty `filter=` or `table=` counts as omitted. An unknown `filter`, or a `table` that is not a positive decimal
+integer (digits only; a leading zero is allowed), answers `422 invalid_parameter`; `filter` is checked first.
+
 "Today" is `Date.current` in the application time zone, as everywhere on the site. Sorted by `played_on`, then table,
 then game number, then id. No pagination: the list is one evening.
 
@@ -457,6 +460,7 @@ Client guidance:
 | 422 | `action_not_removable` | delete of an action later events depend on, or of an action holding `game_finished` | `{action_id, reason: "depended_on"\|"game_finished"}` |
 | 422 | `invalid_host_state` | host state fails validation | `{errors}` |
 | 422 | `rules_version_required` | write without `rules_version` | |
+| 422 | `invalid_parameter` | `GET /api/v1/games` with an unknown `filter` or a `table` that is not a positive decimal integer | `{parameter}` |
 | 400 | (Rails default) | body is not JSON | |
 | 400 | `bad_request` | a required parameter is missing or has the wrong shape | |
 
