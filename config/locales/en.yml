@@ -823,6 +823,35 @@ en:
         network: "Records go to the server one by one and survive a lost connection or a reload. The state shows in the top right. If the server refuses a record, the screen says so: reload the page."
         after_title: "After the game"
         after: "\"Finish the game\" records the result and opens the form for points. The Sheet tab gathers shooting, checks, votes, wills and best moves. When you open a finished game again, a seat number or a click shows one player's events."
+      mafhost:
+        title: "Running a game from MafHost"
+        summary: "How to run the live protocol from the judge's phone: token, connection, who runs the game and what happens without internet"
+        intro: "MafHost is a judge app for Android. It runs the whole game: seats, fouls, nominations, votes, nights, timers — and writes the protocol to the site. The protocol stays on the site: it shows in the live protocol, on the overlay and in the protocol form, as if the judge ran the game in the browser."
+        token_title: "1. Create a token"
+        token_step_open_html: "Open %{profile} → “API tokens” (visible to judges only)."
+        profile_link: "Profile"
+        token_step_name: "Enter a device name, for example “Pixel 8 table 1”, and press “Create token”."
+        token_step_copy: "Copy the token right away: it is shown only once. Lost it — revoke it and create a new one."
+        token_note: "One token per device. A token gives access to game protocols on your behalf; keep it like a password."
+        connect_title: "2. Connect MafHost"
+        connect_step_address_html: "In the MafHost settings, enter the site address %{address} and paste the token."
+        site_url: "https://example.com"
+        connect_step_errors: "If MafHost says “Token rejected”, the token was revoked or pasted with a mistake. “No access” means your account has no judge rights."
+        game_title: "3. Pick a game"
+        game_html: "MafHost shows today's games and unfinished games from earlier days; the list can be narrowed down by table. Games are created as usual — in the %{protocols}; MafHost picks up the seating and roles from the form by itself. Until the game's protocol is started, the seating can still be changed in the form."
+        protocols_link: "judge protocols"
+        writer_title: "4. Who runs the game"
+        writer_intro: "Only one can write a game's protocol — a browser or one device with MafHost. Whoever starts writing first runs the game."
+        writer_rows:
+          - ["MafHost runs the game", "The live protocol in the browser shows who runs the game and since when, and updates by itself. You cannot write in it."]
+          - ["“Take over”", "Available both in the browser and in MafHost. Whoever ran the game before stops writing; whatever they had not sent yet is lost — repeat those actions."]
+          - ["Phone died or was lost", "Take over in the browser. Running a game never expires by itself. A lost phone — revoke its token in the profile."]
+        offline_title: "5. Without internet"
+        offline: "MafHost keeps the actions on the device and sends them in order when the connection is back; sending again never duplicates anything. While there is no connection, the site and the overlay show the last thing that arrived. The phase and timer block on the overlay disappears after 90 seconds without connection and comes back by itself."
+        finish_title: "6. Finishing the game"
+        finish: "A game is finished in MafHost the same way as with the “Finish the game” button in the browser: the result is written, the roles are revealed on the overlay. After that the protocol is read-only; corrections go through the protocol form."
+        update_title: "7. Updating MafHost"
+        update: "If the game rules on the site have changed, MafHost stops writing and asks to be updated; it can still show the protocol. Update the app before the game night starts."
       obs-overlay:
         title: "OBS Overlay Setup"
         summary: "How to set up the game overlay as an OBS browser source"
@@ -1079,6 +1108,7 @@ en:
     panel:
       title: "API tokens"
       hint: "For MafHost and other judge apps. One token per device."
+      help_link: "How to connect MafHost"
       empty: "No tokens yet."
       name_label: "Device name"
       name_placeholder: "For example: Pixel 8 table 1"

@@ -1,0 +1,46 @@
+<% scope = "help.pages.mafhost" %>
+
+<p data-part="intro" class="help-intro"><%= t("intro", scope:) %></p>
+
+<%= help_heading "token", t("token_title", scope:) %>
+
+<ol>
+  <li><%= t("token_step_open_html", scope:, profile: link_to(t("profile_link", scope:), edit_profile_path(anchor: "api-tokens"), class: "vm-link")) %></li>
+  <li><%= t("token_step_name", scope:) %></li>
+  <li><%= t("token_step_copy", scope:) %></li>
+</ol>
+
+<p class="help-note"><%= t("token_note", scope:) %></p>
+
+<%= help_heading "connect", t("connect_title", scope:) %>
+
+<ol>
+  <li><%= t("connect_step_address_html", scope:, address: tag.code(t("site_url", scope:))) %></li>
+  <li><%= t("connect_step_errors", scope:) %></li>
+</ol>
+
+<%= help_heading "game", t("game_title", scope:) %>
+
+<p><%= t("game_html", scope:, protocols: link_to(t("protocols_link", scope:), judge_protocols_path, class: "vm-link")) %></p>
+
+<%= help_heading "writer", t("writer_title", scope:) %>
+
+<p><%= t("writer_intro", scope:) %></p>
+
+<div class="help-table vm-panel">
+  <table class="vm-table">
+    <tbody>
+      <% t("writer_rows", scope:).each do |situation, outcome| %>
+        <tr>
+          <td class="w-1/3 font-medium"><%= situation %></td>
+          <td><%= outcome %></td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+</div>
+
+<% %w[offline finish update].each do |section| %>
+  <%= help_heading section, t("#{section}_title", scope:) %>
+  <p><%= t(section, scope:) %></p>
+<% end %>
