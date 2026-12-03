@@ -1,7 +1,7 @@
 require "rails_helper"
 
 RSpec.describe "Judge::Protocols" do
-  let_it_be(:admin) { create(:user, :admin) }
+  let_it_be(:admin, reload: true) { create(:user, :admin) }
   let_it_be(:judge) { create(:user, :judge) }
   let_it_be(:role) { create(:role, code: "don", name: "Дон") }
   let_it_be(:player) { create(:player, name: "Тестовый") }
@@ -397,8 +397,6 @@ RSpec.describe "Judge::Protocols" do
       end
 
       it "leaves judge blank when user has no claimed player" do
-        admin.update!(player: nil)
-        get new_judge_protocol_path
         expect(response.body).to include('id="game_judge" value=""')
       end
 

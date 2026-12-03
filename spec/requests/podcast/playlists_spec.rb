@@ -9,7 +9,7 @@ RSpec.describe "Podcast::Playlists" do
     create(:episode, title: "Opening Act", status: "published", published_at: 1.day.ago)
   end
   let_it_be(:episode_two) do
-    create(:episode, title: "Grand Finale", status: "published", published_at: Time.current)
+    create(:episode, title: "Grand Finale", status: "published", published_at: 1.hour.ago)
   end
   let_it_be(:playlist_episode_one) do
     create(:playlist_episode, playlist: playlist, episode: episode_one, position: 1)

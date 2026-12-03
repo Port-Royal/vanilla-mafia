@@ -4,7 +4,7 @@ RSpec.describe "Podcast::PlaybackPositions" do
   let_it_be(:subscriber) { create(:user, :subscriber) }
   let_it_be(:admin) { create(:user, :admin) }
   let_it_be(:user) { create(:user) }
-  let_it_be(:episode) { create(:episode, status: "published", published_at: Time.current) }
+  let_it_be(:episode) { create(:episode, status: "published", published_at: 1.hour.ago) }
   let_it_be(:draft_episode) { create(:episode, status: "draft") }
   let_it_be(:scheduled_future_episode) do
     create(:episode, status: "published", published_at: 1.day.from_now)

@@ -146,8 +146,13 @@ RSpec.describe Episode, type: :model do
         expect(described_class.visible).to include(published_past)
       end
 
-      it "includes published episodes whose published_at is the current moment" do
-        expect(described_class.visible).to include(published_now)
+      # The clock stops at the stored published_at: a wall clock that steps back would otherwise put it in the future.
+      context "when the clock reads the moment the episode was published" do
+        before { travel_to(published_now.reload.published_at, with_usec: true) }
+
+        it "includes the episode" do
+          expect(described_class.visible).to include(published_now)
+        end
       end
 
       it "excludes draft episodes" do
