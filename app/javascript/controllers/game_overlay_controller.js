@@ -1,7 +1,7 @@
 import { Controller } from "@hotwired/stimulus"
 import { createConsumer } from "@rails/actioncable"
 import { ObsSceneSwitcher, rememberedPhase, sceneMapping } from "overlay/obs_scenes"
-import { hostStateView } from "overlay/host_state"
+import { freshHostPhase, hostStateView } from "overlay/host_state"
 
 // Mirrors Game::TEAMS.
 const TEAMS = { don: "black", mafia: "black", sheriff: "red", peace: "red" }
@@ -87,7 +87,6 @@ export default class extends Controller {
       this.renderFouls(data.fouls)
     } else if (data.scope === "phase") {
       this.phase = data.phase
-      this.showPhase(data.phase)
       this.renderHostState()
     } else if (data.scope === "host_state") {
       this.receiveHostState(data, 0)
@@ -101,19 +100,20 @@ export default class extends Controller {
     this.renderHostState()
   }
 
-  // Hidden with no state, a stale one or a finished game; the hide_host_state setting hides it in CSS.
+  // Hidden with no state, a stale one or a finished game; the hide_host_state setting hides it in CSS. The ticker also
+  // takes the pause scene away once the state goes stale.
   renderHostState() {
+    const elapsedMs = Date.now() - this.hostStateReceivedAt
+    this.hostPhase = this.phase === "finished" ? null : freshHostPhase(this.hostState, elapsedMs)
+    this.showScene()
+    const view = this.hostPhase ? hostStateView(this.hostState, elapsedMs, this.hostStateLabelsValue) : null
+    if (view) this.hostStateTicker ||= setInterval(() => this.renderHostState(), HOST_STATE_TICK_MS)
+    else this.stopHostStateTicker()
     if (!this.hasHostStateTarget) return
-    const view = this.phase === "finished" ? null : hostStateView(this.hostState, Date.now() - this.hostStateReceivedAt, this.hostStateLabelsValue)
+
     this.hostStateTarget.hidden = !view
     this.tileTargets.forEach((tile) => tile.classList.toggle("overlay-tile--speaker", Boolean(view) && parseInt(tile.dataset.seat) === view.speakerSeat))
-    if (!view) {
-      this.stopHostStateTicker()
-      return
-    }
-
-    this.fillHostState(view)
-    this.hostStateTicker ||= setInterval(() => this.renderHostState(), HOST_STATE_TICK_MS)
+    if (view) this.fillHostState(view)
   }
 
   fillHostState(view) {
@@ -139,13 +139,14 @@ export default class extends Controller {
     if (!mapping) return
     this.sceneSwitcher = new ObsSceneSwitcher(mapping, {
       obs: window.obsstudio,
-      memory: rememberedPhase(`obs-scene-phase:${this.gameIdValue}`)
+      memory: rememberedPhase(`obs-scene-phase:${this.gameIdValue}`),
+      sceneBeforePause: rememberedPhase(`obs-scene-before-pause:${this.gameIdValue}`)
     })
-    this.showPhase(this.phaseValue)
+    this.showScene()
   }
 
-  showPhase(phase) {
-    if (this.sceneSwitcher) this.sceneSwitcher.show(phase)
+  showScene() {
+    if (this.sceneSwitcher) this.sceneSwitcher.show(this.phase, this.hostPhase)
   }
 
   updateHeader(data) {

@@ -12,10 +12,15 @@ export function formatClock(ms) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
 }
 
+// The phase of the state, while it is fresh: null without a state or once it went stale.
+export function freshHostPhase(state, elapsedMs) {
+  return state && state.phase && elapsedMs <= STALE_AFTER_MS ? state.phase : null
+}
+
 // `elapsedMs`: how long ago the state was received. `labels`: the phase and timer mode names; a mode without one
 // (a custom timer) leaves the label at the phase. Null when the plate is hidden.
 export function hostStateView(state, elapsedMs, labels) {
-  if (!state || !state.phase || elapsedMs > STALE_AFTER_MS) return null
+  if (!freshHostPhase(state, elapsedMs)) return null
 
   const phase = Object.hasOwn(labels.phases, state.phase) ? labels.phases[state.phase] : ""
   const speakerSeat = state.phase === "day" && state.speaker_seat ? state.speaker_seat : null
