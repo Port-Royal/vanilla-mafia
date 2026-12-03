@@ -9,8 +9,10 @@ class HelpController < ApplicationController
     "mafhost" => "live_protocol"
   }.freeze
 
+  helper_method :page_available?
+
   def index
-    @pages = PAGES.select { |slug| available?(slug) }
+    @pages = PAGES.select { |slug| page_available?(slug) }
   end
 
   # The whitelist check stands alone: show.html.erb renders the partial by slug, and Brakeman only
@@ -18,12 +20,12 @@ class HelpController < ApplicationController
   def show
     @slug = params[:slug]
     raise ActiveRecord::RecordNotFound unless PAGES.include?(@slug)
-    raise ActiveRecord::RecordNotFound unless available?(@slug)
+    raise ActiveRecord::RecordNotFound unless page_available?(@slug)
   end
 
   private
 
-  def available?(slug)
+  def page_available?(slug)
     toggle_key = TOGGLED_PAGES[slug]
     toggle_key.nil? || FeatureToggle.enabled?(toggle_key)
   end
