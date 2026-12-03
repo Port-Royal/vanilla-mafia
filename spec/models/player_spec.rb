@@ -183,12 +183,46 @@ RSpec.describe Player, type: :model do
         player.destroy
       end
 
+      it "keeps the player" do
+        expect(described_class.exists?(player.id)).to be(true)
+      end
+
       it "keeps the user linked" do
         expect(user.reload.player_id).to eq(player.id)
       end
 
       it "keeps the tokens active" do
         expect(active.reload.revoked_at).to be_nil
+      end
+    end
+
+    context "when the delete fails after the user is unlinked" do
+      before do
+        allow(player).to receive(:destroy_row).and_raise(ActiveRecord::InvalidForeignKey)
+      end
+
+      it "raises the error" do
+        expect { player.destroy }.to raise_error(ActiveRecord::InvalidForeignKey)
+      end
+
+      context "once the destroy has been rolled back" do
+        before do
+          player.destroy
+        rescue ActiveRecord::InvalidForeignKey
+          nil
+        end
+
+        it "keeps the player" do
+          expect(described_class.exists?(player.id)).to be(true)
+        end
+
+        it "keeps the user linked" do
+          expect(user.reload.player_id).to eq(player.id)
+        end
+
+        it "keeps the tokens active" do
+          expect(active.reload.revoked_at).to be_nil
+        end
       end
     end
   end

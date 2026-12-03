@@ -14,8 +14,9 @@ class Player < ApplicationRecord
   has_one_attached :photo
 
   # Unlinks through the user instead of `dependent: :nullify`, which writes the column without callbacks: the user's
-  # own unlink callback then revokes their API tokens. Declared after the restricting associations, so a player that
-  # cannot be destroyed leaves the user linked.
+  # own unlink callback then revokes their API tokens. The destroy transaction keeps this safe: if the destroy is halted
+  # or raises, whatever the callback order, the unlink and the revoke roll back with it. Declaring it after the
+  # restricting associations only skips those writes when a restriction stops the destroy.
   before_destroy :unlink_user
 
   PHOTO_CONTENT_TYPES = %w[image/jpeg image/png image/webp].freeze
