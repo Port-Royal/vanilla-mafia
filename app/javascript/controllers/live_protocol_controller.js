@@ -192,6 +192,9 @@ export default class extends Controller {
       this.render()
       return
     }
+    // The channel's news of the take over can come before this answer: the page then read the journal
+    // and writes already, and reading it again would undo the keys pressed since.
+    if (!this.readOnly) return
     // A page that only shows has nothing unsent: the queue went when the game was lost, so nothing is
     // left to report as refused either.
     this.lost = null

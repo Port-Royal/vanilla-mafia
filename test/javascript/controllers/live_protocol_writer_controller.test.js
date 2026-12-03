@@ -375,6 +375,39 @@ describe("LiveProtocolController and the writer of the game", () => {
         })
       })
 
+      describe("and confirming, with the channel's news of the take over arriving before the answer", () => {
+        let answer
+
+        beforeEach(async () => {
+          answer = deferred()
+          const claimed = { ...me, claimed_at: "2026-12-02T16:20:00.000Z" }
+          respond = (url) => {
+            if (url === "/writer") return answer.promise
+            if (url === "/journal") return json(200, { players, events: [], writer: claimed })
+            return new Promise(() => {})
+          }
+          click("[data-writer='confirm']")
+          cable.callbacks.received({ scope: "writer", writer: claimed })
+          await flushPromises()
+          press("Enter")
+          press("Digit1")
+          answer.resolve(new Response(JSON.stringify({ writer: claimed }), { status: 200 }))
+          await flushPromises()
+        })
+
+        it("keeps what the keys wrote meanwhile", () => {
+          expect(controller.events.map((event) => event.kind)).toEqual(["deal"])
+        })
+
+        it("keeps the step the keys began", () => {
+          expect(controller.ui.marks).toEqual([1])
+        })
+
+        it("reads the journal once", () => {
+          expect(sent("/journal")).toHaveLength(1)
+        })
+      })
+
       describe("and the take over fails", () => {
         beforeEach(async () => {
           respond = () => Promise.reject(new TypeError("offline"))
