@@ -1,12 +1,13 @@
 require "rails_helper"
 
 RSpec.describe "Podcast::Episodes" do
-  let_it_be(:subscriber) { create(:user, :subscriber) }
+  # Examples create feed tokens for the subscriber: reload: true drops a token cached from a rolled-back example.
+  let_it_be(:subscriber, reload: true) { create(:user, :subscriber) }
   let_it_be(:admin) { create(:user, :admin) }
   let_it_be(:user) { create(:user) }
   let_it_be(:published_episode) do
     create(:episode, title: "First Episode", description: "A great episode",
-           status: "published", published_at: Time.current)
+           status: "published", published_at: 1.hour.ago)
   end
   let_it_be(:draft_episode) { create(:episode, status: "draft") }
   let_it_be(:scheduled_future_episode) do
@@ -156,7 +157,7 @@ RSpec.describe "Podcast::Episodes" do
 
       it "preserves line breaks in episode description" do
         episode = create(:episode, title: "Multiline", description: "Line one\nLine two",
-                         status: "published", published_at: Time.current)
+                         status: "published", published_at: 1.hour.ago)
         get "/podcast/episodes/#{episode.id}"
         expect(response.body).to include("<br")
       end
@@ -178,7 +179,7 @@ RSpec.describe "Podcast::Episodes" do
 
       context "when episode has audio" do
         let(:episode_with_audio) do
-          episode = create(:episode, title: "Audio Episode", status: "published", published_at: Time.current)
+          episode = create(:episode, title: "Audio Episode", status: "published", published_at: 1.hour.ago)
           episode.audio.attach(
             io: StringIO.new("fake-audio"),
             filename: "episode.mp3",

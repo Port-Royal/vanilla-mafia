@@ -4,7 +4,7 @@ RSpec.describe "Podcast::Audio" do
   let_it_be(:subscriber) { create(:user, :subscriber) }
   let_it_be(:token) { create(:podcast_feed_token, user: subscriber) }
   let_it_be(:episode) do
-    episode = create(:episode, title: "Audio Episode", status: "published", published_at: Time.current)
+    episode = create(:episode, title: "Audio Episode", status: "published", published_at: 1.hour.ago)
     episode.audio.attach(
       io: StringIO.new("fake-audio-data"),
       filename: "episode.mp3",
@@ -13,7 +13,7 @@ RSpec.describe "Podcast::Audio" do
     episode
   end
   let_it_be(:episode_without_audio) do
-    create(:episode, title: "No Audio", status: "published", published_at: Time.current)
+    create(:episode, title: "No Audio", status: "published", published_at: 1.hour.ago)
   end
   let_it_be(:draft_episode) { create(:episode, status: "draft") }
   let_it_be(:scheduled_future_episode) do

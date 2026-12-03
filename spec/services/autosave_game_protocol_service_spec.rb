@@ -4,7 +4,8 @@ RSpec.describe AutosaveGameProtocolService do
   let_it_be(:competition) { create(:competition, :series) }
   let_it_be(:role_don) { create(:role, code: "don", name: "Дон") }
   let_it_be(:player) { create(:player, name: "Тестовый") }
-  let_it_be(:game) { create(:game, game_number: 1, competition: competition, judge: "Судья") }
+  # The service writes to the game it is given: reload: true brings the shared object back to its rolled-back row each time.
+  let_it_be(:game, reload: true) { create(:game, game_number: 1, competition: competition, judge: "Судья") }
 
   describe ".call" do
     context "with unknown scope" do

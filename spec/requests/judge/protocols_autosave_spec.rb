@@ -7,7 +7,8 @@ RSpec.describe "Judge::Protocols#autosave" do
   let_it_be(:role_don) { create(:role, code: "don", name: "Дон") }
   let_it_be(:player) { create(:player, name: "Тестовый") }
 
-  let_it_be(:game) do
+  # Examples update and reload the game: reload: true brings the shared object back to its rolled-back row each time.
+  let_it_be(:game, reload: true) do
     create(:game, game_number: 1, competition: competition, judge: "Судья")
   end
 

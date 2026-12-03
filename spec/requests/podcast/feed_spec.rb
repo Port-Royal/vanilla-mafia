@@ -9,7 +9,7 @@ RSpec.describe "Podcast::Feed" do
   end
   let_it_be(:another_episode) do
     create(:episode, title: "Second Episode", description: "Another episode",
-           status: "published", published_at: Time.current)
+           status: "published", published_at: 1.hour.ago)
   end
   let_it_be(:draft_episode) { create(:episode, status: "draft") }
   let_it_be(:scheduled_future_episode) do
@@ -128,7 +128,7 @@ RSpec.describe "Podcast::Feed" do
       context "when episode has duration" do
         let_it_be(:episode_with_duration) do
           create(:episode, title: "Duration Episode", status: "published",
-                 published_at: Time.current, duration_seconds: 3661)
+                 published_at: 1.hour.ago, duration_seconds: 3661)
         end
 
         it "includes itunes:duration tag" do
@@ -147,7 +147,7 @@ RSpec.describe "Podcast::Feed" do
 
       context "when episode has a cover image" do
         let_it_be(:episode_with_image) do
-          episode = create(:episode, title: "Image Episode", status: "published", published_at: Time.current)
+          episode = create(:episode, title: "Image Episode", status: "published", published_at: 1.hour.ago)
           episode.image.attach(
             io: StringIO.new("fake-image"),
             filename: "cover.jpg",
@@ -175,7 +175,7 @@ RSpec.describe "Podcast::Feed" do
 
       context "when episode has audio" do
         let_it_be(:episode_with_audio) do
-          episode = create(:episode, title: "Audio Episode", status: "published", published_at: Time.current)
+          episode = create(:episode, title: "Audio Episode", status: "published", published_at: 1.hour.ago)
           episode.audio.attach(
             io: StringIO.new("fake-audio"),
             filename: "episode.mp3",
