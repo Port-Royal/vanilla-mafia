@@ -1,8 +1,7 @@
 require "rails_helper"
 
 RSpec.describe "Podcast::Episodes" do
-  # Examples create feed tokens for the subscriber: reload: true drops a token cached from a rolled-back example.
-  let_it_be(:subscriber, reload: true) { create(:user, :subscriber) }
+  let_it_be(:subscriber) { create(:user, :subscriber) }
   let_it_be(:admin) { create(:user, :admin) }
   let_it_be(:user) { create(:user) }
   let_it_be(:published_episode) do

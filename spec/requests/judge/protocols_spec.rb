@@ -1,7 +1,7 @@
 require "rails_helper"
 
 RSpec.describe "Judge::Protocols" do
-  let_it_be(:admin, reload: true) { create(:user, :admin) }
+  let_it_be(:admin) { create(:user, :admin) }
   let_it_be(:judge) { create(:user, :judge) }
   let_it_be(:role) { create(:role, code: "don", name: "Дон") }
   let_it_be(:player) { create(:player, name: "Тестовый") }

@@ -7,8 +7,7 @@ RSpec.describe "Judge::Protocols#autosave" do
   let_it_be(:role_don) { create(:role, code: "don", name: "Дон") }
   let_it_be(:player) { create(:player, name: "Тестовый") }
 
-  # Examples update and reload the game: reload: true brings the shared object back to its rolled-back row each time.
-  let_it_be(:game, reload: true) do
+  let_it_be(:game) do
     create(:game, game_number: 1, competition: competition, judge: "Судья")
   end
 
@@ -91,7 +90,7 @@ RSpec.describe "Judge::Protocols#autosave" do
 
         context "when picking a stage" do
           let_it_be(:stage) { create(:competition, :round, parent: competition) }
-          let_it_be(:game, reload: true) { create(:game, game_number: 2, competition: competition) }
+          let_it_be(:game) { create(:game, game_number: 2, competition: competition) }
 
           before do
             patch autosave_judge_protocol_path(game), params: { scope: "game", field: "stage_id", value: stage.id.to_s }, as: :json

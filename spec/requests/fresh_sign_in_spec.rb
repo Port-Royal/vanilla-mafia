@@ -3,7 +3,7 @@ require "rails_helper"
 # spec/support/fresh_sign_in.rb: the request after sign_in sees the user as stored in the database, not the object
 # handed to sign_in (for a let_it_be user, that object is shared by every example and keeps in-memory changes).
 RSpec.describe FreshSignIn do
-  let_it_be(:editor, reload: true) { create(:user, :editor, notify_on_news_draft: true) }
+  let_it_be(:editor) { create(:user, :editor, notify_on_news_draft: true) }
 
   let(:checkbox) { response.parsed_body.at_css("input[type='checkbox'][name='user[notify_on_news_draft]']") }
 

@@ -204,7 +204,10 @@ RSpec.describe CompetitionOverviewService do
       end
 
       context "when the service is only called" do
-        before { ActiveSupport::Notifications.subscribed(record_sql, "sql.active_record") { service.call } }
+        before do
+          service # reloads the let_it_be season before the count starts
+          ActiveSupport::Notifications.subscribed(record_sql, "sql.active_record") { service.call }
+        end
 
         # The parent's standings stay a relation for the view to load, so no standings query runs here at all.
         it "runs no winner query" do

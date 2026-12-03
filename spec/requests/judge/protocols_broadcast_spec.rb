@@ -51,7 +51,7 @@ RSpec.describe "GameProtocol broadcasting" do
 
     context "when picking a stage" do
       let_it_be(:stage) { create(:competition, :round, parent: competition, name: "Финал") }
-      let_it_be(:game, reload: true) { create(:game, game_number: 2, competition: competition) }
+      let_it_be(:game) { create(:game, game_number: 2, competition: competition) }
 
       it "broadcasts the stage name for the overlay" do
         expect {
@@ -64,7 +64,7 @@ RSpec.describe "GameProtocol broadcasting" do
 
     context "when clearing the stage" do
       let_it_be(:stage) { create(:competition, :round, parent: competition, name: "Финал") }
-      let_it_be(:game, reload: true) { create(:game, game_number: 2, competition: stage) }
+      let_it_be(:game) { create(:game, game_number: 2, competition: stage) }
 
       it "broadcasts the parent competition name for the overlay" do
         expect {
