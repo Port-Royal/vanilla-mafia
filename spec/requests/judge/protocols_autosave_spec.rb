@@ -165,7 +165,7 @@ RSpec.describe "Judge::Protocols#autosave" do
           expect(game.reload.games_total).to be_nil
         end
 
-        %w[hide_roles hide_game_info hide_table_info].each do |setting|
+        %w[hide_roles hide_game_info hide_table_info hide_host_state].each do |setting|
           it "switches #{setting} on and off" do
             patch autosave_judge_protocol_path(game), params: { scope: "game", field: setting, value: "1" }, as: :json
             switched_on = game.reload.public_send(setting)

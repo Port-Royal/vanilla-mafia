@@ -371,6 +371,11 @@ RSpec.describe "Judge::Protocols" do
         expect(response.parsed_body.css("[data-controller='clipboard']")).to be_empty
       end
 
+      it "renders every display setting unchecked in the overlay row" do
+        labels = response.parsed_body.css("input[type='checkbox'][name^='game[hide_']").map { |box| [ box.parent.text.strip, box.key?("checked") ] }
+        expect(labels).to eq([ [ "Скрыть роли", false ], [ "Скрыть номер игры", false ], [ "Скрыть номер стола", false ], [ "Скрыть фазу и таймер", false ] ])
+      end
+
       it "wires the next game number lookup" do
         expect(response.parsed_body.at_css("[data-controller='next-game-number']")["data-next-game-number-url-value"])
           .to eq(next_game_number_judge_protocols_path)
@@ -658,12 +663,13 @@ RSpec.describe "Judge::Protocols" do
 
       context "with display settings" do
         let(:game_params) do
-          { game_number: 84, result: "peace_victory", competition_id: competition.id, hide_roles: "1", hide_game_info: "0", hide_table_info: "1" }
+          { game_number: 84, result: "peace_victory", competition_id: competition.id, hide_roles: "1", hide_game_info: "0", hide_table_info: "1",
+            hide_host_state: "1" }
         end
 
         it "persists them" do
           post judge_protocols_path, params: { game: game_params, participations: valid_participations_params }
-          expect(Game.last.slice(:hide_roles, :hide_game_info, :hide_table_info).values).to eq([ true, false, true ])
+          expect(Game.last.slice(:hide_roles, :hide_game_info, :hide_table_info, :hide_host_state).values).to eq([ true, false, true, true ])
         end
       end
 
@@ -1065,10 +1071,10 @@ RSpec.describe "Judge::Protocols" do
       end
 
       it "renders a checkbox per display setting, reflecting the stored value" do
-        checkboxes = %w[hide_roles hide_game_info hide_table_info].map do |setting|
+        checkboxes = %w[hide_roles hide_game_info hide_table_info hide_host_state].map do |setting|
           response.parsed_body.at_css("input[type='checkbox'][name='game[#{setting}]']").key?("checked")
         end
-        expect(checkboxes).to eq([ false, true, false ])
+        expect(checkboxes).to eq([ false, true, false, false ])
       end
 
       it "renders the games_total input next to the game number" do

@@ -801,3 +801,258 @@ describe("GameOverlayController reconnection", () => {
     expect([controller.handleUpdate.mock.calls, controller.reload.mock.calls.length]).toEqual([[[{ scope: "fouls", fouls: {} }]], 0])
   })
 })
+
+describe("GameOverlayController host state", () => {
+  let application
+  let controller
+
+  const labels = {
+    phases: { deal: "Раздача", day: "День", night: "Ночь", pause: "Техническая пауза" },
+    modes: { speech: "Речь", defence: "Оправдание", leaving: "Прощальная речь", deal: "Договорка" }
+  }
+  const speech = { phase: "day", timer: { mode: "speech", remaining_ms: 42000, total_ms: 60000, running: true }, speaker_seat: 7 }
+  const plate = () => document.getElementById("plate")
+  const shown = () => !plate().hidden
+  const label = () => document.getElementById("plate-label").textContent
+  const clock = () => document.getElementById("plate-clock").textContent
+  const progress = () => document.getElementById("plate-progress").style.width
+  const speakers = () => [...document.querySelectorAll(".overlay-tile--speaker")].map((tile) => tile.dataset.seat)
+  const receive = (data) => controller.handleUpdate(data)
+
+  const mount = async ({ phase = "day", hostState = {} } = {}) => {
+    document.body.innerHTML = `
+      <div id="game-overlay" data-controller="game-overlay"
+           data-game-overlay-phase-value="${phase}"
+           data-game-overlay-host-state-value='${JSON.stringify(hostState)}'
+           data-game-overlay-host-state-labels-value='${JSON.stringify(labels)}'>
+        <div id="plate" data-game-overlay-target="hostState" hidden>
+          <span id="plate-label" data-game-overlay-target="hostStateLabel"></span>
+          <span id="plate-clock" data-game-overlay-target="hostStateClock"></span>
+          <span id="plate-bar" data-game-overlay-target="hostStateBar"><span id="plate-progress" data-game-overlay-target="hostStateProgress"></span></span>
+        </div>
+        <div data-game-overlay-target="tile" data-seat="6"></div>
+        <div data-game-overlay-target="tile" data-seat="7"></div>
+      </div>
+    `
+    application = Application.start()
+    application.register("game-overlay", GameOverlayController)
+    await Promise.resolve()
+    controller = application.getControllerForElementAndIdentifier(document.getElementById("game-overlay"), "game-overlay")
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    teardown(application)
+    vi.useRealTimers()
+  })
+
+  describe("without a host state", () => {
+    beforeEach(() => mount())
+
+    it("keeps the plate hidden", () => {
+      expect([shown(), speakers()]).toEqual([false, []])
+    })
+
+    it("runs no timer", () => {
+      expect(vi.getTimerCount()).toBe(0)
+    })
+  })
+
+  describe("with the stored state on page load", () => {
+    beforeEach(() => mount({ hostState: { ...speech, age_ms: 2500 } }))
+
+    it("shows the phase, the mode and the time left after the state's age", () => {
+      expect([shown(), label(), clock()]).toEqual([true, "День · Речь", "0:40"])
+    })
+
+    it("fills the bar with the share of time left", () => {
+      expect(parseFloat(progress())).toBeCloseTo((39500 / 60000) * 100, 3)
+    })
+
+    it("highlights the speaker's tile", () => {
+      expect(speakers()).toEqual(["7"])
+    })
+
+    it("ticks down on its own clock", () => {
+      vi.advanceTimersByTime(1000)
+
+      expect(clock()).toBe("0:39")
+    })
+
+    it("turns low at ten seconds left", () => {
+      vi.advanceTimersByTime(29500)
+
+      expect([clock(), plate().classList.contains("overlay-host-state--low")]).toEqual(["0:10", true])
+    })
+
+    it("is not low before that", () => {
+      vi.advanceTimersByTime(29000)
+
+      expect(plate().classList.contains("overlay-host-state--low")).toBe(false)
+    })
+
+    it("hides once the state is older than ninety seconds", () => {
+      vi.advanceTimersByTime(87750)
+
+      expect([shown(), speakers(), vi.getTimerCount()]).toEqual([false, [], 0])
+    })
+
+    it("stays shown up to ninety seconds", () => {
+      vi.advanceTimersByTime(87400)
+
+      expect(shown()).toBe(true)
+    })
+
+    it("shows again when a fresh state comes after going stale", () => {
+      vi.advanceTimersByTime(100000)
+      receive({ scope: "host_state", ...speech, speaker_seat: 6 })
+
+      expect([shown(), clock(), speakers()]).toEqual([true, "0:42", ["6"]])
+    })
+
+    it("stops ticking when the overlay goes away", () => {
+      teardown(application)
+      application = null
+
+      expect(vi.getTimerCount()).toBe(0)
+    })
+  })
+
+  describe("with a broadcast", () => {
+    beforeEach(async () => {
+      await mount()
+      vi.advanceTimersByTime(5000)
+      receive({ scope: "host_state", ...speech })
+    })
+
+    it("starts counting from its arrival", () => {
+      expect([shown(), clock()]).toEqual([true, "0:42"])
+    })
+
+    it("restarts the count with each state", () => {
+      vi.advanceTimersByTime(3000)
+      receive({ scope: "host_state", ...speech, timer: { ...speech.timer, remaining_ms: 30000 } })
+
+      expect(clock()).toBe("0:30")
+    })
+
+    it("keeps one ticker for many states", () => {
+      receive({ scope: "host_state", ...speech })
+
+      expect(vi.getTimerCount()).toBe(1)
+    })
+
+    it("moves the highlight with the speaker", () => {
+      receive({ scope: "host_state", ...speech, speaker_seat: 6 })
+
+      expect(speakers()).toEqual(["6"])
+    })
+
+    it("hides when the game finishes", () => {
+      receive({ scope: "phase", phase: "finished" })
+
+      expect([shown(), speakers(), vi.getTimerCount()]).toEqual([false, [], 0])
+    })
+
+    it("keeps showing on another journal phase", () => {
+      receive({ scope: "phase", phase: "voting" })
+
+      expect(shown()).toBe(true)
+    })
+
+    it("keeps the state through an update it does not know", () => {
+      receive({ scope: "unknown" })
+
+      expect([shown(), clock()]).toEqual([true, "0:42"])
+    })
+  })
+
+  describe("with a stopped timer", () => {
+    beforeEach(() => mount({ hostState: { phase: "pause", timer: { mode: "pause", remaining_ms: 90000, total_ms: 90000, running: false }, speaker_seat: null, age_ms: 0 } }))
+
+    it("dims the digits and names the pause alone", () => {
+      expect([label(), clock(), plate().classList.contains("overlay-host-state--paused")]).toEqual(["Техническая пауза", "1:30", true])
+    })
+
+    it("does not tick", () => {
+      vi.advanceTimersByTime(5000)
+
+      expect(clock()).toBe("1:30")
+    })
+
+    it("still goes stale", () => {
+      vi.advanceTimersByTime(90250)
+
+      expect(shown()).toBe(false)
+    })
+  })
+
+  describe("with a running timer", () => {
+    beforeEach(() => mount({ hostState: { ...speech, age_ms: 0 } }))
+
+    it("does not dim the digits", () => {
+      expect(plate().classList.contains("overlay-host-state--paused")).toBe(false)
+    })
+  })
+
+  describe("without a timer", () => {
+    beforeEach(async () => {
+      await mount({ hostState: { ...speech, age_ms: 0 } })
+      receive({ scope: "host_state", phase: "night", timer: null, speaker_seat: null })
+    })
+
+    it("shows the phase alone, without the clock and the bar", () => {
+      expect([shown(), label(), document.getElementById("plate-clock").hidden, document.getElementById("plate-bar").hidden])
+        .toEqual([true, "Ночь", true, true])
+    })
+
+    it("clears the clock and the bar it hides", () => {
+      expect([clock(), progress()]).toEqual(["", "0%"])
+    })
+
+    it("marks the plate as phase only", () => {
+      expect(plate().classList.contains("overlay-host-state--phase-only")).toBe(true)
+    })
+
+    it("highlights no tile at night", () => {
+      expect(speakers()).toEqual([])
+    })
+
+    it("brings the clock and the bar back with the next timer", () => {
+      receive({ scope: "host_state", ...speech })
+
+      expect([document.getElementById("plate-clock").hidden, document.getElementById("plate-bar").hidden, plate().classList.contains("overlay-host-state--phase-only")])
+        .toEqual([false, false, false])
+    })
+  })
+
+  describe("with the display setting", () => {
+    const canvas = () => document.getElementById("game-overlay")
+
+    beforeEach(() => mount({ hostState: { ...speech, age_ms: 0 } }))
+
+    it("marks the canvas when the judge hides the phase and the timer", () => {
+      receive({ scope: "game", field: "hide_host_state", value: "1" })
+
+      expect(canvas().classList.contains("overlay-canvas--hide-host-state")).toBe(true)
+    })
+
+    it("unmarks it when the judge shows them again", () => {
+      canvas().classList.add("overlay-canvas--hide-host-state")
+      receive({ scope: "game", field: "hide_host_state", value: "0" })
+
+      expect(canvas().classList.contains("overlay-canvas--hide-host-state")).toBe(false)
+    })
+  })
+
+  describe("on a finished game", () => {
+    beforeEach(() => mount({ phase: "finished", hostState: { ...speech, age_ms: 0 } }))
+
+    it("keeps the plate hidden", () => {
+      expect([shown(), speakers()]).toEqual([false, []])
+    })
+  })
+})

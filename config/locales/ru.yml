@@ -75,6 +75,7 @@ ru:
         hide_roles: "Скрыть роли"
         hide_game_info: "Скрыть номер игры"
         hide_table_info: "Скрыть номер стола"
+        hide_host_state: "Скрыть фазу и таймер"
         results:
           in_progress: "В процессе"
           peace_victory: "Победа мирных"
@@ -470,6 +471,17 @@ ru:
         game_of_total: "%{number}/%{total}"
         tournament: "Турнир"
         judge: "Судья"
+      host_state:
+        phases:
+          deal: "Раздача"
+          day: "День"
+          night: "Ночь"
+          pause: "Техническая пауза"
+        modes:
+          speech: "Речь"
+          defence: "Оправдание"
+          leaving: "Прощальная речь"
+          deal: "Договорка"
       status:
         alive: "Жив"
         killed_by_mafia: "Убит"

@@ -8,6 +8,8 @@
      data-game-overlay-shots-value="<%= @shots.to_json %>"
      data-game-overlay-checks-value="<%= @checks.to_json %>"
      data-game-overlay-phase-value="<%= @phase %>"
+     data-game-overlay-host-state-value="<%= (@host_state ? @host_state.overlay_payload(Time.current) : {}).to_json %>"
+     data-game-overlay-host-state-labels-value="<%= t("games.overlay.host_state").to_json %>"
      data-game-overlay-role-badges-value="<%= GamesHelper::OVERLAY_ROLE_BADGE_CODES.index_with { |code| overlay_role_badge(code) }.to_json %>"
      data-game-overlay-default-photo-value="<%= Player::DEFAULT_PHOTO_PATH %>"
      data-game-overlay-seat-roles-value="<%= seat_roles.to_json %>"
@@ -21,6 +23,12 @@
         <span class="overlay-night-cells" data-game-overlay-target="nomineesList"><% @nominees.each do |seat| %><%= tag.span(seat, class: "overlay-night-cell", data: { colour: overlay_seat_colour(seat_roles[seat]) }) %><% end %></span>
       </div>
       <%= render "games/night_block", rows: overlay_night_rows(@shots, @checks) %>
+    </div>
+    <%# The host's phase and timer from MafHost. game_overlay_controller.js shows it from the last state and ticks the timer. %>
+    <div id="overlay-host-state" class="overlay-host-state overlay-backing" data-game-overlay-target="hostState" hidden>
+      <span class="overlay-host-state-label" data-game-overlay-target="hostStateLabel"></span>
+      <span class="overlay-host-state-clock" data-game-overlay-target="hostStateClock"></span>
+      <span class="overlay-host-state-bar" data-game-overlay-target="hostStateBar"><span class="overlay-host-state-progress" data-game-overlay-target="hostStateProgress"></span></span>
     </div>
     <%# A label column and a value column; a row without a value is hidden, the rest stay aligned. game_overlay_controller.js updates the values live. %>
     <div id="overlay-info" class="overlay-info overlay-backing">

@@ -6,6 +6,7 @@ RSpec.describe Game, type: :model do
     it { is_expected.to have_many(:game_participations).dependent(:destroy) }
     it { is_expected.to have_many(:game_protocol_tombstones).dependent(:delete_all) }
     it { is_expected.to have_one(:game_writer).dependent(:delete) }
+    it { is_expected.to have_one(:game_host_state).dependent(:delete) }
     it { is_expected.to have_many(:players).through(:game_participations) }
     it { is_expected.to have_many(:game_breakdowns).dependent(:nullify) }
   end

@@ -4,6 +4,7 @@ RSpec.describe ApiToken do
   describe "associations" do
     it { is_expected.to belong_to(:user) }
     it { is_expected.to have_many(:game_writers).dependent(:delete_all) }
+    it { is_expected.to have_many(:game_host_states).dependent(:delete_all) }
   end
 
   describe "validations" do

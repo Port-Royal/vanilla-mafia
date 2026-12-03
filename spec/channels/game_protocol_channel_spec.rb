@@ -109,4 +109,58 @@ RSpec.describe GameProtocolChannel do
       expect { judge_information.call }.not_to have_broadcasted_to(in_progress_game).from_channel(described_class).with(a_hash_including(:events))
     end
   end
+
+  # The host state is what the room sees anyway: the phase, the timer and who speaks. It reaches the overlay over this
+  # channel, with nothing of the journal, the roles or the writer.
+  describe "what a public subscriber hears of the host state" do
+    let_it_be(:token) { create(:api_token, user: create(:user, :judge)) }
+    let_it_be(:don) { create(:role, code: "don") }
+    let_it_be(:seat) { create(:game_participation, game: in_progress_game, seat: 7, role_code: "don") }
+
+    let(:timer) { { "mode" => "speech", "remaining_ms" => 42_000, "total_ms" => 60_000, "running" => true } }
+    let(:report) do
+      lambda do
+        GameHostStateService.new(in_progress_game, sender: GameWriter::Sender.api(token), rules_version: GameProtocolEvent::RULES_VERSION)
+                            .report(phase: "day", timer:, speaker_seat: 7, sent_at: "2026-12-02T18:20:31.250Z")
+      end
+    end
+    let(:broadcasts) do
+      [].tap do |messages|
+        allow(described_class).to receive(:broadcast_to).and_wrap_original do |original, game, payload|
+          messages << payload
+          original.call(game, payload)
+        end
+        report.call
+      end
+    end
+
+    before do
+      in_progress_game.update!(hide_roles: true)
+      stub_connection(current_user: nil)
+      subscribe(game_id: in_progress_game.id)
+    end
+
+    it "receives the phase, the timer and the speaker seat" do
+      expect { report.call }.to have_broadcasted_to(in_progress_game).from_channel(described_class)
+        .with(scope: "host_state", phase: "day", timer:, speaker_seat: 7)
+    end
+
+    it "receives that message only, with no role, journal or writer" do
+      expect(broadcasts).to eq([ { scope: "host_state", phase: "day", timer:, speaker_seat: 7 } ])
+    end
+
+    # At night the seat could be whom the host attends to while the don or the sheriff checks.
+    context "when the state at night carries a seat" do
+      let(:report) do
+        lambda do
+          GameHostStateService.new(in_progress_game, sender: GameWriter::Sender.api(token), rules_version: GameProtocolEvent::RULES_VERSION)
+                              .report(phase: "night", timer: nil, speaker_seat: 7, sent_at: "2026-12-02T18:20:31.250Z")
+        end
+      end
+
+      it "receives no seat" do
+        expect(broadcasts).to eq([ { scope: "host_state", phase: "night", timer: nil, speaker_seat: nil } ])
+      end
+    end
+  end
 end

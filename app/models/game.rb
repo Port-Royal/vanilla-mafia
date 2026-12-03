@@ -16,6 +16,7 @@ class Game < ApplicationRecord
   has_many :game_protocol_events, dependent: :destroy
   has_many :game_protocol_tombstones, dependent: :delete_all
   has_one :game_writer, dependent: :delete
+  has_one :game_host_state, dependent: :delete
   has_many :news, dependent: :nullify
   has_many :game_breakdowns, dependent: :nullify
   has_many :players, through: :game_participations

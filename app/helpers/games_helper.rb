@@ -92,7 +92,8 @@ module GamesHelper
       "overlay-canvas text-white",
       "overlay-canvas--hide-roles" => !game.roles_public?,
       "overlay-canvas--hide-game-info" => game.hide_game_info,
-      "overlay-canvas--hide-table-info" => game.hide_table_info
+      "overlay-canvas--hide-table-info" => game.hide_table_info,
+      "overlay-canvas--hide-host-state" => game.hide_host_state
     )
   end
 

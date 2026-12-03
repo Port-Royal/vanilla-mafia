@@ -29,6 +29,14 @@ RSpec.describe "GameProtocol broadcasting" do
       end
     end
 
+    context "when hiding the phase and the timer" do
+      it "tells the overlay" do
+        expect {
+          patch autosave_judge_protocol_path(game), params: { scope: "game", field: "hide_host_state", value: "1" }, as: :json
+        }.to have_broadcasted_to(game).from_channel(GameProtocolChannel).with({ scope: "game", field: "hide_host_state", value: "1" })
+      end
+    end
+
     context "when changing the competition" do
       let_it_be(:other_competition) { create(:competition, :series, name: "Кубок Зимы") }
 

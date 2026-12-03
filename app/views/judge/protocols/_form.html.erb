@@ -78,7 +78,7 @@
     <div class="flex flex-col sm:flex-row items-center px-4 py-3 gap-2">
       <span class="w-40 text-sm font-semibold text-ink sm:text-right"><%= t("game_protocols.form.overlay") %></span>
       <div class="w-full flex flex-wrap items-center gap-6">
-        <% %i[hide_roles hide_game_info hide_table_info].each do |setting| %>
+        <% %i[hide_roles hide_game_info hide_table_info hide_host_state].each do |setting| %>
           <label class="inline-flex items-center gap-2 cursor-pointer text-sm">
             <input type="hidden" name="game[<%= setting %>]" value="0" />
             <input type="checkbox" name="game[<%= setting %>]" value="1" <%= "checked" if @game.public_send(setting) %> class="size-4 accent-ink" />
