@@ -3,12 +3,13 @@
 # count and the last position, so neither may be part of it; events are never edited, so their ids and order are enough.
 # The ids go in as JSON: the cache key joins array items with '/', and a client id may hold one.
 class Api::V1::GameEventsController < Api::V1::BaseController
-  MAX_BATCH = 500
-
   include Api::V1::JournalWrites
   include ProtocolJournalBatch
 
   rescue_from(ProtocolJournalBatch::Invalid) { |error| render_error(:unprocessable_content, "batch_invalid", error.message) }
+  rescue_from(ProtocolJournalBatch::TooLarge) do |error|
+    render_error(:unprocessable_content, "batch_too_large", error.message, { limit: ProtocolJournalBatch::MAX_SIZE })
+  end
 
   skip_around_action :write_in_english, only: :index
   skip_before_action :require_rules_version!, only: :index
@@ -23,10 +24,7 @@ class Api::V1::GameEventsController < Api::V1::BaseController
   # A batch is atomic and kept in order; every distinct client id of it is answered as saved, the ones the game
   # already knew included.
   def create
-    events = journal_batch
-    return render_error(:unprocessable_content, "batch_too_large", "A batch holds at most #{MAX_BATCH} events", { limit: MAX_BATCH }) if events.size > MAX_BATCH
-
-    render json: { saved: journal.write(events) }
+    render json: { saved: journal.write(journal_batch) }
   end
 
   private

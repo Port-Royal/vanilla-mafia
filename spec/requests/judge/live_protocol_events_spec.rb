@@ -412,6 +412,46 @@ RSpec.describe "Judge live protocol" do
       end
     end
 
+    context "when events hold an element that is not an object" do
+      before { post_events.call("c1") }
+
+      it "answers 422 with the refusal" do
+        expect([ response.status, response.parsed_body ]).to eq([ 422, { "errors" => [ "events must be an array of objects" ] } ])
+      end
+    end
+
+    context "when events hold a valid event and a number" do
+      before { post_events.call(event, 42) }
+
+      it "answers 422 with the refusal" do
+        expect([ response.status, response.parsed_body ]).to eq([ 422, { "errors" => [ "events must be an array of objects" ] } ])
+      end
+
+      it "saves nothing" do
+        expect(journal.count).to eq(0)
+      end
+    end
+
+    context "when more than 500 events are sent" do
+      before { post_events.call(*Array.new(501) { |index| event.merge(client_id: "c#{index}") }) }
+
+      it "answers 422 with the refusal" do
+        expect([ response.status, response.parsed_body ]).to eq([ 422, { "errors" => [ "A batch holds at most 500 events" ] } ])
+      end
+
+      it "saves nothing" do
+        expect(journal.count).to eq(0)
+      end
+    end
+
+    context "when exactly 500 events are sent" do
+      before { post_events.call(*Array.new(500) { |index| event.merge(client_id: "c#{index}") }) }
+
+      it "saves them" do
+        expect([ response.status, journal.count ]).to eq([ 200, 500 ])
+      end
+    end
+
     context "when events are sent as null" do
       before { post live_events_judge_protocol_path(game), params: { events: nil, writer_id: }, as: :json }
 
@@ -749,6 +789,8 @@ RSpec.describe "Judge live protocol" do
       end
     end
 
+    # Built by hand: the route helper refuses an id with a slash, as it checks the constraint on the raw value, and
+    # only the page (with encodeURIComponent) ever builds this URL.
     context "with an action id that holds a slash, URL-encoded the way the page sends it" do
       let!(:plain) { create(:game_protocol_event, game:, action_id: "a1", position: 1) }
 

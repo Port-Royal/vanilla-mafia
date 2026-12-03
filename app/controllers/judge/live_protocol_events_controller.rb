@@ -1,13 +1,14 @@
 # The web live protocol's send queue. The write logic is ProtocolJournalService, shared with the API; this page keeps
 # its own answers: a bare 409 for a finished game, a 409 with the writer when another writer leads, and
-# `{errors: [message]}` for a refusal, a batch that is not an array included.
+# `{errors: [message]}` for a refusal, a malformed or too large batch included.
 class Judge::LiveProtocolEventsController < Judge::LiveProtocolBaseController
   include ProtocolJournalBatch
 
   before_action :require_writer_id!
 
   rescue_from(ProtocolJournalService::GameFinished) { head :conflict }
-  rescue_from(ProtocolJournalService::EventRejected, ProtocolJournalService::ActionNotRemovable, ProtocolJournalBatch::Invalid) do |error|
+  rescue_from(ProtocolJournalService::EventRejected, ProtocolJournalService::ActionNotRemovable,
+              ProtocolJournalBatch::Invalid, ProtocolJournalBatch::TooLarge) do |error|
     render json: { errors: [ error.message ] }, status: :unprocessable_content
   end
 

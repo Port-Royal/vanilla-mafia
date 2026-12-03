@@ -308,6 +308,40 @@ RSpec.describe "API v1: writing game events" do
     end
   end
 
+  context "with events holding an element that is not an object" do
+    let(:body) { { rules_version: version, events: [ "c1" ] } }
+
+    before { request!(headers) }
+
+    it "answers 422 batch_invalid" do
+      expect([ response.status, json ]).to eq([ 422, error_body("batch_invalid", "events must be an array of objects") ])
+    end
+  end
+
+  context "with more than 500 elements that are not objects" do
+    let(:body) { { rules_version: version, events: Array.new(501) { |index| "c#{index}" } } }
+
+    before { request!(headers) }
+
+    it "names the batch size first" do
+      expect(json.dig("error", "code")).to eq("batch_too_large")
+    end
+  end
+
+  context "with events holding a valid event and a number" do
+    let(:body) { { rules_version: version, events: [ note, 42 ] } }
+
+    before { request!(headers) }
+
+    it "answers 422 batch_invalid" do
+      expect([ response.status, json.dig("error", "code") ]).to eq([ 422, "batch_invalid" ])
+    end
+
+    it "saves nothing" do
+      expect(journal.count).to eq(0)
+    end
+  end
+
   context "with events sent as null" do
     let(:body) { { rules_version: version, events: nil } }
 
