@@ -509,8 +509,6 @@ RSpec.describe "Player profile" do
         get player_path(player)
       end
 
-      after { owner.update!(player: nil) }
-
       it "says the dispute is pending" do
         expect(action.text.strip).to eq(I18n.t("players.show.dispute_pending"))
       end
@@ -524,8 +522,6 @@ RSpec.describe "Player profile" do
         sign_in viewer
         get player_path(player)
       end
-
-      after { owner.update!(player: nil) }
 
       it "offers a dispute" do
         expect(action.at_css("a[href='#{new_player_dispute_path(player)}']").text.strip)

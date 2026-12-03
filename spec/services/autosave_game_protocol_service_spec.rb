@@ -4,8 +4,7 @@ RSpec.describe AutosaveGameProtocolService do
   let_it_be(:competition) { create(:competition, :series) }
   let_it_be(:role_don) { create(:role, code: "don", name: "Дон") }
   let_it_be(:player) { create(:player, name: "Тестовый") }
-  # The service writes to the game it is given: reload: true brings the shared object back to its rolled-back row each time.
-  let_it_be(:game, reload: true) { create(:game, game_number: 1, competition: competition, judge: "Судья") }
+  let_it_be(:game) { create(:game, game_number: 1, competition: competition, judge: "Судья") }
 
   describe ".call" do
     context "with unknown scope" do
@@ -90,7 +89,7 @@ RSpec.describe AutosaveGameProtocolService do
 
       context "when field is stage_id" do
         let_it_be(:stage) { create(:competition, :round, parent: competition) }
-        let_it_be(:game, reload: true) { create(:game, game_number: 2, competition: competition) }
+        let_it_be(:game) { create(:game, game_number: 2, competition: competition) }
         let(:result) { described_class.call(game: game, scope: "game", field: "stage_id", value: stage.id.to_s) }
 
         it "returns success" do
@@ -104,7 +103,7 @@ RSpec.describe AutosaveGameProtocolService do
 
       context "when stage_id is blank" do
         let_it_be(:stage) { create(:competition, :round, parent: competition) }
-        let_it_be(:game, reload: true) { create(:game, game_number: 2, competition: stage) }
+        let_it_be(:game) { create(:game, game_number: 2, competition: stage) }
         let(:result) { described_class.call(game: game, scope: "game", field: "stage_id", value: "") }
 
         it "returns success" do
@@ -117,7 +116,7 @@ RSpec.describe AutosaveGameProtocolService do
       end
 
       context "when stage_id points to no competition" do
-        let_it_be(:game, reload: true) { create(:game, game_number: 2, competition: competition) }
+        let_it_be(:game) { create(:game, game_number: 2, competition: competition) }
         let(:result) { described_class.call(game: game, scope: "game", field: "stage_id", value: "0") }
 
         it "returns failure" do

@@ -3,7 +3,7 @@ require "rails_helper"
 RSpec.describe "API v1: me" do
   let_it_be(:player) { create(:player, name: "Mr. Wolf") }
   let_it_be(:judge) { create(:user, :judge, player:) }
-  let_it_be(:token, refind: true) { create(:api_token, user: judge, name: "Pixel 8 стол 1") }
+  let_it_be(:token, refind: true, reload: false) { create(:api_token, user: judge, name: "Pixel 8 стол 1") }
   let_it_be(:value) { token.value }
 
   let!(:toggle) { create(:feature_toggle, key: "live_protocol", enabled: true) }

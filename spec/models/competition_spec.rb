@@ -165,9 +165,9 @@ RSpec.describe Competition, type: :model do
 
   describe 'parent loops' do
     # Examples change parents in memory, so each one gets fresh copies whatever order the suite runs in.
-    let_it_be(:season, refind: true) { create(:competition, :season) }
-    let_it_be(:series, refind: true) { create(:competition, :series, parent: season) }
-    let_it_be(:round, refind: true) { create(:competition, :round, parent: series) }
+    let_it_be(:season, refind: true, reload: false) { create(:competition, :season) }
+    let_it_be(:series, refind: true, reload: false) { create(:competition, :series, parent: season) }
+    let_it_be(:round, refind: true, reload: false) { create(:competition, :round, parent: series) }
 
     context 'when the new parent is a child' do
       before { season.parent = series }

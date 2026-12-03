@@ -4,7 +4,7 @@ require "rails_helper"
 
 RSpec.describe NewsController do
   let_it_be(:author) { create(:user) }
-  let_it_be(:published_article, reload: true) { create(:news, :published, author: author) }
+  let_it_be(:published_article) { create(:news, :published, author: author) }
   let_it_be(:draft_article) { create(:news, author: author) }
 
   describe "GET /news" do
