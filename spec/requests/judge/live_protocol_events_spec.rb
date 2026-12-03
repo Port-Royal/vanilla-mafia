@@ -392,6 +392,34 @@ RSpec.describe "Judge live protocol" do
       end
     end
 
+    context "when events are sent as an object" do
+      before { post live_events_judge_protocol_path(game), params: { events: event, writer_id: }, as: :json }
+
+      it "answers 422 with the refusal" do
+        expect([ response.status, response.parsed_body ]).to eq([ 422, { "errors" => [ "events must be an array" ] } ])
+      end
+
+      it "saves nothing" do
+        expect(journal.count).to eq(0)
+      end
+    end
+
+    context "when events are sent as text" do
+      before { post live_events_judge_protocol_path(game), params: { events: "c1", writer_id: }, as: :json }
+
+      it "answers 422 with the refusal" do
+        expect([ response.status, response.parsed_body ]).to eq([ 422, { "errors" => [ "events must be an array" ] } ])
+      end
+    end
+
+    context "when events are sent as null" do
+      before { post live_events_judge_protocol_path(game), params: { events: nil, writer_id: }, as: :json }
+
+      it "saves nothing and answers an empty list" do
+        expect([ response.status, response.parsed_body ]).to eq([ 200, { "saved" => [] } ])
+      end
+    end
+
     context "when the game is not in progress" do
       let(:game) { create(:game, result: "draw") }
 
@@ -705,6 +733,32 @@ RSpec.describe "Judge live protocol" do
 
       it "keeps every event" do
         expect(journal.count).to eq(2)
+      end
+    end
+
+    context "with an action id that holds a dot" do
+      let!(:plain) { create(:game_protocol_event, game:, action_id: "a1", position: 1) }
+
+      before do
+        create(:game_protocol_event, game:, action_id: "a1.b2", position: 2)
+        delete_action.call("a1.b2")
+      end
+
+      it "deletes that action only" do
+        expect([ response.status, journal.to_a ]).to eq([ 204, [ plain ] ])
+      end
+    end
+
+    context "with an action id that holds a slash, URL-encoded the way the page sends it" do
+      let!(:plain) { create(:game_protocol_event, game:, action_id: "a1", position: 1) }
+
+      before do
+        create(:game_protocol_event, game:, action_id: "a1/b2", position: 2)
+        delete "#{live_events_judge_protocol_path(game)}/a1%2Fb2", params: { writer_id: }, as: :json
+      end
+
+      it "deletes that action only" do
+        expect([ response.status, journal.to_a ]).to eq([ 204, [ plain ] ])
       end
     end
 

@@ -6,6 +6,9 @@ class Api::V1::GameEventsController < Api::V1::BaseController
   MAX_BATCH = 500
 
   include Api::V1::JournalWrites
+  include ProtocolJournalBatch
+
+  rescue_from(ProtocolJournalBatch::Invalid) { |error| render_error(:unprocessable_content, "batch_invalid", error.message) }
 
   skip_around_action :write_in_english, only: :index
   skip_before_action :require_rules_version!, only: :index
@@ -20,9 +23,7 @@ class Api::V1::GameEventsController < Api::V1::BaseController
   # A batch is atomic and kept in order; every distinct client id of it is answered as saved, the ones the game
   # already knew included.
   def create
-    return render_error(:unprocessable_content, "batch_invalid", "events must be an array") unless params[:events].nil? || params[:events].is_a?(Array)
-
-    events = params.permit(events: ProtocolJournalService::EVENT_FIELDS).fetch(:events, [])
+    events = journal_batch
     return render_error(:unprocessable_content, "batch_too_large", "A batch holds at most #{MAX_BATCH} events", { limit: MAX_BATCH }) if events.size > MAX_BATCH
 
     render json: { saved: journal.write(events) }
