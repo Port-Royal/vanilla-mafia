@@ -3,18 +3,18 @@ require "rails_helper"
 RSpec.describe "API v1: game events" do
   let_it_be(:judge) { create(:user, :judge) }
   let_it_be(:api_token) { create(:api_token, user: judge) }
-  let_it_be(:game, refind: true) { create(:game) }
+  let_it_be(:game, refind: true, reload: false) { create(:game) }
   let_it_be(:deal) do
     create(:game_protocol_event, game:, position: 1, client_id: "9b4e8c1e", action_id: "6f1d0a52", kind: "deal", phase: "deal",
                                  day_number: 0, actor_seat: nil, target_seats: [ 7 ], text: "Отстрел 3-6-9",
                                  metadata: { "mode" => "dynamic", "shot" => 3 }, created_at: Time.utc(2026, 12, 2, 18, 4, 11.532r))
   end
   let_it_be(:other_game_event) { create(:game_protocol_event, position: 2) }
-  let_it_be(:note) do
+  let_it_be(:note, refind: true, reload: false) do
     create(:game_protocol_event, game:, position: 3, client_id: "1d7c", action_id: "a1b2", kind: "note", phase: "day",
                                  day_number: 1, actor_seat: 4, text: "Подозревает 5", created_at: Time.utc(2026, 12, 2, 18, 10))
   end
-  let_it_be(:foul) do
+  let_it_be(:foul, refind: true, reload: false) do
     create(:game_protocol_event, game:, position: 2, client_id: "2e8d", action_id: "a1b3", kind: "foul", phase: "day",
                                  day_number: 1, target_seats: [ 5 ], created_at: Time.utc(2026, 12, 2, 18, 9))
   end
