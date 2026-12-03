@@ -375,6 +375,136 @@ describe("LiveProtocolController and the writer of the game", () => {
         })
       })
 
+      describe("and confirming, with the channel's news of the take over arriving before the answer", () => {
+        let answer
+
+        beforeEach(async () => {
+          answer = deferred()
+          const claimed = { ...me, claimed_at: "2026-12-02T16:20:00.000Z" }
+          respond = (url) => {
+            if (url === "/writer") return answer.promise
+            if (url === "/journal") return json(200, { players, events: [], writer: claimed })
+            return new Promise(() => {})
+          }
+          click("[data-writer='confirm']")
+          cable.callbacks.received({ scope: "writer", writer: claimed })
+          await flushPromises()
+          press("Enter")
+          press("Digit1")
+          answer.resolve(new Response(JSON.stringify({ writer: claimed }), { status: 200 }))
+          await flushPromises()
+        })
+
+        it("keeps what the keys wrote meanwhile", () => {
+          expect(controller.events.map((event) => event.kind)).toEqual(["deal"])
+        })
+
+        it("keeps the step the keys began", () => {
+          expect(controller.ui.marks).toEqual([1])
+        })
+
+        it("reads the journal once", () => {
+          expect(sent("/journal")).toHaveLength(1)
+        })
+
+        it("hides the banner and the question and writes", () => {
+          expect([banner(), document.querySelector("[role='dialog']"), document.querySelector("#lp-work") !== null]).toEqual([null, null, true])
+        })
+
+      })
+
+      describe("and confirming after a failed try, with the channel's news of the take over arriving before the answer", () => {
+        let answer
+
+        beforeEach(async () => {
+          answer = deferred()
+          const claimed = { ...me, claimed_at: "2026-12-02T16:20:00.000Z" }
+          respond = (url) => {
+            if (url === "/writer") return answer.promise
+            if (url === "/journal") return json(200, { players, events: [], writer: claimed })
+            return new Promise(() => {})
+          }
+          controller.hint = "old hint"
+          click("[data-writer='confirm']")
+          cable.callbacks.received({ scope: "writer", writer: claimed })
+          await flushPromises()
+          answer.resolve(new Response(JSON.stringify({ writer: claimed }), { status: 200 }))
+          await flushPromises()
+        })
+
+        it("clears the old hint", () => {
+          expect(document.querySelector(".lp-flash")).toBeNull()
+        })
+      })
+
+      describe("and confirming, with another writer taking the game again before the answer", () => {
+        let answer
+        let journalWriter
+
+        beforeEach(async () => {
+          answer = deferred()
+          const claimed = { ...me, claimed_at: "2026-12-02T16:20:00.000Z" }
+          journalWriter = claimed
+          respond = (url) => {
+            if (url === "/writer") return answer.promise
+            if (url === "/journal") return json(200, { players, events: [], writer: journalWriter })
+            return new Promise(() => {})
+          }
+          click("[data-writer='confirm']")
+          cable.callbacks.received({ scope: "writer", writer: claimed })
+          await flushPromises()
+          press("Enter")
+          journalWriter = mafhost
+          cable.callbacks.received({ scope: "writer", writer: mafhost })
+          await flushPromises()
+          answer.resolve(new Response(JSON.stringify({ writer: claimed }), { status: 200 }))
+          await flushPromises()
+        })
+
+        it("keeps saying the game was lost and the unsent actions are dropped", () => {
+          expect([document.querySelector(".lp-writer--lost") !== null, document.querySelector(".lp-writer--lost .lp-writer-hint") !== null]).toEqual([true, true])
+        })
+
+        it("stays read-only", () => {
+          expect(document.querySelector("#lp-work")).toBeNull()
+        })
+      })
+
+      describe("and confirming, with the channel's journal read still on its way when the answer comes", () => {
+        let answer
+        let older
+        let newer
+
+        beforeEach(async () => {
+          answer = deferred()
+          older = deferred()
+          newer = deferred()
+          const claimed = { ...me, claimed_at: "2026-12-02T16:20:00.000Z" }
+          const answers = [older, newer]
+          respond = (url) => {
+            if (url === "/writer") return answer.promise
+            if (url === "/journal") return answers.shift().promise
+            return new Promise(() => {})
+          }
+          click("[data-writer='confirm']")
+          cable.callbacks.received({ scope: "writer", writer: claimed })
+          answer.resolve(new Response(JSON.stringify({ writer: claimed }), { status: 200 }))
+          await flushPromises()
+          newer.resolve(new Response(JSON.stringify({ players, events: deal, writer: claimed }), { status: 200 }))
+          await flushPromises()
+          older.resolve(new Response(JSON.stringify({ players, events, writer: mafhost }), { status: 200 }))
+          await flushPromises()
+        })
+
+        it("reads the journal twice", () => {
+          expect(sent("/journal")).toHaveLength(2)
+        })
+
+        it("keeps the newer journal and writes", () => {
+          expect([controller.events, banner(), document.querySelector("#lp-work") !== null]).toEqual([deal, null, true])
+        })
+      })
+
       describe("and the take over fails", () => {
         beforeEach(async () => {
           respond = () => Promise.reject(new TypeError("offline"))
@@ -512,6 +642,29 @@ describe("LiveProtocolController and the writer of the game", () => {
 
       it("shows the connection as saved, not as the refusal", () => {
         expect([document.querySelector(".lp-status").textContent, document.querySelector(".lp-status--bad")]).toEqual(["connection.saved", null])
+      })
+    })
+
+    describe("and taking it back, with the channel's news of it arriving before the answer", () => {
+      let answer
+
+      beforeEach(async () => {
+        answer = deferred()
+        respond = (url) => {
+          if (url === "/writer") return answer.promise
+          if (url === "/journal") return json(200, { players, events, writer: me })
+          return new Promise(() => {})
+        }
+        click("[data-writer='take_over']")
+        click("[data-writer='confirm']")
+        cable.callbacks.received({ scope: "writer", writer: me })
+        await flushPromises()
+        answer.resolve(new Response(JSON.stringify({ writer: me }), { status: 200 }))
+        await flushPromises()
+      })
+
+      it("writes again without the alert", () => {
+        expect([banner(), document.querySelector("#lp-work") !== null]).toEqual([null, true])
       })
     })
   })
