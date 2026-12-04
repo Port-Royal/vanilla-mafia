@@ -5,7 +5,7 @@ FactoryBot.define do
 
     trait :published do
       status { "published" }
-      published_at { Time.current }
+      published_at { 1.hour.ago }
     end
 
     trait :with_game do

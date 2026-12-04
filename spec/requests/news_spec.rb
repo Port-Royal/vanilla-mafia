@@ -37,7 +37,6 @@ RSpec.describe NewsController do
         short_article
       end
 
-      after { FeatureToggle.find_by(key: "news_max_article_length")&.destroy }
 
       it "shows a Read more link" do
         get news_index_path
@@ -86,7 +85,6 @@ RSpec.describe NewsController do
 
     context "when classic pagination is enabled" do
       before { FeatureToggle.create!(key: "news_classic_pagination", enabled: true) }
-      after { FeatureToggle.find_by(key: "news_classic_pagination").destroy }
 
       it "renders pagy navigation" do
         create_list(:news, 26, :published, author: author)
@@ -96,7 +94,6 @@ RSpec.describe NewsController do
 
       context "when news_per_page is configured" do
         before { FeatureToggle.create!(key: "news_per_page", enabled: true, value: "5") }
-        after { FeatureToggle.find_by(key: "news_per_page").destroy }
 
         it "paginates with the configured limit" do
           create_list(:news, 6, :published, author: author)
@@ -108,7 +105,6 @@ RSpec.describe NewsController do
 
     context "when infinite scroll is enabled" do
       before { FeatureToggle.create!(key: "news_infinite_scroll", enabled: true) }
-      after { FeatureToggle.find_by(key: "news_infinite_scroll").destroy }
 
       it "wraps articles in a turbo frame" do
         get news_index_path
@@ -145,9 +141,6 @@ RSpec.describe NewsController do
       before do
         FeatureToggle.create!(key: "news_classic_pagination", enabled: true)
         FeatureToggle.create!(key: "news_infinite_scroll", enabled: true)
-      end
-      after do
-        FeatureToggle.where(key: %w[news_classic_pagination news_infinite_scroll]).destroy_all
       end
 
       it "uses classic pagination" do
