@@ -58,3 +58,6 @@
 # Ignore Docker-related files
 /.dockerignore
 /Dockerfile*
+
+# Production host tooling, installed by hand (ops/README.md).
+/ops/
