@@ -8,6 +8,7 @@ RSpec.describe Player, type: :model do
     it { is_expected.to have_many(:awards).through(:player_awards) }
     it { is_expected.to have_many(:player_claims).dependent(:destroy) }
     it { is_expected.to have_many(:breakdown_seats).dependent(:nullify) }
+    it { is_expected.to have_many(:telegram_authors).dependent(:nullify) }
     it { is_expected.to have_one(:user) }
   end
 
@@ -193,6 +194,23 @@ RSpec.describe Player, type: :model do
 
     it "destroys the player" do
       expect { player.destroy! }.to change(described_class, :count).by(-1)
+    end
+  end
+
+  describe "destroying a player linked to a Telegram author" do
+    let!(:player) { create(:player) }
+    let!(:telegram_author) { create(:telegram_author, player:) }
+
+    it "destroys the player" do
+      expect { player.destroy! }.to change(described_class, :count).by(-1)
+    end
+
+    it "keeps the Telegram author" do
+      expect { player.destroy! }.not_to change(TelegramAuthor, :count)
+    end
+
+    it "unlinks the Telegram author from the player" do
+      expect { player.destroy! }.to change { telegram_author.reload.player_id }.from(player.id).to(nil)
     end
   end
 
