@@ -72,7 +72,7 @@ wait_until_idle() {
   local step=$((BUSY_POLL_SECONDS > 0 ? BUSY_POLL_SECONDS : 1))
   while runner_busy; do
     [ "$waited" -ge "$BUSY_WAIT_SECONDS" ] && return 1
-    sleep "$BUSY_POLL_SECONDS"
+    sleep "$step"
     waited=$((waited + step))
   done
 }

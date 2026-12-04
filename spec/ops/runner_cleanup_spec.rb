@@ -10,6 +10,8 @@ RSpec.describe "ops/runner_cleanup.sh" do # rubocop:disable RSpec/DescribeClass
   let(:runner) { File.join(home, "actions-runner") }
   let(:tool) { File.join(runner, "_work/_tool") }
   let(:curl_log) { File.join(root, "curl.log") }
+  let(:sleep_log) { File.join(root, "sleep.log") }
+  let(:sleeps) { File.exist?(sleep_log) ? File.readlines(sleep_log, chomp: true) : [] }
   let(:busy_flag) { File.join(root, "busy") }
   let(:disk_usage) { "42" }
   let(:extra_env) { {} }
@@ -27,7 +29,8 @@ RSpec.describe "ops/runner_cleanup.sh" do # rubocop:disable RSpec/DescribeClass
       "STUB_DISK_USAGE" => disk_usage,
       "STUB_BUSY_FLAG" => busy_flag,
       "STUB_PGREP_COUNT" => File.join(root, "pgrep.count"),
-      "STUB_CURL_LOG" => curl_log
+      "STUB_CURL_LOG" => curl_log,
+      "STUB_SLEEP_LOG" => sleep_log
     }.merge(extra_env)
   end
   let(:run) { Open3.capture2e(env, "bash", script) }
@@ -58,6 +61,7 @@ RSpec.describe "ops/runner_cleanup.sh" do # rubocop:disable RSpec/DescribeClass
     write_stub("df", 'printf "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 100 42 58 %s%% /\n" ' \
                      '"$STUB_DISK_USAGE"')
     write_stub("curl", 'printf "%s\n" "$*" >> "$STUB_CURL_LOG"')
+    write_stub("sleep", 'printf "%s\n" "$*" >> "$STUB_SLEEP_LOG"')
 
     %w[2.330.0 2.331.0].each do |version|
       touch(path.("_work/_tool/CodeQL/#{version}/x64/codeql"))
@@ -158,6 +162,28 @@ RSpec.describe "ops/runner_cleanup.sh" do # rubocop:disable RSpec/DescribeClass
     before { run }
 
     it { expect(curl_calls.last).to end_with("status=error") }
+  end
+
+  context "when a runner job keeps running past the wait" do
+    let(:extra_env) { { "BUSY_WAIT_SECONDS" => "3", "BUSY_POLL_SECONDS" => "2" } }
+
+    before do
+      FileUtils.touch(busy_flag)
+      run
+    end
+
+    it { expect(sleeps).to eq(%w[2 2]) }
+  end
+
+  context "when the poll interval is not positive" do
+    let(:extra_env) { { "BUSY_WAIT_SECONDS" => "2", "BUSY_POLL_SECONDS" => "0" } }
+
+    before do
+      FileUtils.touch(busy_flag)
+      run
+    end
+
+    it { expect(sleeps).to eq(%w[1 1]) }
   end
 
   context "when a runner job keeps running" do
