@@ -425,7 +425,7 @@ RSpec.describe "Judge::Protocols" do
         let_it_be(:season) { create(:competition, :season, name: "Season Parent", position: 2) }
         let_it_be(:series) { create(:competition, :series, parent: season, name: "Season Series") }
         let_it_be(:earlier_tournament) { create(:competition, :tournament, position: 1) }
-        let(:competition_options) { response.parsed_body.css("select[name='game[competition_id]'] option[value!='']").pluck("value") }
+        let(:competition_options) { response.parsed_body.css("select[name='game[competition_id]'] option:not([value=''])").pluck("value") }
         let(:stages) { JSON.parse(response.parsed_body.at_css("[data-cascade-select-options-value]")["data-cascade-select-options-value"]) }
 
         before { get new_judge_protocol_path }
