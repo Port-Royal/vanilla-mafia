@@ -123,6 +123,24 @@ RSpec.describe Competition, type: :model do
     end
   end
 
+  describe '#child_kind' do
+    context 'when the competition is a season' do
+      let(:competition) { build(:competition, :season) }
+
+      it 'returns series' do
+        expect(competition.child_kind).to eq("series")
+      end
+    end
+
+    context 'when the competition is a tournament' do
+      let(:competition) { build(:competition, :tournament) }
+
+      it 'returns its own kind' do
+        expect(competition.child_kind).to eq("tournament")
+      end
+    end
+  end
+
   describe '#root' do
     context 'when competition has no parent' do
       let_it_be(:competition) { create(:competition, :season) }

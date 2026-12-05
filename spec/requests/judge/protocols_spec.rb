@@ -421,11 +421,30 @@ RSpec.describe "Judge::Protocols" do
         expect(response.body).not_to include("<legend")
       end
 
-      it "excludes season competitions from the dropdown" do
-        season_comp = create(:competition, :season, name: "Season Parent")
-        get new_judge_protocol_path
-        expect(response.body).not_to include("Season Parent")
-        expect(response.body).to include(competition.name)
+      context "with a running season that has a series" do
+        let_it_be(:season) { create(:competition, :season, name: "Season Parent", position: 2) }
+        let_it_be(:series) { create(:competition, :series, parent: season, name: "Season Series") }
+        let_it_be(:earlier_tournament) { create(:competition, :tournament, position: 1) }
+        let(:competition_options) { response.parsed_body.css("select[name='game[competition_id]'] option:not([value=''])").pluck("value") }
+        let(:stages) { JSON.parse(response.parsed_body.at_css("[data-cascade-select-options-value]")["data-cascade-select-options-value"]) }
+
+        before { get new_judge_protocol_path }
+
+        it "offers the season in the competition dropdown" do
+          assert_select "select[name='game[competition_id]'] option[value='#{season.id}']", text: "Season Parent"
+        end
+
+        it "still offers the other running competitions" do
+          assert_select "select[name='game[competition_id]'] option[value='#{competition.id}']"
+        end
+
+        it "orders the competition dropdown by position" do
+          expect(competition_options & [ season.id.to_s, earlier_tournament.id.to_s ]).to eq([ earlier_tournament.id.to_s, season.id.to_s ])
+        end
+
+        it "lists the series among the season's stages" do
+          expect(stages[season.id.to_s]).to eq([ [ "Season Series", series.id ] ])
+        end
       end
 
       it "excludes child competitions from the competition dropdown" do
@@ -638,6 +657,21 @@ RSpec.describe "Judge::Protocols" do
           post judge_protocols_path, params: { game: game_params, participations: valid_participations_params }
           expect(Game.last.competition.name).to eq("Серия 7")
           expect(Game.last.competition.parent).to eq(competition)
+        end
+
+        it "gives the new stage its parent's kind" do
+          post judge_protocols_path, params: { game: game_params, participations: valid_participations_params }
+          expect(Game.last.competition).to be_series
+        end
+      end
+
+      context "with new stage name under a season" do
+        let_it_be(:season) { create(:competition, :season) }
+        let(:game_params) { { game_number: 93, result: "peace_victory", competition_id: season.id, new_stage_name: "Серия 2" } }
+
+        it "creates the new stage as a series" do
+          post judge_protocols_path, params: { game: game_params, participations: valid_participations_params }
+          expect(Game.last.competition).to have_attributes(parent: season, kind: "series")
         end
       end
 

@@ -29,6 +29,12 @@ class Competition < ApplicationRecord
     slug
   end
 
+  # The kind a stage added under this competition gets: a season is split into series, every other kind into stages
+  # of its own kind.
+  def child_kind
+    season? ? "series" : kind
+  end
+
   # In rows saved with parents in a loop, the loop's member created first stands in as the root, so every competition
   # of that tree gets the same one wherever the walk starts.
   def root
