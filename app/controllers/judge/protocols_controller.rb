@@ -194,7 +194,7 @@ class Judge::ProtocolsController < ApplicationController
   end
 
   def load_form_data
-    @competitions = Competition.where.not(kind: :season).roots.running.ordered
+    @competitions = Competition.roots.running.ordered
     @stages_by_competition = Competition.where(parent_id: @competitions.select(:id)).ordered.group_by(&:parent_id)
     @roles = Role.all
     @players = Player.order(:name)
@@ -223,7 +223,7 @@ class Judge::ProtocolsController < ApplicationController
 
     if new_stage_name && gp[:competition_id].present?
       parent = Competition.find(gp[:competition_id])
-      stage = parent.children.create!(name: new_stage_name, kind: parent.kind)
+      stage = parent.children.create!(name: new_stage_name, kind: parent.child_kind)
       resolved[:competition_id] = stage.id
     elsif stage_id
       resolved[:competition_id] = stage_id
