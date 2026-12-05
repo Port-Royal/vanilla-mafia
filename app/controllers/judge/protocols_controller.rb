@@ -217,10 +217,12 @@ class Judge::ProtocolsController < ApplicationController
     SaveGameProtocolService::Result.new(success: false, game: @game, errors: [ stage_error_message(e) ])
   end
 
+  # A taken name (caught by validation, or by the slug index when another judge saved the stage first) gets a message
+  # that tells the judge what to do; any other invalid stage shows its validation errors.
   def stage_error_message(error)
-    return error.message if error.is_a?(ActiveRecord::RecordInvalid)
+    return error.message if error.is_a?(ActiveRecord::RecordInvalid) && !error.record.errors.of_kind?(:name, :taken)
 
-    Competition.new.errors.full_message(:name, t("errors.messages.taken"))
+    t("game_protocols.stage_name_taken")
   end
 
   def resolve_competition(gp)

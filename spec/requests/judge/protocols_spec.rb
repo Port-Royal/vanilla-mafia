@@ -727,7 +727,7 @@ RSpec.describe "Judge::Protocols" do
 
         it "shows that the stage name is taken" do
           create_protocol.call
-          expect(response.parsed_body.at_css("[role='alert']").text).to include("Название уже существует")
+          expect(response.parsed_body.at_css("[role='alert']").text).to include(I18n.t("game_protocols.stage_name_taken"))
         end
 
         it "keeps the entered judge" do
@@ -749,7 +749,7 @@ RSpec.describe "Judge::Protocols" do
         before { post judge_protocols_path, params: { game: game_params, participations: valid_participations_params } }
 
         it "shows the validation error of the stage" do
-          expect(response.parsed_body.at_css("[role='alert']").text).to include("Адрес уже существует")
+          expect(response.parsed_body.at_css("[role='alert']").text).to include("Slug уже существует")
         end
       end
 
@@ -772,7 +772,7 @@ RSpec.describe "Judge::Protocols" do
 
         it "shows that the stage name is taken" do
           create_protocol.call
-          expect(response.parsed_body.at_css("[role='alert']").text).to include("Название уже существует")
+          expect(response.parsed_body.at_css("[role='alert']").text).to include(I18n.t("game_protocols.stage_name_taken"))
         end
 
         it "keeps the entered stage name" do
@@ -1372,7 +1372,7 @@ RSpec.describe "Judge::Protocols" do
 
         it "shows that the stage name is taken" do
           update_protocol.call
-          expect(response.parsed_body.at_css("[role='alert']").text).to include("Название уже существует")
+          expect(response.parsed_body.at_css("[role='alert']").text).to include(I18n.t("game_protocols.stage_name_taken"))
         end
       end
 
