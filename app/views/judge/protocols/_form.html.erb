@@ -27,7 +27,7 @@
           <% end %>
         </select>
         <%# A new stage is created on a full submit only: autosave would create one per typed prefix. %>
-        <input type="text" name="game[new_stage_name]" id="game_new_stage_name"
+        <input type="text" name="game[new_stage_name]" id="game_new_stage_name" value="<%= @new_stage_name %>"
                placeholder="<%= t("game_protocols.form.new_stage") %>"
                class="vm-input w-1/3" data-protocol-autosave-skip />
       </div>

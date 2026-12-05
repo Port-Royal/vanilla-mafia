@@ -734,6 +734,51 @@ RSpec.describe "Judge::Protocols" do
           create_protocol.call
           expect(response.parsed_body.at_css("input[name='game[judge]']")["value"]).to eq("Судья Вечера")
         end
+
+        it "keeps the entered stage name" do
+          create_protocol.call
+          expect(response.parsed_body.at_css("input[name='game[new_stage_name]']")["value"]).to eq("Серия 4")
+        end
+      end
+
+      context "with a new stage whose slug is already used by an unrelated competition" do
+        let_it_be(:season) { create(:competition, :season, slug: "sezon-8") }
+        let_it_be(:unrelated) { create(:competition, :tournament, slug: "sezon-8-seriya-3") }
+        let(:game_params) { { game_number: 84, result: "peace_victory", competition_id: season.id, stage_id: "", new_stage_name: "Серия 3" } }
+
+        before { post judge_protocols_path, params: { game: game_params, participations: valid_participations_params } }
+
+        it "shows the validation error of the stage" do
+          expect(response.parsed_body.at_css("[role='alert']").text).to include("Адрес уже существует")
+        end
+      end
+
+      context "when another judge saves the same new stage first" do
+        let(:children) { instance_double(ActiveRecord::Associations::CollectionProxy) }
+        let(:game_params) { { game_number: 85, judge: "Судья Вечера", result: "peace_victory", competition_id: competition.id, stage_id: "", new_stage_name: "Серия 6" } }
+        let(:create_protocol) { -> { post judge_protocols_path, params: { game: game_params, participations: valid_participations_params } } }
+
+        before do
+          allow(Competition).to receive(:find).and_call_original
+          allow(Competition).to receive(:find).with(competition.id.to_s).and_return(competition)
+          allow(competition).to receive(:children).and_return(children)
+          allow(children).to receive(:create!).and_raise(ActiveRecord::RecordNotUnique)
+        end
+
+        it "renders the form again" do
+          create_protocol.call
+          expect(response).to have_http_status(:unprocessable_content)
+        end
+
+        it "shows that the stage name is taken" do
+          create_protocol.call
+          expect(response.parsed_body.at_css("[role='alert']").text).to include("Название уже существует")
+        end
+
+        it "keeps the entered stage name" do
+          create_protocol.call
+          expect(response.parsed_body.at_css("input[name='game[new_stage_name]']")["value"]).to eq("Серия 6")
+        end
       end
 
       context "with a blank new stage name and an existing stage" do

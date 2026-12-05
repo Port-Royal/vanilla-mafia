@@ -207,12 +207,20 @@ class Judge::ProtocolsController < ApplicationController
   end
 
   # A new stage the judge typed is created before the protocol is saved. When it cannot be (its name is taken under
-  # that competition), the form comes back with the error and the entered game fields, as for any invalid protocol.
+  # that competition, or another judge saved the same stage a moment earlier), the form comes back with the error and
+  # the entered fields, stage name included, as for any invalid protocol.
   def save_protocol
     SaveGameProtocolService.call(game: @game, game_params: resolve_competition(game_params), participations_params:)
-  rescue ActiveRecord::RecordInvalid => e
+  rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique => e
     @game.assign_attributes(game_params.except(:stage_id, :new_stage_name))
-    SaveGameProtocolService::Result.new(success: false, game: @game, errors: [ e.message ])
+    @new_stage_name = game_params[:new_stage_name]
+    SaveGameProtocolService::Result.new(success: false, game: @game, errors: [ stage_error_message(e) ])
+  end
+
+  def stage_error_message(error)
+    return error.message if error.is_a?(ActiveRecord::RecordInvalid)
+
+    Competition.new.errors.full_message(:name, t("errors.messages.taken"))
   end
 
   def resolve_competition(gp)
