@@ -84,6 +84,8 @@ en:
           editor: "Editor"
           admin: "Admin"
       competition:
+        name: "Name"
+        slug: "Slug"
         kinds:
           season: "Season"
           series: "Series"

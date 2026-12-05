@@ -27,12 +27,7 @@ class Judge::ProtocolsController < ApplicationController
       return
     end
 
-    resolved_params = resolve_competition(game_params)
-    result = SaveGameProtocolService.call(
-      game: @game,
-      game_params: resolved_params,
-      participations_params: participations_params
-    )
+    result = save_protocol
 
     if result.success
       redirect_to after_create_path(@game), notice: t("game_protocols.create.success")
@@ -86,12 +81,7 @@ class Judge::ProtocolsController < ApplicationController
   def update
     roles_were_public = @game.roles_public?
     was_in_progress = @game.in_progress?
-    resolved_params = resolve_competition(game_params)
-    result = SaveGameProtocolService.call(
-      game: @game,
-      game_params: resolved_params,
-      participations_params: participations_params
-    )
+    result = save_protocol
 
     if result.success
       broadcast_phase_change(was_in_progress)
@@ -214,6 +204,15 @@ class Judge::ProtocolsController < ApplicationController
 
   def game_params
     params.require(:game).permit(:game_number, :played_on, :name, :result, :judge, :table_number, :games_total, :hide_roles, :hide_game_info, :hide_table_info, :hide_host_state, :competition_id, :stage_id, :new_stage_name)
+  end
+
+  # A new stage the judge typed is created before the protocol is saved. When it cannot be (its name is taken under
+  # that competition), the form comes back with the error and the entered game fields, as for any invalid protocol.
+  def save_protocol
+    SaveGameProtocolService.call(game: @game, game_params: resolve_competition(game_params), participations_params:)
+  rescue ActiveRecord::RecordInvalid => e
+    @game.assign_attributes(game_params.except(:stage_id, :new_stage_name))
+    SaveGameProtocolService::Result.new(success: false, game: @game, errors: [ e.message ])
   end
 
   def resolve_competition(gp)

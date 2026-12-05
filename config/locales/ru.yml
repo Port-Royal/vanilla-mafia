@@ -54,6 +54,8 @@ ru:
         comment: "Комментарий"
         photo: "Фото"
       competition:
+        name: "Название"
+        slug: "Адрес"
         kinds:
           season: "Сезон"
           series: "Серия"
