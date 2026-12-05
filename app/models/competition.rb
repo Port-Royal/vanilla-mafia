@@ -13,6 +13,7 @@ class Competition < ApplicationRecord
 
   validates :name, presence: true
   validates :slug, presence: true, uniqueness: true
+  validates :name, uniqueness: { scope: :parent_id }, if: :parent_id?
   validate :parent_is_not_self
   validate :parent_does_not_loop_back
 
@@ -82,8 +83,10 @@ class Competition < ApplicationRecord
     SQL
   end
 
+  # A child's slug starts with its parent's, so stages named alike under different parents ("Серия 1" of every season)
+  # still get distinct addresses.
   def generate_slug
-    self.slug = name.parameterize
+    self.slug = parent ? "#{parent.slug}-#{name.parameterize}" : name.parameterize
   end
 
   def parent_is_not_self

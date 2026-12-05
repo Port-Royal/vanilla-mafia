@@ -428,6 +428,7 @@ en:
       link: "Open the protocol"
       flag: "unfinished from a past day"
     seat_locked: "The journal has started: the player on seat %{seat} cannot change. Events refer to seats."
+    stage_name_taken: "This competition already has a stage with that name. Pick it from the list or enter another name."
     index:
       title: "Protocols"
       in_progress: "In progress"
