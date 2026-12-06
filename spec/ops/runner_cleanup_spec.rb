@@ -258,6 +258,74 @@ RSpec.describe "ops/runner_cleanup.sh" do # rubocop:disable RSpec/DescribeClass
     end
 
     it { expect(curl_calls.last).to include("from-file") }
+
+    context "when the environment sets the same variable empty" do
+      let(:extra_env) { { "ENV_FILE" => env_file, "SENTRY_CRON_URL" => "" } }
+
+      it { expect(curl_calls).to be_empty }
+    end
+
+    context "when the environment sets the same variable" do
+      let(:extra_env) { { "ENV_FILE" => env_file, "SENTRY_CRON_URL" => "https://o1.ingest.sentry.io/api/2/cron/from-env/k/" } }
+
+      it { expect(curl_calls.last).to include("from-env") }
+    end
+  end
+
+  context "with an env file in another format" do
+    let(:env_file) { File.join(root, "cleanup.env") }
+    let(:pwned) { File.join(root, "pwned") }
+    let(:extra_env) { { "ENV_FILE" => env_file, "SENTRY_CRON_URL" => nil } }
+    let(:disk_usage) { "50" }
+
+    before do
+      File.write(env_file, <<~ENV)
+        # comment
+
+          # indented comment
+        not a setting
+          DISK_ALERT_PERCENT="40"#{"\t"}
+        SENTRY_CRON_TIMEZONE='Europe/Helsinki'
+        SENTRY_CRON_URL=https://o<org>.ingest.sentry.io/api/<project>/$(touch #{pwned})/
+      ENV
+      run
+    end
+
+    it "applies an indented value with trailing whitespace, without its quotes" do
+      expect(exit_status).to eq(1)
+    end
+
+    it "applies single-quoted values without the quotes" do
+      expect(curl_calls.first).to include('"timezone":"Europe/Helsinki"')
+    end
+
+    it "takes values literally" do
+      expect(curl_calls.last).to include("https://o<org>.ingest.sentry.io/api/<project>/$(touch #{pwned})/")
+    end
+
+    it "runs nothing from the file" do
+      expect(File).not_to exist(pwned)
+    end
+
+    it "reports the line it ignored" do
+      expect(output).to include("ignored line 4 of #{env_file}: not KEY=value")
+    end
+
+    it "reports no other line" do
+      expect(output).not_to include("ignored line 1 ", "ignored line 2 ", "ignored line 3 ")
+    end
+  end
+
+  context "with an env file whose last line has no newline" do
+    let(:env_file) { File.join(root, "cleanup.env") }
+    let(:extra_env) { { "ENV_FILE" => env_file, "SENTRY_CRON_URL" => nil } }
+
+    before do
+      File.write(env_file, "SENTRY_CRON_URL=https://o9.ingest.sentry.io/api/8/cron/last-line/k/")
+      run
+    end
+
+    it { expect(curl_calls.last).to include("last-line") }
   end
 
   context "when a runner directory does not exist" do

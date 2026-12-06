@@ -10,17 +10,38 @@
 # 4. Checks disk usage of DISK_PATH and reports to a Sentry cron monitor: error when usage is above
 #    DISK_ALERT_PERCENT or a removal failed, ok otherwise. A run that never reports is a missed check-in in Sentry.
 #
-# Settings come from the environment or from ENV_FILE (KEY=value lines). DRY_RUN=1 lists what would be removed.
+# Settings come from the environment or from ENV_FILE (KEY=value lines); the environment wins, so a setting given on
+# the command line overrides the file. DRY_RUN=1 lists what would be removed.
 
 set -uo pipefail
 
+log() {
+  printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"
+}
+
+# The file is read, not sourced: values are taken literally (one pair of surrounding quotes is dropped), so nothing in
+# it is expanded or run. Whitespace around a line is dropped. Blank lines and # comments are skipped; any other line
+# that is not KEY=value is reported.
+load_env_file() {
+  local line key value number=0
+  while read -r line || [ -n "$line" ]; do
+    number=$((number + 1))
+    [[ "$line" =~ ^(#|$) ]] && continue
+    if ! [[ "$line" =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]]; then
+      log "ignored line $number of $1: not KEY=value"
+      continue
+    fi
+    key="${BASH_REMATCH[1]}"
+    value="${BASH_REMATCH[2]}"
+    if [[ "$value" =~ ^\"(.*)\"$ || "$value" =~ ^\'(.*)\'$ ]]; then
+      value="${BASH_REMATCH[1]}"
+    fi
+    [ -n "${!key+set}" ] || printf -v "$key" '%s' "$value"
+  done < "$1"
+}
+
 ENV_FILE="${ENV_FILE:-$HOME/.config/runner-cleanup.env}"
-if [ -r "$ENV_FILE" ]; then
-  set -a
-  # shellcheck source=/dev/null
-  . "$ENV_FILE"
-  set +a
-fi
+[ -r "$ENV_FILE" ] && load_env_file "$ENV_FILE"
 
 RUNNER_DIRS="${RUNNER_DIRS:-$HOME/actions-runner*}"
 CACHE_DIRS="${CACHE_DIRS:-$HOME/.gradle/caches $HOME/.npm/_cacache}"
@@ -36,10 +57,6 @@ SENTRY_CRON_SCHEDULE="${SENTRY_CRON_SCHEDULE:-0 4 * * 1}"
 SENTRY_CRON_TIMEZONE="${SENTRY_CRON_TIMEZONE:-UTC}"
 
 failed=0
-
-log() {
-  printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"
-}
 
 remove() {
   local target
