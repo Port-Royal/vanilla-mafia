@@ -781,6 +781,62 @@ RSpec.describe "Judge::Protocols" do
         end
       end
 
+      context "with a new stage and a protocol that fails to save" do
+        let(:game_params) { { game_number: 83, result: "peace_victory", competition_id: competition.id, stage_id: "", new_stage_name: "Серия 8" } }
+        let(:participations_params) { valid_participations_params.tap { |params| params["1"][:minus] = "-1" } }
+        let(:create_protocol) { -> { post judge_protocols_path, params: { game: game_params, participations: participations_params } } }
+
+        it "creates no stage" do
+          expect { create_protocol.call }.not_to change(Competition, :count)
+        end
+
+        it "creates no game" do
+          expect { create_protocol.call }.not_to change(Game, :count)
+        end
+
+        it "renders the form again" do
+          create_protocol.call
+          expect(response).to have_http_status(:unprocessable_content)
+        end
+
+        it "keeps the entered stage name" do
+          create_protocol.call
+          expect(response.parsed_body.at_css("input[name='game[new_stage_name]']")["value"]).to eq("Серия 8")
+        end
+
+        it "keeps the selected competition" do
+          create_protocol.call
+          expect(response.parsed_body.at_css("select[name='game[competition_id]'] option[selected]")["value"]).to eq(competition.id.to_s)
+        end
+
+        it "leaves no stage selected" do
+          create_protocol.call
+          expect(response.parsed_body.at_css("select[name='game[stage_id]']")["data-selected-value"]).to eq("")
+        end
+
+        context "when submitted again with a valid protocol" do
+          before { create_protocol.call }
+
+          it "creates the stage" do
+            expect {
+              post judge_protocols_path, params: { game: game_params, participations: valid_participations_params }
+            }.to change(Competition, :count).by(1)
+          end
+        end
+      end
+
+      context "with an existing stage and a protocol that fails to save" do
+        let_it_be(:stage) { create(:competition, :series, parent: competition, name: "Серия 10") }
+        let(:game_params) { { game_number: 82, result: "peace_victory", competition_id: competition.id, stage_id: stage.id, new_stage_name: "" } }
+        let(:participations_params) { valid_participations_params.tap { |params| params["1"][:minus] = "-1" } }
+
+        before { post judge_protocols_path, params: { game: game_params, participations: participations_params } }
+
+        it "keeps the selected stage" do
+          expect(response.parsed_body.at_css("select[name='game[stage_id]']")["data-selected-value"]).to eq(stage.id.to_s)
+        end
+      end
+
       context "with a blank new stage name and an existing stage" do
         let_it_be(:stage) { create(:competition, :series, parent: competition, name: "Серия 5") }
         let(:game_params) { { game_number: 90, result: "peace_victory", competition_id: competition.id, stage_id: stage.id, new_stage_name: "" } }
@@ -1373,6 +1429,31 @@ RSpec.describe "Judge::Protocols" do
         it "shows that the stage name is taken" do
           update_protocol.call
           expect(response.parsed_body.at_css("[role='alert']").text).to include(I18n.t("game_protocols.stage_name_taken"))
+        end
+      end
+
+      context "with a new stage and a protocol that fails to save" do
+        let(:participations_params) { valid_participations_params.tap { |params| params["1"][:minus] = "-1" } }
+        let(:update_protocol) do
+          -> { patch judge_protocol_path(game), params: { game: { game_number: 51, judge: "Новый", result: "peace_victory", competition_id: competition.id, stage_id: "", new_stage_name: "Серия 8" }, participations: participations_params } }
+        end
+
+        it "creates no stage" do
+          expect { update_protocol.call }.not_to change(Competition, :count)
+        end
+
+        it "keeps the stored competition" do
+          expect { update_protocol.call }.not_to(change { game.reload.competition_id })
+        end
+
+        it "keeps the stored judge" do
+          update_protocol.call
+          expect(game.reload.judge).to eq("Старый")
+        end
+
+        it "keeps the entered stage name" do
+          update_protocol.call
+          expect(response.parsed_body.at_css("input[name='game[new_stage_name]']")["value"]).to eq("Серия 8")
         end
       end
 

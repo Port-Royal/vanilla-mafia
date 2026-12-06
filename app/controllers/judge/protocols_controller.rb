@@ -206,15 +206,27 @@ class Judge::ProtocolsController < ApplicationController
     params.require(:game).permit(:game_number, :played_on, :name, :result, :judge, :table_number, :games_total, :hide_roles, :hide_game_info, :hide_table_info, :hide_host_state, :competition_id, :stage_id, :new_stage_name)
   end
 
-  # A new stage the judge typed is created before the protocol is saved. When it cannot be (its name is taken under
-  # that competition, or another judge saved the same stage a moment earlier), the form comes back with the error and
-  # the entered fields, stage name included, as for any invalid protocol.
+  # A new stage the judge typed is created in the same transaction as the protocol, so a protocol that fails to save
+  # leaves no stage behind. When the stage cannot be created (its name is taken under that competition, or another
+  # judge saved the same stage a moment earlier), the form comes back with the error. Either way the form keeps the
+  # entered fields, stage name included, as for any invalid protocol.
   def save_protocol
-    SaveGameProtocolService.call(game: @game, game_params: resolve_competition(game_params), participations_params:)
+    result = nil
+    ActiveRecord::Base.transaction do
+      result = SaveGameProtocolService.call(game: @game, game_params: resolve_competition(game_params), participations_params:)
+      raise ActiveRecord::Rollback unless result.success
+    end
+    keep_entered_stage if !result.success && game_params[:new_stage_name].present?
+    result
   rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique => e
+    keep_entered_stage
+    SaveGameProtocolService::Result.new(success: false, game: @game, errors: [ stage_error_message(e) ])
+  end
+
+  # The rolled back stage is gone: the form shows its parent competition and the typed name again.
+  def keep_entered_stage
     @game.assign_attributes(game_params.except(:stage_id, :new_stage_name))
     @new_stage_name = game_params[:new_stage_name]
-    SaveGameProtocolService::Result.new(success: false, game: @game, errors: [ stage_error_message(e) ])
   end
 
   # A taken name (caught by validation, or by the slug index when another judge saved the stage first) gets a message
