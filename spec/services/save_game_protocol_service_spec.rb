@@ -494,5 +494,140 @@ RSpec.describe SaveGameProtocolService do
         expect(seated.reload.player.name).to eq("Стал")
       end
     end
+
+    context "with stages" do
+      let_it_be(:season) { create(:competition, :season, slug: "sezon-9") }
+      let(:participations_params) { ActionController::Parameters.new("1" => { player_name: "Алексей" }).permit! }
+      let(:stage_params) { {} }
+      let(:result) do
+        described_class.call(game: game, game_params: game_params.merge(competition_id: season.id).merge(stage_params), participations_params:)
+      end
+
+      context "when a stage is selected" do
+        let_it_be(:stage) { create(:competition, :series, parent: season, name: "Серия 1") }
+        let(:stage_params) { { stage_id: stage.id.to_s, new_stage_name: "" } }
+
+        it "saves the game under the stage" do
+          expect(result.game.reload.competition).to eq(stage)
+        end
+      end
+
+      context "when no stage is selected" do
+        let(:stage_params) { { stage_id: "", new_stage_name: "" } }
+
+        it "saves the game under the competition" do
+          expect(result.game.reload.competition).to eq(season)
+        end
+      end
+
+      context "when a new stage is entered" do
+        let(:stage_params) { { stage_id: "", new_stage_name: "Серия 2" } }
+
+        it "creates the stage" do
+          expect { result }.to change(Competition, :count).by(1)
+        end
+
+        it "saves the game under the new stage" do
+          expect(result.game.reload.competition).to have_attributes(name: "Серия 2", parent: season, kind: "series")
+        end
+      end
+
+      context "when a new stage is entered and a stage selected" do
+        let_it_be(:stage) { create(:competition, :series, parent: season, name: "Серия 3") }
+        let(:stage_params) { { stage_id: stage.id.to_s, new_stage_name: "Серия 4" } }
+
+        it "saves the game under the new stage" do
+          expect(result.game.reload.competition.name).to eq("Серия 4")
+        end
+      end
+
+      context "when a new stage is entered without a competition" do
+        let(:result) do
+          described_class.call(game: game, game_params: game_params.merge(competition_id: "", new_stage_name: "Серия 5"), participations_params:)
+        end
+
+        it "creates no stage" do
+          expect { result }.not_to change(Competition, :count)
+        end
+
+        it "returns a failure" do
+          expect(result.success).to be false
+        end
+      end
+
+      context "when a new stage is entered and no competition is given" do
+        let(:result) do
+          described_class.call(game: game, game_params: game_params.except(:competition_id).merge(new_stage_name: "Серия 11"), participations_params:)
+        end
+
+        it "returns a failure" do
+          expect(result.success).to be false
+        end
+      end
+
+      context "when a new stage is entered and the protocol fails to save" do
+        let(:stage_params) { { stage_id: "", new_stage_name: "Серия 6" } }
+        let(:participations_params) { ActionController::Parameters.new("1" => { player_name: "Алексей", minus: "-1" }).permit! }
+
+        it "creates no stage" do
+          expect { result }.not_to change(Competition, :count)
+        end
+
+        it "creates no game" do
+          expect { result }.not_to change(Game, :count)
+        end
+
+        it "returns a failure" do
+          expect(result.success).to be false
+        end
+      end
+
+      context "when the new stage's name is taken under the competition" do
+        let_it_be(:taken) { create(:competition, :series, parent: season, name: "Серия 7") }
+        let(:stage_params) { { stage_id: "", new_stage_name: "Серия 7" } }
+
+        it "creates no game" do
+          expect { result }.not_to change(Game, :count)
+        end
+
+        it "tells the judge the name is taken" do
+          expect(result).to have_attributes(success: false, errors: [ I18n.t("game_protocols.stage_name_taken") ])
+        end
+      end
+
+      context "when another judge saves the same new stage first" do
+        let(:children) { instance_double(ActiveRecord::Associations::CollectionProxy) }
+        let(:stage_params) { { stage_id: "", new_stage_name: "Серия 8" } }
+
+        before do
+          allow(Competition).to receive(:find).with(season.id).and_return(season)
+          allow(season).to receive(:children).and_return(children)
+          allow(children).to receive(:create!).and_raise(ActiveRecord::RecordNotUnique)
+        end
+
+        it "tells the judge the name is taken" do
+          expect(result).to have_attributes(success: false, errors: [ I18n.t("game_protocols.stage_name_taken") ])
+        end
+      end
+
+      context "when the new stage is invalid for another reason" do
+        let_it_be(:unrelated) { create(:competition, :tournament, slug: "sezon-9-seriya-9") }
+        let(:stage_params) { { stage_id: "", new_stage_name: "Серия 9" } }
+
+        it "returns the stage's validation error" do
+          expect(result).to have_attributes(success: false, errors: [ a_string_including("Slug уже существует") ])
+        end
+      end
+
+      context "when the competition does not exist" do
+        let(:result) do
+          described_class.call(game: game, game_params: game_params.merge(competition_id: 0, new_stage_name: "Серия 10"), participations_params:)
+        end
+
+        it "raises not found" do
+          expect { result }.to raise_error(ActiveRecord::RecordNotFound)
+        end
+      end
+    end
   end
 end

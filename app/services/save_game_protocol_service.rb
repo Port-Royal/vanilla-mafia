@@ -1,6 +1,7 @@
 class SaveGameProtocolService
   Result = Data.define(:success, :game, :errors)
   SeatLocked = Class.new(StandardError)
+  StageNotSaved = Class.new(StandardError)
 
   def self.call(game:, game_params:, participations_params:)
     new(game, game_params, participations_params).call
@@ -14,16 +15,47 @@ class SaveGameProtocolService
 
   def call
     ActiveRecord::Base.transaction do
-      @game.assign_attributes(@game_params)
+      @game.assign_attributes(game_attributes)
       @game.save!
       save_participations!
       Result.new(success: true, game: @game, errors: [])
     end
-  rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique, SeatLocked => e
+  rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique, SeatLocked, StageNotSaved => e
     Result.new(success: false, game: @game, errors: [ e.message ])
   end
 
   private
+
+  # The game goes under the selected stage, or under a new one the judge typed. The new stage is created in the
+  # protocol's transaction, so a protocol that fails to save leaves no stage behind.
+  def game_attributes
+    attributes = @game_params.except(:stage_id, :new_stage_name)
+    new_stage_name = @game_params[:new_stage_name].presence
+    stage_id = @game_params[:stage_id].presence
+
+    if new_stage_name && @game_params[:competition_id].present?
+      attributes[:competition_id] = create_stage!(new_stage_name).id
+    elsif stage_id
+      attributes[:competition_id] = stage_id
+    end
+
+    attributes
+  end
+
+  def create_stage!(name)
+    parent = Competition.find(@game_params[:competition_id])
+    parent.children.create!(name:, kind: parent.child_kind)
+  rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique => e
+    raise StageNotSaved, stage_error_message(e)
+  end
+
+  # A taken name (caught by validation, or by the slug index when another judge saved the stage first) gets a message
+  # that tells the judge what to do; any other invalid stage shows its validation errors.
+  def stage_error_message(error)
+    return error.message if error.is_a?(ActiveRecord::RecordInvalid) && !error.record.errors.of_kind?(:name, :taken)
+
+    I18n.t("game_protocols.stage_name_taken")
+  end
 
   def save_participations!
     keep_seats_of_journal!
