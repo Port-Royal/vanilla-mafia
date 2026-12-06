@@ -24,7 +24,13 @@ monitor every Sentry plan includes.
 
 ### Settings
 
-Read from the environment or from `~/.config/runner-cleanup.env` (`KEY=value` lines; another file via `ENV_FILE`).
+Read from the environment or from `~/.config/runner-cleanup.env` (another file via `ENV_FILE`). A setting in the
+environment wins over the file, so a one-off override on the command line (`SENTRY_CRON_URL= …`, `DRY_RUN=1 …`) works
+while the file is in place.
+
+The file holds `KEY=value` lines, blank lines and `#` comments; whitespace around a line is dropped. It is read, not sourced: values are taken literally
+(one pair of surrounding quotes is dropped), so `$HOME` or `$(…)` in a value is not expanded. Write paths out in full.
+Any other line is reported as ignored in the script's output.
 
 | Variable | Default | |
 |---|---|---|
@@ -55,7 +61,10 @@ As the `actions` user on the production host:
    ```
 
 2. Build `SENTRY_CRON_URL` from the app's DSN, `https://<key>@o<org>.ingest.sentry.io/<project>`, and write the env
-   file:
+   file. Replace every `<…>` placeholder, brackets included: the DSN `https://abc123@o45.ingest.sentry.io/678` gives
+   `https://o45.ingest.sentry.io/api/678/cron/runner-cleanup/abc123/`. Keep the DSN's host as it is (e.g.
+   `ingest.de.sentry.io`). The DSN is in Sentry under Project Settings → Client Keys, or in the running app container
+   (`docker exec <container> printenv SENTRY_DSN`).
 
    ```sh
    cat > ~/.config/runner-cleanup.env <<'EOF'
