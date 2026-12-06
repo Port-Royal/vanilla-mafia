@@ -459,6 +459,22 @@ RSpec.describe "Judge::Protocols" do
         expect(response.body).not_to include("Finished Series")
       end
 
+      context "with players created out of name order" do
+        let_it_be(:late_player) { create(:player, name: "Яков") }
+        let_it_be(:early_player) { create(:player, name: "Анна") }
+        let(:player_options) { response.body.scan(/data-player-name="([^"]+)"/).flatten }
+
+        before { get new_judge_protocol_path }
+
+        it "offers the players by name" do
+          expect(player_options).to eq(player_options.sort)
+        end
+
+        it "offers every player" do
+          expect(player_options).to include("Яков", "Анна", "Тестовый")
+        end
+      end
+
       it "renders the stage selector" do
         assert_select "select[name='game[stage_id]']"
       end
@@ -672,6 +688,152 @@ RSpec.describe "Judge::Protocols" do
         it "creates the new stage as a series" do
           post judge_protocols_path, params: { game: game_params, participations: valid_participations_params }
           expect(Game.last.competition).to have_attributes(parent: season, kind: "series")
+        end
+      end
+
+      context "with new stage name already used under another parent" do
+        let_it_be(:season) { create(:competition, :season, slug: "sezon-7") }
+        let_it_be(:other_series) { create(:competition, :series, parent: create(:competition, :season), name: "Серия 1") }
+        let(:game_params) { { game_number: 92, result: "peace_victory", competition_id: season.id, new_stage_name: "Серия 1" } }
+
+        before { post judge_protocols_path, params: { game: game_params, participations: valid_participations_params } }
+
+        it "saves the protocol under the new stage" do
+          expect(Game.last.competition).to have_attributes(parent: season, name: "Серия 1")
+        end
+
+        it "prefixes the new stage's slug with the season's" do
+          expect(Game.last.competition.slug).to eq("sezon-7-seriya-1")
+        end
+      end
+
+      context "with new stage name already used under the same parent" do
+        let_it_be(:existing_stage) { create(:competition, :series, parent: competition, name: "Серия 4") }
+        let(:game_params) { { game_number: 91, judge: "Судья Вечера", result: "peace_victory", competition_id: competition.id, stage_id: "", new_stage_name: "Серия 4" } }
+        let(:create_protocol) { -> { post judge_protocols_path, params: { game: game_params, participations: valid_participations_params } } }
+
+        it "creates no stage" do
+          expect { create_protocol.call }.not_to change(Competition, :count)
+        end
+
+        it "creates no game" do
+          expect { create_protocol.call }.not_to change(Game, :count)
+        end
+
+        it "renders the form again" do
+          create_protocol.call
+          expect(response).to have_http_status(:unprocessable_content)
+        end
+
+        it "shows that the stage name is taken" do
+          create_protocol.call
+          expect(response.parsed_body.at_css("[role='alert']").text).to include(I18n.t("game_protocols.stage_name_taken"))
+        end
+
+        it "keeps the entered judge" do
+          create_protocol.call
+          expect(response.parsed_body.at_css("input[name='game[judge]']")["value"]).to eq("Судья Вечера")
+        end
+
+        it "keeps the entered stage name" do
+          create_protocol.call
+          expect(response.parsed_body.at_css("input[name='game[new_stage_name]']")["value"]).to eq("Серия 4")
+        end
+      end
+
+      context "with a new stage whose slug is already used by an unrelated competition" do
+        let_it_be(:season) { create(:competition, :season, slug: "sezon-8") }
+        let_it_be(:unrelated) { create(:competition, :tournament, slug: "sezon-8-seriya-3") }
+        let(:game_params) { { game_number: 84, result: "peace_victory", competition_id: season.id, stage_id: "", new_stage_name: "Серия 3" } }
+
+        before { post judge_protocols_path, params: { game: game_params, participations: valid_participations_params } }
+
+        it "shows the validation error of the stage" do
+          expect(response.parsed_body.at_css("[role='alert']").text).to include("Slug уже существует")
+        end
+      end
+
+      context "when another judge saves the same new stage first" do
+        let(:children) { instance_double(ActiveRecord::Associations::CollectionProxy) }
+        let(:game_params) { { game_number: 85, judge: "Судья Вечера", result: "peace_victory", competition_id: competition.id, stage_id: "", new_stage_name: "Серия 6" } }
+        let(:create_protocol) { -> { post judge_protocols_path, params: { game: game_params, participations: valid_participations_params } } }
+
+        before do
+          allow(Competition).to receive(:find).and_call_original
+          allow(Competition).to receive(:find).with(competition.id.to_s).and_return(competition)
+          allow(competition).to receive(:children).and_return(children)
+          allow(children).to receive(:create!).and_raise(ActiveRecord::RecordNotUnique)
+        end
+
+        it "renders the form again" do
+          create_protocol.call
+          expect(response).to have_http_status(:unprocessable_content)
+        end
+
+        it "shows that the stage name is taken" do
+          create_protocol.call
+          expect(response.parsed_body.at_css("[role='alert']").text).to include(I18n.t("game_protocols.stage_name_taken"))
+        end
+
+        it "keeps the entered stage name" do
+          create_protocol.call
+          expect(response.parsed_body.at_css("input[name='game[new_stage_name]']")["value"]).to eq("Серия 6")
+        end
+      end
+
+      context "with a blank new stage name and an existing stage" do
+        let_it_be(:stage) { create(:competition, :series, parent: competition, name: "Серия 5") }
+        let(:game_params) { { game_number: 90, result: "peace_victory", competition_id: competition.id, stage_id: stage.id, new_stage_name: "" } }
+
+        it "sets the game competition to the selected stage" do
+          post judge_protocols_path, params: { game: game_params, participations: valid_participations_params }
+          expect(Game.last.competition).to eq(stage)
+        end
+      end
+
+      context "with a blank stage" do
+        let(:game_params) { { game_number: 89, result: "peace_victory", competition_id: competition.id, stage_id: "", new_stage_name: "" } }
+
+        it "sets the game competition to the selected competition" do
+          post judge_protocols_path, params: { game: game_params, participations: valid_participations_params }
+          expect(Game.last.competition).to eq(competition)
+        end
+      end
+
+      context "with new stage name and no competition given" do
+        let(:game_params) { { game_number: 87, result: "peace_victory", new_stage_name: "Серия 9" } }
+        let(:create_protocol) { -> { post judge_protocols_path, params: { game: game_params, participations: valid_participations_params } } }
+
+        it "creates no stage" do
+          expect { create_protocol.call }.not_to change(Competition, :count)
+        end
+
+        it "renders the form again" do
+          create_protocol.call
+          expect(response).to have_http_status(:unprocessable_content)
+        end
+      end
+
+      context "with new stage name under a competition that does not exist" do
+        let(:game_params) { { game_number: 86, result: "peace_victory", competition_id: 0, new_stage_name: "Серия 9" } }
+
+        it "responds not found" do
+          post judge_protocols_path, params: { game: game_params, participations: valid_participations_params }
+          expect(response).to have_http_status(:not_found)
+        end
+      end
+
+      context "with new stage name but no competition" do
+        let(:game_params) { { game_number: 88, result: "peace_victory", competition_id: "", new_stage_name: "Серия 9" } }
+        let(:create_protocol) { -> { post judge_protocols_path, params: { game: game_params, participations: valid_participations_params } } }
+
+        it "creates no stage" do
+          expect { create_protocol.call }.not_to change(Competition, :count)
+        end
+
+        it "renders the form again" do
+          create_protocol.call
+          expect(response).to have_http_status(:unprocessable_content)
         end
       end
 
@@ -1185,6 +1347,32 @@ RSpec.describe "Judge::Protocols" do
           }
           expect(response).to redirect_to(game_path(game))
           expect(game.reload.judge).to eq("Новый")
+        end
+      end
+
+      context "with new stage name already used under the same parent" do
+        let_it_be(:existing_stage) { create(:competition, :series, parent: competition, name: "Серия 4") }
+        let(:update_protocol) do
+          -> { patch judge_protocol_path(game), params: { game: { game_number: 51, judge: "Новый", result: "peace_victory", competition_id: competition.id, new_stage_name: "Серия 4" }, participations: valid_participations_params } }
+        end
+
+        it "creates no stage" do
+          expect { update_protocol.call }.not_to change(Competition, :count)
+        end
+
+        it "keeps the stored judge" do
+          update_protocol.call
+          expect(game.reload.judge).to eq("Старый")
+        end
+
+        it "renders the edit form again with the entered judge" do
+          update_protocol.call
+          expect(response.parsed_body.at_css("input[name='game[judge]']")["value"]).to eq("Новый")
+        end
+
+        it "shows that the stage name is taken" do
+          update_protocol.call
+          expect(response.parsed_body.at_css("[role='alert']").text).to include(I18n.t("game_protocols.stage_name_taken"))
         end
       end
 

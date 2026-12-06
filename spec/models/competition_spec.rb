@@ -19,6 +19,39 @@ RSpec.describe Competition, type: :model do
       expect(competition.errors[:slug]).to be_present
     end
 
+    context 'when a sibling already has the name' do
+      let_it_be(:parent) { create(:competition, :season) }
+      let_it_be(:sibling) { create(:competition, :series, parent:, name: "Серия 1") }
+      let(:competition) { build(:competition, :series, parent:, name: "Серия 1", slug: "another-slug") }
+
+      it 'is invalid' do
+        expect(competition).not_to be_valid
+      end
+
+      it 'reports the name as taken' do
+        competition.valid?
+        expect(competition.errors.details[:name]).to include(a_hash_including(error: :taken))
+      end
+    end
+
+    context 'when a competition under another parent has the name' do
+      let_it_be(:other_child) { create(:competition, :series, parent: create(:competition, :season), name: "Серия 1") }
+      let(:competition) { build(:competition, :series, parent: create(:competition, :season), name: "Серия 1") }
+
+      it 'is valid' do
+        expect(competition).to be_valid
+      end
+    end
+
+    context 'when another root competition has the name' do
+      let_it_be(:other_root) { create(:competition, name: "Фанки", slug: "fun-games") }
+      let(:competition) { build(:competition, name: "Фанки") }
+
+      it 'is valid' do
+        expect(competition).to be_valid
+      end
+    end
+
     context 'when name and slug are both blank' do
       subject { build(:competition, name: nil, slug: nil) }
 
@@ -99,6 +132,16 @@ RSpec.describe Competition, type: :model do
       competition = build(:competition, name: "Season One", slug: "custom-slug")
       competition.valid?
       expect(competition.slug).to eq("custom-slug")
+    end
+
+    context 'when the competition has a parent' do
+      let_it_be(:parent) { create(:competition, :season, slug: "sezon-7") }
+      let(:competition) { build(:competition, :series, parent:, name: "Серия 1", slug: nil) }
+
+      it 'prefixes the slug with the parent slug' do
+        competition.valid?
+        expect(competition.slug).to eq("sezon-7-seriya-1")
+      end
     end
   end
 
