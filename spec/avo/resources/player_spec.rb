@@ -10,8 +10,26 @@ RSpec.describe Avo::Resources::Player do
   before { resource.detect_fields }
 
   describe "fields" do
+    let(:fields) { resource.items.index_by(&:id) }
+
     it "does not include position" do
       expect(resource.items.map(&:id)).not_to include(:position)
+    end
+
+    it "declares each field with its type" do
+      expect(fields.transform_values(&:class)).to eq(
+        id: Avo::Fields::IdField,
+        name: Avo::Fields::TextField,
+        comment: Avo::Fields::TextareaField,
+        photo: Avo::Fields::FileField,
+        user: Avo::Fields::HasOneField,
+        game_participations: Avo::Fields::HasManyField,
+        player_awards: Avo::Fields::HasManyField
+      )
+    end
+
+    it "makes name required and sortable" do
+      expect(fields[:name]).to have_attributes(required: true, sortable: true)
     end
   end
 
