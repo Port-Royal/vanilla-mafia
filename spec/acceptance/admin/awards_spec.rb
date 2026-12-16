@@ -13,6 +13,16 @@ RSpec.describe "Admin Awards CRUD" do
 
       expect(page).to have_content("Лучший стратег")
     end
+
+    context "when the award has an icon" do
+      let_it_be(:iconed) { create(:award, :with_icon) }
+
+      it "previews the icon as an image" do
+        visit "/avo/resources/awards"
+
+        expect(page).to have_css("img[src*='award_icon.jpg']")
+      end
+    end
   end
 
   describe "show" do
@@ -23,6 +33,16 @@ RSpec.describe "Admin Awards CRUD" do
 
       expect(page).to have_content("Лучший стратег")
       expect(page).to have_content("За стратегическое мышление")
+    end
+
+    context "when the award has an icon" do
+      let_it_be(:iconed) { create(:award, :with_icon) }
+
+      it "previews the icon as an image" do
+        visit "/avo/resources/awards/#{iconed.id}"
+
+        expect(page).to have_css("img[src*='award_icon.jpg']")
+      end
     end
   end
 

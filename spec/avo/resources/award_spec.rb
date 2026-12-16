@@ -3,6 +3,19 @@
 require "rails_helper"
 
 RSpec.describe Avo::Resources::Award do
+  describe "fields" do
+    subject(:resource) { described_class.new(record: award, view: :index) }
+
+    let_it_be(:award) { create(:award) }
+    let(:fields) { resource.items.index_by(&:id) }
+
+    before { resource.detect_fields }
+
+    it "declares the icon as a file field" do
+      expect(fields[:icon]).to be_a(Avo::Fields::FileField)
+    end
+  end
+
   describe "index_query" do
     let_it_be(:staff_award) { create(:award, title: "Staff Award", staff: true, position: 1) }
     let_it_be(:player_award_b) { create(:award, title: "Player Award B", staff: false, position: 2) }
