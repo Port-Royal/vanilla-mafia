@@ -116,14 +116,47 @@ RSpec.describe "Broadcast scenes" do
   end
 
   describe "addresses that are not scenes" do
-    it "refuses table 0" do
-      get "/broadcast/tables/0/soon"
-      expect(response).to have_http_status(:not_found)
+    context "with table 0" do
+      before { get "/broadcast/tables/0/soon" }
+
+      it { expect(response).to have_http_status(:not_found) }
     end
 
-    it "refuses a name with a dot" do
-      get "/broadcast/soon.html"
-      expect(response).to have_http_status(:not_found)
+    context "with a dot in the name" do
+      before { get "/broadcast/soon.html" }
+
+      it { expect(response).to have_http_status(:not_found) }
     end
+  end
+
+  # The scene's own poll of state.json comes from a sandbox, without the cookies of whoever opened it. A version that
+  # followed the viewer's language or time zone would never match the poll, and the scene would reload forever.
+  describe "a scene opened by someone with preferences of their own" do
+    let_it_be(:season) { create(:competition, :season, name: "Сезон 6") }
+    let_it_be(:series) { create(:competition, :series, name: "Серия 1", parent: season) }
+    let_it_be(:settings) { create(:broadcast_setting, competition: series) }
+    let_it_be(:admin) { create(:user, :admin, locale: "en", datetime_format: "us_12h") }
+
+    let(:versions) { [] }
+
+    before do
+      # Already the next day in Kiritimati.
+      travel_to Time.utc(2026, 12, 16, 20)
+      sign_in admin
+      cookies[:tz] = "Pacific/Kiritimati"
+      get root_path
+      get broadcast_scene_path("soon")
+      versions << body[/"version":"(\h{64})"/, 1]
+      sign_out admin
+      cookies.delete(:tz)
+      get broadcast_state_path(1)
+      versions << response.parsed_body["version"]
+    end
+
+    it "embeds the version the scene's poll gets" do
+      expect(versions.first).to eq(versions.last)
+    end
+
+    it { expect(versions.first).to eq(I18n.with_locale(:ru) { Time.use_zone("UTC") { BroadcastTable.new(1).version } }) }
   end
 end

@@ -4,13 +4,15 @@
 class Admin::BroadcastSettingsController < ApplicationController
   before_action :authenticate_user!
   before_action :require_admin!
-  before_action :load_settings
 
   def show
+    @settings = BroadcastSetting.current
     load_page
   end
 
+  # Writes the one row first when there is none yet, so two first saves at once cannot leave two.
   def update
+    @settings = BroadcastSetting.instance
     if @settings.update(settings_params)
       redirect_to admin_broadcast_settings_path, notice: t("admin_broadcast.update.success")
     else
@@ -20,10 +22,6 @@ class Admin::BroadcastSettingsController < ApplicationController
   end
 
   private
-
-  def load_settings
-    @settings = BroadcastSetting.current
-  end
 
   def load_page
     @styles = BroadcastStyle.ordered

@@ -186,11 +186,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_160100) do
     t.integer "competition_id"
     t.datetime "created_at", null: false
     t.string "season_line"
+    t.boolean "singleton", default: true, null: false
     t.string "start_time"
     t.string "telegram"
     t.datetime "updated_at", null: false
     t.index ["active_style_id"], name: "index_broadcast_settings_on_active_style_id"
     t.index ["competition_id"], name: "index_broadcast_settings_on_competition_id"
+    t.index ["singleton"], name: "index_broadcast_settings_on_singleton", unique: true
+    t.check_constraint "singleton", name: "broadcast_settings_singleton"
   end
 
   create_table "broadcast_styles", force: :cascade do |t|

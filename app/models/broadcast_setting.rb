@@ -1,5 +1,6 @@
-# The broadcast settings every table shares, kept in one row: the style the scenes are drawn in, the club's details
-# they print, the start time, and the competition they name while no game is on at a table.
+# The broadcast settings every table shares, kept in one row that the database allows no second of: the style the
+# scenes are drawn in, the club's details they print, the start time, and the competition they name while no game is on
+# at a table.
 class BroadcastSetting < ApplicationRecord
   IMAGE_CONTENT_TYPES = %w[image/png image/jpeg image/webp image/svg+xml].freeze
   MAX_IMAGE_SIZE = 5.megabytes
@@ -14,7 +15,6 @@ class BroadcastSetting < ApplicationRecord
   attribute :remove_logo, :boolean, default: false
   attribute :remove_telegram_qr, :boolean, default: false
 
-  validate :only_row, on: :create
   validate :images_are_usable
 
   after_save :remove_images
@@ -24,15 +24,16 @@ class BroadcastSetting < ApplicationRecord
     first || new
   end
 
+  # The saved row, written first when there is none yet. Two first saves at once both end up with the one row.
+  def self.instance
+    create_or_find_by!(singleton: true)
+  end
+
   def style
     active_style || BroadcastStyle.fallback_style
   end
 
   private
-
-  def only_row
-    errors.add(:base, :taken) if self.class.exists?
-  end
 
   def images_are_usable
     IMAGES.each do |name|

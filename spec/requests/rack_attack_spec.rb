@@ -124,28 +124,40 @@ RSpec.describe "Rack::Attack throttling", type: :request do
       get broadcast_state_path(table), headers: ip_header("6.6.6.6")
     end
 
-    it "does not count against the global limit" do
-      3.times { poll }
-      get root_path, headers: ip_header("6.6.6.6")
-      expect(response).not_to have_http_status(:too_many_requests)
+    context "when the polls reach their own limit" do
+      before do
+        3.times { poll }
+        get root_path, headers: ip_header("6.6.6.6")
+      end
+
+      it "does not count them against the global limit" do
+        expect(response).not_to have_http_status(:too_many_requests)
+      end
     end
 
-    it "has a limit of its own" do
-      3.times { |table| poll(table + 1) }
-      poll
-      expect(response).to have_http_status(:too_many_requests)
+    context "when the polls pass their own limit" do
+      before do
+        3.times { |table| poll(table + 1) }
+        poll
+      end
+
+      it { expect(response).to have_http_status(:too_many_requests) }
     end
 
-    it "counts the other pages of the address against the global limit" do
-      2.times { get "/broadcast/tables/1/soon", headers: ip_header("6.6.6.6") }
-      get "/broadcast/tables/1/soon", headers: ip_header("6.6.6.6")
-      expect(response).to have_http_status(:too_many_requests)
+    context "when the other pages of the address pass the global limit" do
+      before do
+        3.times { get "/broadcast/tables/1/soon", headers: ip_header("6.6.6.6") }
+      end
+
+      it { expect(response).to have_http_status(:too_many_requests) }
     end
 
-    it "counts a post to the state address against the global limit" do
-      2.times { post "/broadcast/tables/1/state.json", headers: ip_header("6.6.6.6") }
-      post "/broadcast/tables/1/state.json", headers: ip_header("6.6.6.6")
-      expect(response).to have_http_status(:too_many_requests)
+    context "when posts to the state address pass the global limit" do
+      before do
+        3.times { post "/broadcast/tables/1/state.json", headers: ip_header("6.6.6.6") }
+      end
+
+      it { expect(response).to have_http_status(:too_many_requests) }
     end
 
     it { expect(RackAttackConfig::BROADCAST_STATE_LIMIT).to eq(3000) }

@@ -2,6 +2,7 @@
 # the Telegram code uploaded in the settings, and otherwise the style's file or, when it has none, the default style's.
 class BroadcastFilesController < ApplicationController
   include BroadcastSandbox
+  include BroadcastPreferences
 
   # Scenes load their scripts from <script src>, which the cross-origin JavaScript check would refuse. raise: false lets
   # the class body be evaluated again, as code reloading and mutation testing do, once the check is already gone.
@@ -29,8 +30,34 @@ class BroadcastFilesController < ApplicationController
     send_data script, type: "text/javascript; charset=utf-8", disposition: :inline
   end
 
+  # Streamed from the storage, or the one part asked for: OBS seeks and loops videos and sounds by asking for parts. A
+  # request for several parts, or one the server does not understand, gets the whole file, as HTTP allows.
   def send_file_of(file)
-    send_data file.download, type: content_type(file), disposition: :inline
+    blob = file.blob
+    response.headers["Accept-Ranges"] = "bytes"
+    ranges = Rack::Utils.get_byte_ranges(request.headers["Range"], blob.byte_size)
+    return send_whole(blob, content_type(file)) unless ranges && ranges.size <= 1
+
+    range = ranges.first
+    return refuse_range(blob) unless range
+
+    send_part(blob, range, content_type(file))
+  end
+
+  def send_whole(blob, type)
+    send_file_headers!(type:, disposition: :inline)
+    response.headers["Content-Length"] = blob.byte_size.to_s
+    self.response_body = Enumerator.new { |body| blob.download { |chunk| body << chunk } }
+  end
+
+  def send_part(blob, range, type)
+    response.headers["Content-Range"] = "bytes #{range.begin}-#{range.end}/#{blob.byte_size}"
+    send_data blob.download_chunk(range), type:, disposition: :inline, status: :partial_content
+  end
+
+  def refuse_range(blob)
+    response.headers["Content-Range"] = "bytes */#{blob.byte_size}"
+    head :range_not_satisfiable
   end
 
   # A style file is served as its extension says; an image of the settings as it was detected on upload.

@@ -62,13 +62,14 @@ class BroadcastStyle < ApplicationRecord
     super(Array.wrap(attachables).index_by { |attachable| attachable_name(attachable) }.values)
   end
 
+  # Looked up by name in the one query, with its blob, as every public scene and file asks for one.
   def file(name)
-    files.find { |file| file.filename.to_s == name }
+    files_attachments.eager_load(:blob).find_by(active_storage_blobs: { filename: name })
   end
 
   # The pages that open as scenes: any other file keeps a dot in its name once the page extension is cut off.
   def scene_names
-    files.map { |file| file.filename.to_s.delete_suffix(SCENE_EXTENSION) }.grep(SCENE_NAME_FORMAT).sort
+    files_attachments.includes(:blob).map { |file| file.filename.to_s.delete_suffix(SCENE_EXTENSION) }.grep(SCENE_NAME_FORMAT).sort
   end
 
   private

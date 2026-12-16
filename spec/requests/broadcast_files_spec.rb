@@ -27,6 +27,68 @@ RSpec.describe "Broadcast style files" do
 
     it { expect(response.headers["Content-Type"]).to eq("image/jpeg") }
     it { expect(body.b).to eq(fixture.("winter/photo.jpg")) }
+    it { expect(response.headers["Content-Length"]).to eq(fixture.("winter/photo.jpg").bytesize.to_s) }
+
+    it "tells the browser it may ask for a part, as a looping video does" do
+      expect(response.headers["Accept-Ranges"]).to eq("bytes")
+    end
+  end
+
+  # OBS seeks and loops videos and sounds by asking for parts of the file.
+  describe "a part of a file" do
+    let(:name) { "photo.jpg" }
+    let(:size) { fixture.("winter/photo.jpg").bytesize }
+
+    before { get broadcast_file_path(1, "zima", name), headers: { "Range" => range } }
+
+    context "with one range" do
+      let(:range) { "bytes=2-5" }
+
+      it { expect(response).to have_http_status(:partial_content) }
+      it { expect(body.b).to eq(fixture.("winter/photo.jpg").byteslice(2, 4)) }
+      it { expect(response.headers["Content-Range"]).to eq("bytes 2-5/#{size}") }
+      it { expect(response.headers["Content-Length"]).to eq("4") }
+      it { expect(response.headers["Content-Type"]).to eq("image/jpeg") }
+      it { expect(response.headers["Content-Disposition"]).to start_with("inline") }
+      it { expect(response.headers["Content-Security-Policy"]).to eq(BroadcastSandbox::POLICY) }
+      it { expect(response.headers["Access-Control-Allow-Origin"]).to eq("*") }
+      it { expect(response.headers["Accept-Ranges"]).to eq("bytes") }
+      it { expect(response.headers["ETag"]).to be_present }
+    end
+
+    context "with the end of the file" do
+      let(:range) { "bytes=-3" }
+
+      it { expect([ response.status, body.b ]).to eq([ 206, fixture.("winter/photo.jpg").byteslice(-3, 3) ]) }
+    end
+
+    context "with a text file" do
+      let(:name) { "snow.js" }
+      let(:range) { "bytes=0-2" }
+
+      it { expect([ body, response.headers["Content-Type"] ]).to eq([ fixture.("winter/snow.js")[0, 3], "text/javascript; charset=utf-8" ]) }
+    end
+
+    context "with a range past the end" do
+      let(:range) { "bytes=#{size}-" }
+
+      it { expect(response).to have_http_status(:range_not_satisfiable) }
+      it { expect(response.headers["Content-Range"]).to eq("bytes */#{size}") }
+    end
+
+    context "with two ranges" do
+      let(:range) { "bytes=0-1,4-5" }
+
+      it "sends the whole file" do
+        expect([ response.status, body.b ]).to eq([ 200, fixture.("winter/photo.jpg") ])
+      end
+    end
+
+    context "with a range the server does not understand" do
+      let(:range) { "lines=1-2" }
+
+      it { expect([ response.status, body.b ]).to eq([ 200, fixture.("winter/photo.jpg") ]) }
+    end
   end
 
   describe "a stylesheet of the default style" do
@@ -114,6 +176,33 @@ RSpec.describe "Broadcast style files" do
     it { expect(response.headers["Cache-Control"]).to eq("no-store") }
     it { expect(response.headers["Content-Disposition"]).to start_with("inline") }
     it { expect(response.headers["Content-Security-Policy"]).to eq(BroadcastSandbox::POLICY) }
+  end
+
+  describe "the generated club.js asked for by someone with preferences of their own" do
+    let_it_be(:settings) { create(:broadcast_setting, competition: series) }
+    let_it_be(:admin) { create(:user, :admin, locale: "en") }
+
+    let(:scripts) { [] }
+
+    before do
+      # Already the next day in Kiritimati.
+      travel_to Time.utc(2026, 12, 16, 20)
+      sign_in admin
+      cookies[:tz] = "Pacific/Kiritimati"
+      get root_path
+      get broadcast_file_path(1, "klassika", "club.js")
+      scripts << body
+      sign_out admin
+      cookies.delete(:tz)
+      get broadcast_file_path(1, "klassika", "club.js")
+      scripts << body
+    end
+
+    it "is the script every scene gets" do
+      expect(scripts.first).to eq(scripts.last)
+    end
+
+    it { expect(scripts.first).to include('"kind":"Серия"', '"date":"16.12.2026"') }
   end
 
   describe "the generated cover_data.js" do

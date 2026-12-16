@@ -176,48 +176,67 @@ RSpec.describe BroadcastTable do
     let!(:settings) { create(:broadcast_setting, competition: tournament) }
     let!(:game) { create(:game, competition: tournament, table_number: 2, played_on: Date.current, judge: "Маринад") }
     let!(:before_change) { described_class.new(number).version }
+    let(:after_change) { described_class.new(number).version }
 
     it { expect(before_change).to match(/\A\h{64}\z/) }
-    it { expect(described_class.new(number).version).to eq(before_change) }
+    it { expect(after_change).to eq(before_change) }
 
-    it "changes with the style" do
-      settings.update!(active_style: winter)
-      expect(described_class.new(number).version).not_to eq(before_change)
+    context "when the style changes" do
+      before { settings.update!(active_style: winter) }
+
+      it { expect(after_change).not_to eq(before_change) }
     end
 
-    it "changes with the judge" do
-      game.update!(judge: "Другой")
-      expect(described_class.new(number).version).not_to eq(before_change)
+    context "when the judge changes" do
+      before { game.update!(judge: "Другой") }
+
+      it { expect(after_change).not_to eq(before_change) }
     end
 
-    it "changes with the club" do
-      settings.update!(city: "Бангкок")
-      expect(described_class.new(number).version).not_to eq(before_change)
+    context "when the club changes" do
+      before { settings.update!(city: "Бангкок") }
+
+      it { expect(after_change).not_to eq(before_change) }
     end
 
-    it "changes when the fallback style's files change" do
-      fallback.files.attach(io: StringIO.new("<p>x</p>"), filename: "tech.html")
-      expect(described_class.new(number).version).not_to eq(before_change)
+    context "when the fallback style's files change" do
+      before { fallback.files.attach(io: StringIO.new("<p>x</p>"), filename: "tech.html") }
+
+      it { expect(after_change).not_to eq(before_change) }
     end
 
-    it "changes when an image is uploaded" do
-      travel 1.second do
-        settings.logo.attach(io: StringIO.new(Rails.root.join("spec/fixtures/files/broadcast/qr.png").binread), filename: "logo.png")
+    context "when an image is uploaded" do
+      before do
+        travel 1.second do
+          settings.logo.attach(io: StringIO.new(Rails.root.join("spec/fixtures/files/broadcast/qr.png").binread), filename: "logo.png")
+        end
       end
-      expect(described_class.new(number).version).not_to eq(before_change)
+
+      it { expect(after_change).not_to eq(before_change) }
     end
 
-    it "looks up the table's game and the fallback style once" do
-      allow(Game).to receive(:current_at_table).and_call_original
-      allow(BroadcastStyle).to receive(:fallback_style).and_call_original
-      table = described_class.new(number, style: winter)
-      [ table.version, table.cover, table.scene_names, table.file("x.css") ]
-      expect(Game).to have_received(:current_at_table).once
-      expect(BroadcastStyle).to have_received(:fallback_style).once
+    context "when everything a table shows is asked for" do
+      let(:table) { described_class.new(number, style: winter) }
+
+      before do
+        allow(Game).to receive(:current_at_table).and_call_original
+        allow(BroadcastStyle).to receive(:fallback_style).and_call_original
+        [ table.version, table.cover, table.scene_names, table.file("x.css") ]
+      end
+
+      it "looks up the table's game once" do
+        expect(Game).to have_received(:current_at_table).once
+      end
+
+      it "looks up the fallback style once" do
+        expect(BroadcastStyle).to have_received(:fallback_style).once
+      end
     end
 
-    it "differs between tables" do
-      expect(described_class.new(3).version).not_to eq(before_change)
+    context "with another table" do
+      let(:after_change) { described_class.new(3).version }
+
+      it { expect(after_change).not_to eq(before_change) }
     end
   end
 end

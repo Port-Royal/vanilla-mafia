@@ -2,6 +2,7 @@
 # the address. Open to everyone like the overlays, since OBS cannot sign in.
 class BroadcastScenesController < ApplicationController
   include BroadcastSandbox
+  include BroadcastPreferences
 
   def show
     table = BroadcastTable.new(table_number)

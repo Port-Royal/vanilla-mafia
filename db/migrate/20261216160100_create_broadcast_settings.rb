@@ -8,6 +8,10 @@ class CreateBroadcastSettings < ActiveRecord::Migration[8.1]
       t.string :city
       t.string :telegram
       t.string :season_line
+      # Every row has the same true value, which the unique index lets only one row hold.
+      t.boolean :singleton, null: false, default: true
+      t.index :singleton, unique: true
+      t.check_constraint "singleton", name: "broadcast_settings_singleton"
 
       t.timestamps
     end

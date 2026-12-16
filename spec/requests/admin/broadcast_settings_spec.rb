@@ -79,6 +79,15 @@ RSpec.describe "Admin::BroadcastSettings" do
       it { expect(page.css("[data-scene]")).to be_empty }
     end
 
+    context "when the page is opened before anything is saved" do
+      before do
+        sign_in admin
+        get admin_broadcast_settings_path
+      end
+
+      it { expect(BroadcastSetting.count).to eq(0) }
+    end
+
     context "when the user is an editor" do
       before do
         sign_in editor
@@ -157,7 +166,22 @@ RSpec.describe "Admin::BroadcastSettings" do
 
       it { expect(response).to have_http_status(:unprocessable_content) }
       it { expect(page.at_css("#broadcast-settings-errors").text).to include(I18n.t("errors.messages.content_type")) }
-      it { expect(BroadcastSetting.count).to eq(0) }
+
+      it "keeps the blank row it wrote first, without the logo" do
+        expect(BroadcastSetting.sole.logo).not_to be_attached
+      end
+    end
+
+    # Two first saves at once both write to the one row the database allows.
+    context "when the first settings are saved" do
+      before do
+        allow(BroadcastSetting).to receive(:instance).and_call_original
+        sign_in admin
+        patch admin_broadcast_settings_path, params: { broadcast_setting: { city: "Бангкок" } }
+      end
+
+      it { expect(BroadcastSetting).to have_received(:instance) }
+      it { expect(BroadcastSetting.sole.city).to eq("Бангкок") }
     end
 
     context "with a Telegram code" do

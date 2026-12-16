@@ -23,18 +23,34 @@ RSpec.describe BroadcastSetting do
     end
   end
 
+  describe ".instance" do
+    context "when nothing is saved yet" do
+      let!(:settings) { described_class.instance }
+
+      it { expect(settings).to be_persisted }
+      it { expect(described_class.sole).to eq(settings) }
+    end
+
+    context "when the settings are saved" do
+      let_it_be(:saved) { create(:broadcast_setting, club_name: "ЧиМафия") }
+
+      it { expect(described_class.instance).to eq(saved) }
+      it { expect { described_class.instance }.not_to change(described_class, :count) }
+    end
+  end
+
+  # Two admins saving the first settings at once must not leave two rows: the database keeps the one.
   describe "a second row" do
     let_it_be(:settings) { create(:broadcast_setting) }
 
-    let(:second) { build(:broadcast_setting) }
+    it { expect { create(:broadcast_setting) }.to raise_error(ActiveRecord::RecordNotUnique) }
+    it { expect { described_class.insert!({}) }.to raise_error(ActiveRecord::RecordNotUnique) }
 
-    before { second.validate }
-
-    it { expect(second.errors.details[:base]).to eq([ { error: :taken } ]) }
-
-    it "keeps the saved row editable" do
-      expect(settings.update(club_name: "ЧиМафия")).to be(true)
+    it "cannot slip in marked as not the one" do
+      expect { described_class.insert!({ singleton: false }) }.to raise_error(ActiveRecord::StatementInvalid, /CHECK constraint failed/)
     end
+
+    it { expect(settings.update(club_name: "ЧиМафия")).to be(true) }
   end
 
   describe "#style" do

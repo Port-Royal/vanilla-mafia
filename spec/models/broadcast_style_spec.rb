@@ -240,6 +240,30 @@ RSpec.describe BroadcastStyle do
     end
   end
 
+  # Every public scene and file looks up the active style and the fallback, so neither may read a query per file.
+  describe "the queries a lookup runs" do
+    include SqlQueries
+
+    let_it_be(:style) { create(:broadcast_style, fixtures: %w[classic/soon.html classic/night.html classic/logo.png classic/style.css]) }
+
+    let!(:loaded) { described_class.find(style.id) }
+
+    context "when a file is found" do
+      let(:file) { loaded.file("logo.png") }
+      let!(:queries) { queries_during { file } }
+
+      it { expect(queries.size).to eq(1) }
+      it { expect(queries_during { [ file.blob.checksum, file.record ] }).to be_empty }
+      it { expect([ file.filename.to_s, file.record ]).to eq([ "logo.png", style ]) }
+    end
+
+    context "when the scenes are listed" do
+      let!(:queries) { queries_during { loaded.scene_names } }
+
+      it { expect(queries.size).to eq(2) }
+    end
+  end
+
   describe ".fallback_style" do
     context "when a style is marked" do
       let_it_be(:other) { create(:broadcast_style) }
