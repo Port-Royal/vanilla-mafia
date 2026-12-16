@@ -24,6 +24,8 @@ log() {
 # that is not KEY=value is reported.
 load_env_file() {
   local line key value number=0
+  # No IFS= on purpose: read with the default IFS drops the whitespace around the line. Bash never takes IFS from
+  # the environment, so this holds under cron too.
   while read -r line || [ -n "$line" ]; do
     number=$((number + 1))
     [[ "$line" =~ ^(#|$) ]] && continue
