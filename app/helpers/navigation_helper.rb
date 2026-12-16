@@ -29,7 +29,7 @@ module NavigationHelper
   def admin_nav_items
     [
       nav_item(:telegram, admin_telegram_settings_path),
-      nav_item(:broadcast, admin_broadcast_scene_sets_path),
+      nav_item(:broadcast, admin_broadcast_settings_path),
       nav_item(:admin, avo.root_path)
     ]
   end

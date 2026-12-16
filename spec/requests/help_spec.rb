@@ -288,16 +288,33 @@ RSpec.describe HelpController do
 
     describe "the broadcast scenes section" do
       let(:section) { response.parsed_body.at_css("h2#broadcast") }
-      let(:placeholders) { response.parsed_body.css("#broadcast-placeholders tbody tr td:first-child code").map(&:text) }
+      let(:rows) { response.parsed_body.css("#broadcast-keys tbody tr").map { |row| row.css("td").map { |cell| cell.text.strip } } }
+      let(:scope) { "help.pages.obs-overlay" }
 
       before { get help_path(slug: "obs-overlay") }
 
-      it { expect(section.text).to eq(I18n.t("help.pages.obs-overlay.broadcast_title")) }
-      it { expect(placeholders).to eq(BroadcastScenePlaceholders::KEYS.map { |key| "{#{key}}" }) }
+      it { expect(section.text).to eq(I18n.t("#{scope}.broadcast_title")) }
 
-      it "shows the scene address and the competition parameter" do
+      it "documents every key a page can mark an element with" do
+        expect(rows).to eq(
+          BroadcastTable::CLUB_KEYS.map { |key| [ %(data-club="#{key}"), I18n.t("#{scope}.broadcast_club_#{key}") ] } +
+          BroadcastTable::INFO_KEYS.map { |key| [ %(data-info="#{key}"), I18n.t("#{scope}.broadcast_info_#{key}") ] }
+        )
+      end
+
+      it "shows the addresses of table 1 and of another table" do
         expect(response.parsed_body.at_css("main").text)
-          .to include(I18n.t("help.pages.obs-overlay.broadcast_url_example"), I18n.t("help.pages.obs-overlay.broadcast_competition"))
+          .to include(I18n.t("#{scope}.broadcast_url_example"), I18n.t("#{scope}.broadcast_tables"), I18n.t("#{scope}.broadcast_table_url_example"))
+      end
+
+      it "explains the generated files, the cover data and the sandbox" do
+        expect(response.parsed_body.at_css("main").text)
+          .to include(I18n.t("#{scope}.broadcast_data"), I18n.t("#{scope}.broadcast_cover"), I18n.t("#{scope}.broadcast_sandbox"),
+                      I18n.t("#{scope}.broadcast_fallback"))
+      end
+
+      it "shows how to mark the announcement panel" do
+        expect(response.parsed_body.css("pre").map(&:text)).to include(I18n.t("#{scope}.broadcast_panel_example"))
       end
     end
   end
@@ -400,7 +417,7 @@ RSpec.describe "Help pages" do
 
       it "shows the URL examples as code blocks" do
         expect(document.css("#help-body pre").map { |pre| pre.text.strip })
-          .to eq(%w[url_example game_url_example broadcast_url_example scenes_url_example].map { |key| I18n.t("help.pages.obs-overlay.#{key}") })
+          .to eq(%w[url_example game_url_example broadcast_url_example broadcast_table_url_example broadcast_panel_example scenes_url_example].map { |key| I18n.t("help.pages.obs-overlay.#{key}") })
       end
 
       it "renders the settings tables in the new style" do

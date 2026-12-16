@@ -1,24 +1,23 @@
-# A broadcast scene as an OBS browser source. Open to everyone like the overlays, since OBS cannot sign in.
-# ?competition=<slug> shows the scene for another competition than its set's, so one themed set serves every stage.
+# A broadcast scene for an OBS Browser source: the <scene>.html page of the broadcast style, for table 1 or the table in
+# the address. Open to everyone like the overlays, since OBS cannot sign in.
 class BroadcastScenesController < ApplicationController
-  layout "overlay"
-
-  # The admin overview previews the scenes in frames; every other page keeps the global frame-ancestors 'none'.
-  content_security_policy do |policy|
-    policy.frame_ancestors :self
-  end
+  include BroadcastSandbox
 
   def show
-    scene_set = BroadcastSceneSet.find_by!(slug: params[:set_slug])
-    @scene = scene_set.scenes.find_by!(slug: params[:scene_slug])
-    @texts = @scene.texts_for(competition_for(scene_set))
+    table = BroadcastTable.new(table_number)
+    scene = table.scene(params[:scene])
+    return head(:not_found) unless scene
+
+    page = BroadcastScenePage.new(scene.download, base_href: files_path(table), state_url: broadcast_state_path(table.number),
+                                                  version: table.version)
+    response.headers["Cache-Control"] = "no-store"
+    send_data page.to_s, type: "text/html; charset=utf-8", disposition: :inline
   end
 
   private
 
-  def competition_for(scene_set)
-    return scene_set.competition if params[:competition].blank?
-
-    Competition.find_by!(slug: params[:competition])
+  # The folder the page's relative addresses resolve in: the files of the style on air, for this table.
+  def files_path(table)
+    "#{root_path}broadcast/tables/#{table.number}/styles/#{table.style.slug}/files/"
   end
 end

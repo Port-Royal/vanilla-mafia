@@ -157,7 +157,7 @@ RSpec.describe NavigationHelper, type: :helper do
               [ I18n.t("nav.help"), help_index_path ],
               [ I18n.t("nav.manage_news"), admin_news_index_path ],
               [ I18n.t("nav.telegram"), admin_telegram_settings_path ],
-              [ I18n.t("nav.broadcast"), admin_broadcast_scene_sets_path ],
+              [ I18n.t("nav.broadcast"), admin_broadcast_settings_path ],
               [ I18n.t("nav.admin"), Avo::Engine.routes.url_helpers.root_path ],
               [ I18n.t("nav.notification_settings"), edit_notification_settings_path ]
             ]

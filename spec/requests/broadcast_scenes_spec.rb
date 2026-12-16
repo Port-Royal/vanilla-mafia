@@ -1,141 +1,129 @@
 require "rails_helper"
 
 RSpec.describe "Broadcast scenes" do
-  let_it_be(:season) { create(:competition, :season, name: "Сезон 7") }
-  let_it_be(:series) { create(:competition, :series, name: "Серия 2", parent: season) }
-  let_it_be(:other_series) { create(:competition, :series, name: "Серия 3", parent: season) }
-  let_it_be(:scene_set) { create(:broadcast_scene_set, name: "Зима", slug: "winter", competition: series) }
-  let_it_be(:scene) do
-    create(:broadcast_scene, broadcast_scene_set: scene_set, name: "Перерыв", slug: "break",
-                             title: "{root}", subtitle: "{stage} · {unknown}", body: "Судьи:\n{judges}\n\nСкоро вернёмся")
-  end
+  let_it_be(:fallback) { create(:broadcast_style, :fallback, name: "Классика", fixtures: %w[classic/soon.html classic/night.html classic/logo.png]) }
+  let_it_be(:winter) { create(:broadcast_style, name: "Зима", slug: "zima", fixtures: %w[winter/soon.html winter/snow.js]) }
 
-  let(:page) { response.parsed_body }
-  let(:canvas) { page.at_css("#broadcast-scene") }
+  let(:body) { response.body }
+  let(:csp) { response.headers["Content-Security-Policy"] }
 
-  describe "GET /broadcast/:set_slug/:scene_slug" do
-    context "with the set's competition" do
-      before do
-        create(:game, competition: series, judge: "Анна")
-        get broadcast_scene_path("winter", "break")
-      end
+  describe "GET /broadcast/:scene" do
+    context "with the style switched to winter" do
+      let_it_be(:settings) { create(:broadcast_setting, active_style: winter) }
+
+      before { get broadcast_scene_path("soon") }
 
       it { expect(response).to have_http_status(:ok) }
-      it { expect(canvas.at_css(".broadcast-scene-title").text).to eq("Сезон 7") }
-      it { expect(canvas.at_css(".broadcast-scene-subtitle").text).to eq("Серия 2 · {unknown}") }
-      it { expect(canvas.css(".broadcast-scene-body p").map { |p| p.inner_html.strip }).to eq([ "Судьи:\n<br>Анна", "Скоро вернёмся" ]) }
-      it { expect(page.at_css("body")["class"]).to eq("bg-transparent") }
-      it { expect(canvas.at_css(".broadcast-scene-background")).to be_nil }
+      it { expect(response.media_type).to eq("text/html") }
+      it { expect(response.charset).to eq("utf-8") }
+      it { expect(body).to include("Winter soon") }
+      it { expect(body).to include('<base href="/broadcast/tables/1/styles/zima/files/">') }
+      it { expect(body).to include(%(startLiveReload({"url":"/broadcast/tables/1/state.json","version":"#{BroadcastTable.new(1).version}"}))) }
+      it { expect(response.headers["Cache-Control"]).to eq("no-store") }
     end
 
-    context "with another competition in the address" do
-      before { get broadcast_scene_path("winter", "break", competition: other_series.slug) }
+    context "when the winter style lacks the scene" do
+      let_it_be(:settings) { create(:broadcast_setting, active_style: winter) }
 
-      it { expect(canvas.at_css(".broadcast-scene-subtitle").text).to eq("Серия 3 · {unknown}") }
+      before { get broadcast_scene_path("night") }
+
+      it "serves the default style's page" do
+        expect(body).to include("Classic night")
+      end
+
+      it "still resolves its files through the chosen style" do
+        expect(body).to include('<base href="/broadcast/tables/1/styles/zima/files/">')
+      end
     end
 
-    context "with an empty competition in the address" do
-      before { get broadcast_scene_path("winter", "break", competition: "") }
+    context "when no style is chosen" do
+      before { get broadcast_scene_path("soon") }
 
-      it { expect(canvas.at_css(".broadcast-scene-subtitle").text).to eq("Серия 2 · {unknown}") }
+      it { expect(body).to include("Classic soon", '<base href="/broadcast/tables/1/styles/klassika/files/">') }
     end
 
-    context "with an unknown competition in the address" do
-      before { get broadcast_scene_path("winter", "break", competition: "missing") }
+    context "when neither style has the scene" do
+      before { get broadcast_scene_path("intro") }
 
       it { expect(response).to have_http_status(:not_found) }
     end
 
-    context "when the set has no competition" do
-      let_it_be(:themed) { create(:broadcast_scene_set, slug: "themed") }
-      let_it_be(:themed_scene) { create(:broadcast_scene, broadcast_scene_set: themed, slug: "intro", title: "Турнир {competition}") }
-
-      context "without a competition in the address" do
-        before { get broadcast_scene_path("themed", "intro") }
-
-        it { expect(canvas.at_css(".broadcast-scene-title").text).to eq("Турнир ") }
-      end
-
-      context "with a competition in the address" do
-        before { get broadcast_scene_path("themed", "intro", competition: series.slug) }
-
-        it { expect(canvas.at_css(".broadcast-scene-title").text).to eq("Турнир Серия 2") }
-      end
-    end
-
-    context "with empty texts" do
-      let_it_be(:blank_scene) { create(:broadcast_scene, broadcast_scene_set: scene_set, slug: "blank") }
-
-      before { get broadcast_scene_path("winter", "blank") }
-
-      it { expect(canvas.css(".broadcast-scene-title, .broadcast-scene-subtitle, .broadcast-scene-body")).to be_empty }
-    end
-
-    context "with HTML in the texts and in the competition name" do
-      let_it_be(:tagged) { create(:competition, :series, name: "<i>Серия</i>") }
-      let_it_be(:html_scene) do
-        create(:broadcast_scene, broadcast_scene_set: scene_set, slug: "html",
-                                 title: "<script>alert(1)</script>", subtitle: "<b>{competition}</b>", body: "<img src=x onerror=alert(1)>")
-      end
-
-      before { get broadcast_scene_path("winter", "html", competition: tagged.slug) }
-
-      it { expect(canvas.css("script, b, i, img")).to be_empty }
-      it { expect(canvas.at_css(".broadcast-scene-title").text).to eq("<script>alert(1)</script>") }
-      it { expect(canvas.at_css(".broadcast-scene-subtitle").text).to eq("<b><i>Серия</i></b>") }
-      it { expect(canvas.at_css(".broadcast-scene-body").text.strip).to eq("<img src=x onerror=alert(1)>") }
-    end
-
-    context "with a background" do
+    context "when a new page is uploaded" do
       before do
-        scene.background.attach(io: StringIO.new("png"), filename: "winter.png", content_type: "image/png")
-        get broadcast_scene_path("winter", "break")
+        BroadcastStyle.find(fallback.id).files.attach(io: StringIO.new("<p>Intro</p>"), filename: "intro.html")
+        get broadcast_scene_path("intro")
       end
 
-      after { scene.background.purge }
-
-      it { expect(canvas.at_css("img.broadcast-scene-background")["src"]).to include("winter.png") }
+      it { expect(body).to start_with('<base href="/broadcast/tables/1/styles/klassika/files/"><p>Intro</p>') }
     end
 
-    context "with an unknown set" do
-      before { get broadcast_scene_path("missing", "break") }
+    context "without any style" do
+      before do
+        BroadcastStyle.update_all(fallback: false)
+        get broadcast_scene_path("soon")
+      end
 
       it { expect(response).to have_http_status(:not_found) }
     end
 
-    context "with an unknown scene" do
-      before { get broadcast_scene_path("winter", "missing") }
+    describe "the sandbox" do
+      before { get broadcast_scene_path("soon") }
 
-      it { expect(response).to have_http_status(:not_found) }
-    end
+      it "keeps the page's scripts away from the site's cookies and pages" do
+        expect(csp).to start_with("sandbox allow-scripts;")
+      end
 
-    context "with a scene of another set" do
-      let_it_be(:other_set) { create(:broadcast_scene_set, slug: "summer") }
-      let_it_be(:other_scene) { create(:broadcast_scene, broadcast_scene_set: other_set, slug: "intro") }
+      it "lets the page's own inline scripts and styles run" do
+        expect(csp).to include("script-src 'self' 'unsafe-inline';", "style-src 'self' 'unsafe-inline';")
+      end
 
-      before { get broadcast_scene_path("winter", "intro") }
+      it "gives the inline scripts no nonce, which would switch unsafe-inline off" do
+        expect(csp).not_to include("nonce")
+      end
 
-      it { expect(response).to have_http_status(:not_found) }
-    end
-
-    describe "Content-Security-Policy" do
-      let(:csp) { response.headers["Content-Security-Policy"] }
-
-      before { get broadcast_scene_path("winter", "break") }
-
-      it "lets the site's own pages frame the scene for the preview" do
+      it "lets the admin page frame the scene" do
         expect(csp).to include("frame-ancestors 'self'")
       end
 
-      it "keeps the rest of the policy" do
-        expect(csp).to include("default-src 'self'", "object-src 'none'")
+      it "loads everything else from the site only" do
+        expect(csp).to eq(
+          "sandbox allow-scripts; default-src 'self'; script-src 'self' 'unsafe-inline'; " \
+          "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; " \
+          "media-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; " \
+          "frame-ancestors 'self'"
+        )
       end
+
+      it { expect(csp).to eq(BroadcastSandbox::POLICY) }
+      it { expect(response.headers["X-Content-Type-Options"]).to eq("nosniff") }
+      it { expect(response.headers["Content-Disposition"]).to start_with("inline") }
     end
 
-    describe "other pages" do
-      before { get root_path }
+    describe "the policy of every other page" do
+      before { get overlay_path }
 
-      it { expect(response.headers["Content-Security-Policy"]).to include("frame-ancestors 'none'") }
+      it { expect(csp).to include("frame-ancestors 'none'") }
+      it { expect(csp).not_to include("sandbox") }
+    end
+  end
+
+  describe "GET /broadcast/tables/:number/:scene" do
+    before { get broadcast_table_scene_path(3, "soon") }
+
+    it { expect(body).to include('<base href="/broadcast/tables/3/styles/klassika/files/">') }
+    it { expect(body).to include(%(startLiveReload({"url":"/broadcast/tables/3/state.json","version":"#{BroadcastTable.new(3).version}"}))) }
+    it { expect(csp).to eq(BroadcastSandbox::POLICY) }
+  end
+
+  describe "addresses that are not scenes" do
+    it "refuses table 0" do
+      get "/broadcast/tables/0/soon"
+      expect(response).to have_http_status(:not_found)
+    end
+
+    it "refuses a name with a dot" do
+      get "/broadcast/soon.html"
+      expect(response).to have_http_status(:not_found)
     end
   end
 end

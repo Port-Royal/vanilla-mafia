@@ -12,7 +12,6 @@ class Competition < ApplicationRecord
   has_many :games, dependent: :restrict_with_error
   has_many :videos, -> { order(:position, :id) }, class_name: "CompetitionVideo", dependent: :destroy,
                                                   inverse_of: :competition
-  has_many :broadcast_scene_sets, dependent: :nullify
 
   validates :name, presence: true
   validates :slug, presence: true, uniqueness: true

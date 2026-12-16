@@ -21,7 +21,7 @@ RSpec.describe "Phone menu" do
       help: help_index_path,
       manage_news: admin_news_index_path,
       telegram: admin_telegram_settings_path,
-      broadcast: admin_broadcast_scene_sets_path,
+      broadcast: admin_broadcast_settings_path,
       admin: avo.root_path,
       notification_settings: edit_notification_settings_path
     }

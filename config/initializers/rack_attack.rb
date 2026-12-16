@@ -1,15 +1,29 @@
 # frozen_string_literal: true
 
 module RackAttackConfig
+  GLOBAL_LIMIT = 500
+  # OBS keeps every broadcast scene open, and each asks for its table's state every five seconds: sixty asks a scene in
+  # five minutes, so a few tables' scenes would use up the global limit of the streaming machine.
+  BROADCAST_STATE_LIMIT = 3000
+  BROADCAST_STATE_PATH = %r{\A/broadcast/tables/\d+/state\.json\z}
+
   module_function
 
   def client_ip(req)
     ActionDispatch::Request.new(req.env).remote_ip
   end
 
-  def install_throttles!
-    Rack::Attack.throttle("req/ip", limit: 500, period: 5.minutes) do |req|
-      client_ip(req)
+  def broadcast_state?(req)
+    req.get? && req.path.match?(BROADCAST_STATE_PATH)
+  end
+
+  def install_throttles!(global_limit: GLOBAL_LIMIT, broadcast_state_limit: BROADCAST_STATE_LIMIT)
+    Rack::Attack.throttle("req/ip", limit: global_limit, period: 5.minutes) do |req|
+      client_ip(req) unless broadcast_state?(req)
+    end
+
+    Rack::Attack.throttle("broadcast_state/ip", limit: broadcast_state_limit, period: 5.minutes) do |req|
+      client_ip(req) if broadcast_state?(req)
     end
 
     Rack::Attack.throttle("logins/ip", limit: 5, period: 1.minute) do |req|

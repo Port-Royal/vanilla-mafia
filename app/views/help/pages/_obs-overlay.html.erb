@@ -99,35 +99,46 @@
 <p><%= t("broadcast_description", scope:) %></p>
 
 <ol>
-  <li><%= t("broadcast_step_create", scope:) %></li>
-  <li><%= t("broadcast_step_preview", scope:) %></li>
+  <li><%= t("broadcast_step_style", scope:) %></li>
+  <li><%= t("broadcast_step_settings", scope:) %></li>
   <li>
     <%= t("broadcast_step_url", scope:) %>
     <pre><%= t("broadcast_url_example", scope:) %></pre>
-    <p class="help-note"><%= t("broadcast_competition", scope:) %></p>
+    <p class="help-note"><%= t("broadcast_tables", scope:) %></p>
+    <pre><%= t("broadcast_table_url_example", scope:) %></pre>
   </li>
 </ol>
 
+<p class="help-note"><%= t("broadcast_fallback", scope:) %></p>
+
+<p><%= t("broadcast_data", scope:) %></p>
+
 <div class="help-table vm-panel">
-  <table id="broadcast-placeholders" class="vm-table">
+  <table id="broadcast-keys" class="vm-table">
     <thead>
       <tr>
-        <th><%= t("broadcast_column_placeholder", scope:) %></th>
+        <th><%= t("broadcast_column_attribute", scope:) %></th>
         <th><%= t("broadcast_column_value", scope:) %></th>
       </tr>
     </thead>
     <tbody>
-      <% BroadcastScenePlaceholders::KEYS.each do |key| %>
-        <tr>
-          <td><code>{<%= key %>}</code></td>
-          <td><%= t("broadcast_placeholder_#{key}", scope:) %></td>
-        </tr>
+      <% { "club" => BroadcastTable::CLUB_KEYS, "info" => BroadcastTable::INFO_KEYS }.each do |attribute, keys| %>
+        <% keys.each do |key| %>
+          <tr>
+            <td><code>data-<%= attribute %>="<%= key %>"</code></td>
+            <td><%= t("broadcast_#{attribute}_#{key}", scope:) %></td>
+          </tr>
+        <% end %>
       <% end %>
     </tbody>
   </table>
 </div>
 
-<p class="help-note"><%= t("broadcast_unknown", scope:) %></p>
+<p><%= t("broadcast_panel", scope:) %></p>
+<pre><%= t("broadcast_panel_example", scope:) %></pre>
+
+<p class="help-note"><%= t("broadcast_cover", scope:) %></p>
+<p class="help-note"><%= t("broadcast_sandbox", scope:) %></p>
 
 <%= help_heading "scenes", t("scenes_title", scope:) %>
 
