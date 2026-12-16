@@ -16,7 +16,7 @@ class Avo::Resources::Award < Avo::BaseResource
     field :description, as: :textarea
     field :staff, as: :boolean, sortable: true
     field :position, as: :number, sortable: true, default: -> { Award.maximum(:position).to_i + 1 }
-    field :icon, as: :file, is_image: true
+    field :icon, as: :file
     field :player_awards, as: :has_many
   end
 end
