@@ -2,8 +2,10 @@
   "mcpServers": {
     "vanilla-mafia": {
       "type": "stdio",
-      "command": "evilution",
+      "command": "bundle",
       "args": [
+        "exec",
+        "evilution",
         "mcp"
       ],
       "env": {}

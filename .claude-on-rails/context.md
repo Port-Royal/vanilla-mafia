@@ -47,8 +47,8 @@ their mutant steps.
 
 [Evilution](https://github.com/marinazzio/evilution) is a Prism-based mutation testing tool with structured JSON output.
 The CLI version is the one in `Gemfile.lock` (`bundle exec evilution version`); these notes match 1.6.1. The MCP server
-is started by `.mcp.json` without `bundle exec`, so it loads the newest evilution gem installed, which can differ from
-the lockfile (#1377). Since 1.0 the CLI flags, config keys, session JSON, MCP tool schemas and exit codes follow SemVer,
+is started by `.mcp.json` through `bundle exec`, so it loads the same evilution as the CLI, from `Gemfile.lock`. Since
+1.0 the CLI flags, config keys, session JSON, MCP tool schemas and exit codes follow SemVer,
 but minor releases add operators and subjects and can change defaults (1.6.0: stop-on-kill, adaptive timeout, per-worker
 database copies), so scores can move after an upgrade. The project has no `.evilution.yml`: the defaults apply.
 
@@ -138,7 +138,7 @@ no example-targeting parameter: use the CLI when you need it off.
   parameter (see above)
 - **evilution-session**: `action` `list`, `show` or `diff` over saved sessions
 - **evilution-info**: `action` `subjects`, `tests`, `environment`, `statuses` or `feedback`
-- Restart the MCP server after installing a new evilution: the running process keeps the old gem loaded
+- Restart the MCP server after `bundle update evilution`: the running process keeps the old gem loaded
 
 #### Choosing the spec (`--spec`)
 Evilution maps a source file to one spec by its path. Pass `--spec` (comma-separated) whenever the code is exercised
