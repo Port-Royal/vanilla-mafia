@@ -46,9 +46,11 @@ their mutant steps.
 ### Evilution
 
 [Evilution](https://github.com/marinazzio/evilution) is a Prism-based mutation testing tool with structured JSON output.
-The version in use is the one in `Gemfile.lock` (`bundle exec evilution version`); these notes match 1.6.1. Since 1.0
-the CLI flags, config keys, session JSON, MCP tool schemas and exit codes follow SemVer, but minor releases add
-operators and subjects, so scores can move after an upgrade. The project has no `.evilution.yml`: the defaults apply.
+The CLI version is the one in `Gemfile.lock` (`bundle exec evilution version`); these notes match 1.6.1. The MCP server
+is started by `.mcp.json` without `bundle exec`, so it loads the newest evilution gem installed, which can differ from
+the lockfile (#1377). Since 1.0 the CLI flags, config keys, session JSON, MCP tool schemas and exit codes follow SemVer,
+but minor releases add operators and subjects and can change defaults (1.6.0: stop-on-kill, adaptive timeout, per-worker
+database copies), so scores can move after an upgrade. The project has no `.evilution.yml`: the defaults apply.
 
 #### Running Evilution
 - **Disable coverage**: prefix runs with `NO_COVERAGE=1` — otherwise SimpleCov loads and rewrites `coverage/.resultset.json` in every forked mutation child
@@ -136,7 +138,7 @@ no example-targeting parameter: use the CLI when you need it off.
   parameter (see above)
 - **evilution-session**: `action` `list`, `show` or `diff` over saved sessions
 - **evilution-info**: `action` `subjects`, `tests`, `environment`, `statuses` or `feedback`
-- Restart the MCP server after `bundle update evilution`: the running process keeps the old gem loaded
+- Restart the MCP server after installing a new evilution: the running process keeps the old gem loaded
 
 #### Choosing the spec (`--spec`)
 Evilution maps a source file to one spec by its path. Pass `--spec` (comma-separated) whenever the code is exercised
@@ -144,6 +146,8 @@ by specs the path does not lead to, or the run reports survivors the suite actua
 - a controller → its request specs (e.g. `spec/requests/judge/breakdowns_spec.rb,spec/requests/judge/breakdown_days_spec.rb`)
 - a class tested through another class's spec (e.g. `timeline/night_warnings.rb` → `spec/models/game_breakdown/timeline/warnings_spec.rb`)
 - a data migration → its spec under `spec/migrations/` (run `migration.migrate(:up)` there so `up` is exercised)
+- `includes()` / eager-load mutations → add `--related-specs-heuristic`, which appends the related request, integration,
+  feature and system specs, where an unused or missing eager load actually shows
 
 A file whose spec cannot kill `method_body_to_raise` is not exercised by that spec — fix the mapping first.
 
