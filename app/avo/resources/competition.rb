@@ -24,8 +24,8 @@ class Avo::Resources::Competition < Avo::BaseResource
     field :started_on, as: :date
     field :ended_on, as: :date
     field :featured, as: :boolean
-    field :video_url, as: :text
     field :children, as: :has_many
     field :games, as: :has_many
+    field :videos, as: :has_many
   end
 end

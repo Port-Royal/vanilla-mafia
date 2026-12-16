@@ -35,13 +35,5 @@ RSpec.describe "Admin Competitions CRUD" do
         position: 10
       )
     end
-
-    it "saves the video link" do
-      visit "/avo/resources/competitions/#{competition.slug}/edit"
-      fill_in I18n.t("activerecord.attributes.competition.video_url"), with: "https://www.youtube.com/watch?v=season6"
-      click_on "Сохранить"
-
-      expect(competition.reload.video_url).to eq("https://www.youtube.com/watch?v=season6")
-    end
   end
 end

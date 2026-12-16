@@ -5,6 +5,20 @@ RSpec.describe Competition, type: :model do
     it { is_expected.to belong_to(:parent).class_name("Competition").optional }
     it { is_expected.to have_many(:children).class_name("Competition").with_foreign_key(:parent_id).dependent(:destroy) }
     it { is_expected.to have_many(:games).dependent(:restrict_with_error) }
+    it { is_expected.to have_many(:videos).class_name("CompetitionVideo").dependent(:destroy).inverse_of(:competition) }
+  end
+
+  describe '#videos' do
+    let_it_be(:competition) { create(:competition) }
+    let_it_be(:third) { create(:competition_video, competition:, position: 3) }
+    let_it_be(:first) { create(:competition_video, competition:, position: 1) }
+    let_it_be(:second_earlier) { create(:competition_video, competition:, position: 2) }
+    let_it_be(:second_later) { create(:competition_video, competition:, position: 2) }
+    let_it_be(:elsewhere) { create(:competition_video, position: 0) }
+
+    it 'lists the competition videos by position, then by id' do
+      expect(competition.videos).to eq([ first, second_earlier, second_later, third ])
+    end
   end
 
   describe 'validations' do
@@ -59,66 +73,6 @@ RSpec.describe Competition, type: :model do
         expect(subject).not_to be_valid
         expect(subject.errors[:name]).to be_present
         expect(subject.errors[:slug]).to be_present
-      end
-    end
-  end
-
-  describe '#video_url' do
-    let(:competition) { build(:competition, video_url:) }
-
-    context 'when it has surrounding spaces' do
-      let(:video_url) { "  https://youtu.be/abc  " }
-
-      it 'is stripped' do
-        expect(competition.video_url).to eq("https://youtu.be/abc")
-      end
-    end
-
-    context 'when it is blank' do
-      let(:video_url) { "   " }
-
-      it 'is stored as nil' do
-        expect(competition.video_url).to be_nil
-      end
-
-      it 'is valid' do
-        expect(competition).to be_valid
-      end
-    end
-
-    context 'when it is nil' do
-      let(:video_url) { nil }
-
-      it 'is valid' do
-        expect(competition).to be_valid
-      end
-    end
-
-    [ "https://www.youtube.com/watch?v=abc", "http://twitch.tv/videos/1", "HTTPS://vk.com/video-1_2" ].each do |url|
-      context "when it is #{url}" do
-        let(:video_url) { url }
-
-        it 'is valid' do
-          expect(competition).to be_valid
-        end
-      end
-    end
-
-    [
-      "youtube.com/watch?v=abc", "javascript:alert(1)", "ftp://example.com/video", "https://",
-      "see https://youtu.be/abc", "https://youtu.be/abc more", "https://youtu.be/abc\njavascript:alert(1)"
-    ].each do |url|
-      context "when it is #{url.inspect}" do
-        let(:video_url) { url }
-
-        it 'is invalid' do
-          expect(competition).not_to be_valid
-        end
-
-        it 'reports the address as invalid' do
-          competition.valid?
-          expect(competition.errors.details[:video_url]).to include(a_hash_including(error: :invalid))
-        end
       end
     end
   end

@@ -33,9 +33,15 @@ en:
       full_date: "%-d %B %Y"
   activerecord:
     models:
+      competition_video: "Competition video"
       document: "Document"
       game_breakdown: "Game breakdown"
     attributes:
+      competition_video:
+        competition: "Competition"
+        title: "Title"
+        url: "Video URL"
+        position: "Position"
       api_token:
         name: "Device name"
       document:
@@ -84,7 +90,6 @@ en:
           editor: "Editor"
           admin: "Admin"
       competition:
-        video_url: "Video URL"
         kinds:
           season: "Season"
           series: "Series"
@@ -120,6 +125,8 @@ en:
   avo:
     competition:
       slug_hint: "Leave blank to auto-generate from name"
+    competition_video:
+      position_hint: "Order on the competition page. Leave blank to add the video last"
     document:
       slug_hint: "Lowercase Latin letters, digits and hyphens, e.g. league-rules. Leave blank to generate from the title"
   hello: "Hello world"
@@ -707,6 +714,8 @@ en:
       news: "News"
       no_games: "No games yet"
       video: "Video"
+      video_numbered: "Video %{number}"
+      videos: "Videos"
       legend: "♥ — town won, ♠ — mafia won. Dark cell — did not play."
       children:
         series:
