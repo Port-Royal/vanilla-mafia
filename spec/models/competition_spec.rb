@@ -6,6 +6,18 @@ RSpec.describe Competition, type: :model do
     it { is_expected.to have_many(:children).class_name("Competition").with_foreign_key(:parent_id).dependent(:destroy) }
     it { is_expected.to have_many(:games).dependent(:restrict_with_error) }
     it { is_expected.to have_many(:videos).class_name("CompetitionVideo").dependent(:destroy).inverse_of(:competition) }
+    it { is_expected.to have_many(:broadcast_scene_sets).dependent(:nullify) }
+  end
+
+  describe "destroying a competition bound to a broadcast scene set" do
+    let_it_be(:competition) { create(:competition) }
+    let_it_be(:scene_set) { create(:broadcast_scene_set, competition:) }
+
+    before { competition.destroy! }
+
+    it "keeps the set for any competition" do
+      expect(scene_set.reload.competition_id).to be_nil
+    end
   end
 
   describe '#videos' do

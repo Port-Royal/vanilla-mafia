@@ -4,6 +4,8 @@ ru:
       full_date: "%-d %B %Y"
   activerecord:
     models:
+      broadcast_scene: "Сцена трансляции"
+      broadcast_scene_set: "Набор сцен"
       competition_video: "Видео турнира"
       document: "Документ"
       player: "Игрок"
@@ -13,6 +15,24 @@ ru:
       role: "Роль"
       game_breakdown: "Разбор игры"
     attributes:
+      broadcast_scene_set:
+        name: "Название"
+        slug: "Адрес"
+        theme: "Тема"
+        competition_kind: "Тип турнира"
+        competition: "Турнир"
+        position: "Позиция"
+        scenes: "Сцены"
+        any_kind: "Любой тип"
+      broadcast_scene:
+        broadcast_scene_set: "Набор сцен"
+        name: "Название"
+        slug: "Адрес"
+        position: "Позиция"
+        title: "Заголовок"
+        subtitle: "Подзаголовок"
+        body: "Текст"
+        background: "Фон"
       competition_video:
         competition: "Турнир"
         title: "Название"
@@ -118,11 +138,28 @@ ru:
         staff: "Организаторская"
     errors:
       models:
+        broadcast_scene_set:
+          attributes:
+            competition:
+              kind_mismatch: "не относится к типу «%{kind}»"
         game_protocol_event:
           not_seated: "называет пустое место"
         game_writer:
           identity: "это либо токен API, либо браузер"
   avo:
+    broadcast_scene_set:
+      slug_hint: "Латиница, цифры и дефисы: часть ссылки для OBS. Оставьте пустым для автогенерации из названия"
+      theme_hint: "По теме наборы группируются в списке, например «Зимний сезон»"
+      competition_kind_hint: "Для какого типа турниров набор. Пусто — для любого"
+      competition_hint: "Турнир, из которого сцены берут название, даты и судей. В OBS его можно заменить параметром ?competition=адрес-турнира"
+      overview: "Превью"
+      overview_link: "Превью сцен и ссылки для OBS"
+    broadcast_scene:
+      slug_hint: "Латиница, цифры и дефисы: часть ссылки для OBS. Оставьте пустым для автогенерации из названия"
+      position_hint: "Порядок в наборе. Оставьте пустым, чтобы добавить сцену в конец"
+      text_hint: "Подстановки: {competition} или {stage} — турнир, {parent} — родительский турнир, {root} — сезон или турнир верхнего уровня, {dates} — даты, {judges} — судьи, {kind} — тип турнира"
+      background_hint: "JPEG, PNG или WebP до 10 МБ, лучше 1920×1080"
+      obs_url: "Ссылка для OBS"
     competition:
       slug_hint: "Оставьте пустым для автогенерации из названия"
     competition_video:
@@ -380,6 +417,23 @@ ru:
         block_night: "Слева сверху — ночи по столбцам: отстрел, проверки дона и проверки шерифа. Промах и пропущенная проверка показаны крестиком."
         realtime_title: "Обновления в реальном времени"
         realtime_description: "Оверлей получает обновления в реальном времени через WebSocket. Как только судья сохраняет изменение в протоколе, оно появляется на оверлее — без перезагрузки страницы."
+        broadcast_title: "Сцены трансляции с сайта"
+        broadcast_description: "Заставки, перерывы и другие сцены с фоном и текстом можно не держать в локальных файлах: администратор собирает их в наборы на сайте, а OBS загружает каждую сцену по ссылке. Наборы группируются по теме (например, «Зимний сезон») и по типу турнира."
+        broadcast_step_create: "Администратор создаёт набор и его сцены в админке: фон, заголовок, подзаголовок и текст. Набор можно привязать к турниру — тогда название, даты и судьи подставятся сами."
+        broadcast_step_preview: "На странице набора (меню «Сцены трансляций») видно превью всех сцен и их ссылки."
+        broadcast_step_url: "Добавьте ссылку сцены в OBS как источник «Браузер» размером 1920×1080:"
+        broadcast_url_example: "https://vanilla-mafia.ru/broadcast/zimniy-sezon/pereryv"
+        broadcast_competition: "Чтобы показать набор для другого турнира, не меняя его, добавьте к ссылке параметр ?competition= с адресом турнира — например, адрес серии со страницы турнира."
+        broadcast_column_placeholder: "Подстановка"
+        broadcast_column_value: "Что подставляется"
+        broadcast_placeholder_competition: "Название турнира"
+        broadcast_placeholder_stage: "То же, что {competition}: удобно для серий и этапов"
+        broadcast_placeholder_parent: "Название родительского турнира, например сезона серии"
+        broadcast_placeholder_root: "Название турнира верхнего уровня: сезона или турнира"
+        broadcast_placeholder_dates: "Даты начала и окончания"
+        broadcast_placeholder_judges: "Судьи игр турнира и его этапов через запятую"
+        broadcast_placeholder_kind: "Тип турнира: сезон, серия, турнир…"
+        broadcast_unknown: "Без турнира подстановки пустые. Остальной текст в фигурных скобках выводится как есть."
         scenes_title: "Автоматическое переключение сцен"
         scenes_description: "Оверлей может сам переключать сцены OBS по ходу игры: раздача, день, голосование, ночь, итоги. Фаза берётся из живого протокола судьи, а окончание игры — и из результата, записанного в бумажном протоколе. Без настройки оверлей сцены не трогает."
         scenes_step_permissions: "В свойствах источника «Браузер» установите «Разрешения страницы» на «Расширенный доступ к OBS» (Advanced access to OBS) или выше. С меньшим уровнем оверлей сцены не переключает."
@@ -731,6 +785,33 @@ ru:
       success: "Новость опубликована."
     unpublish:
       success: "Новость снята с публикации."
+  admin_broadcast:
+    index:
+      title: "Сцены трансляций"
+      description: "Наборы сцен для OBS: каждая сцена — страница, которую OBS показывает как источник «Браузер». Наборы создаются и редактируются в админке."
+      avo_link: "Наборы в админке"
+      empty: "Наборов сцен пока нет."
+      name: "Набор"
+      competition: "Турнир"
+      scenes: "Сцен"
+      no_competition: "—"
+    show:
+      back: "Все наборы"
+      avo_link: "Редактировать в админке"
+      theme: "Тема"
+      kind: "Тип турнира"
+      competition: "Турнир"
+      no_competition: "не выбран: подстановки пустые"
+      preview_with: "Показать для турнира"
+      set_competition: "Турнир набора"
+      preview_submit: "Показать"
+      hint: "Добавьте ссылку сцены в OBS как источник «Браузер» размером 1920×1080. Превью уменьшено, сцена в OBS выглядит так же."
+      obs_url: "Ссылка для OBS"
+      copy: "Скопировать"
+      open: "Открыть"
+      edit_scene: "Редактировать"
+      preview_title: "Превью сцены «%{name}»"
+      empty: "В наборе пока нет сцен."
   admin_telegram:
     title: "Настройки Telegram-бота"
     webhook:
@@ -803,6 +884,7 @@ ru:
     documents: "Документы"
     manage_news: "Управление новостями"
     telegram: "Telegram"
+    broadcast: "Сцены трансляций"
     protocols: "Протоколы"
     breakdowns: "Разборы"
     notification_settings: "Уведомления"

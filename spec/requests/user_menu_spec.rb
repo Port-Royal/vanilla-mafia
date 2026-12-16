@@ -20,6 +20,7 @@ RSpec.describe "User menu" do
       help: help_index_path,
       manage_news: admin_news_index_path,
       telegram: admin_telegram_settings_path,
+      broadcast: admin_broadcast_scene_sets_path,
       admin: avo.root_path,
       notification_settings: edit_notification_settings_path
     }
@@ -119,7 +120,7 @@ RSpec.describe "User menu" do
 
     context "with the game_breakdown toggle on" do
       let_it_be(:toggle) { create(:feature_toggle, key: "game_breakdown", enabled: true) }
-      let(:expected_keys) { %i[podcast protocols breakdowns help manage_news telegram admin notification_settings] }
+      let(:expected_keys) { %i[podcast protocols breakdowns help manage_news telegram broadcast admin notification_settings] }
 
       it_behaves_like "the user's role links"
 
@@ -130,7 +131,7 @@ RSpec.describe "User menu" do
     end
 
     context "with the game_breakdown toggle off" do
-      let(:expected_keys) { %i[podcast protocols help manage_news telegram admin notification_settings] }
+      let(:expected_keys) { %i[podcast protocols help manage_news telegram broadcast admin notification_settings] }
 
       it_behaves_like "the user's role links"
     end

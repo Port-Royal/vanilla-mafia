@@ -1,0 +1,72 @@
+<% content_for :title, page_title(@scene_set.name, t("admin_broadcast.index.title")) %>
+<% scene_params = { competition: @competition_slug }.compact %>
+
+<nav class="mb-4 text-sm">
+  <%= link_to t("admin_broadcast.show.back"), admin_broadcast_scene_sets_path, class: "vm-link" %>
+</nav>
+
+<div class="mb-6 flex flex-wrap items-baseline justify-between gap-3">
+  <h1 class="vm-page-title"><%= @scene_set.name %></h1>
+  <%= link_to t("admin_broadcast.show.avo_link"), avo.resources_broadcast_scene_set_path(@scene_set), class: "vm-link" %>
+</div>
+
+<section class="vm-panel mb-8 space-y-4 p-6">
+  <dl class="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
+    <dt class="font-medium"><%= t("admin_broadcast.show.theme") %></dt>
+    <dd><%= @scene_set.theme %></dd>
+    <dt class="font-medium"><%= t("admin_broadcast.show.kind") %></dt>
+    <dd><%= @scene_set.kind_label %></dd>
+    <dt class="font-medium"><%= t("admin_broadcast.show.competition") %></dt>
+    <dd><%= @scene_set.competition ? @scene_set.competition.name : t("admin_broadcast.show.no_competition") %></dd>
+  </dl>
+
+  <%= form_with url: admin_broadcast_scene_set_path(@scene_set), method: :get, class: "flex flex-wrap items-end gap-3" do %>
+    <div>
+      <%= label_tag :competition, t("admin_broadcast.show.preview_with"), class: "vm-field-label text-xs" %>
+      <%= select_tag :competition,
+                     options_for_select(@competitions.map { |competition| [ competition.name, competition.slug ] }, @competition_slug),
+                     include_blank: t("admin_broadcast.show.set_competition"), class: "vm-input w-auto" %>
+    </div>
+    <%= submit_tag t("admin_broadcast.show.preview_submit"), name: nil, class: "vm-btn vm-btn--ghost" %>
+  <% end %>
+
+  <p class="text-xs text-ink-muted"><%= t("admin_broadcast.show.hint") %></p>
+</section>
+
+<% if @scenes.empty? %>
+  <p class="text-sm text-ink-muted"><%= t("admin_broadcast.show.empty") %></p>
+<% else %>
+  <div class="grid gap-6 lg:grid-cols-2">
+    <% @scenes.each do |scene| %>
+      <% obs_url = broadcast_scene_url(@scene_set.slug, scene.slug, **scene_params) %>
+      <section class="vm-panel space-y-3 p-4" data-scene="<%= scene.slug %>" data-controller="clipboard">
+        <div class="flex items-baseline justify-between gap-3">
+          <h2 class="text-lg font-semibold text-ink"><%= scene.name %></h2>
+          <%= link_to t("admin_broadcast.show.edit_scene"), avo.resources_broadcast_scene_path(scene), class: "vm-link text-sm" %>
+        </div>
+        <div class="broadcast-preview">
+          <iframe src="<%= broadcast_scene_path(@scene_set.slug, scene.slug, **scene_params) %>"
+                  title="<%= t("admin_broadcast.show.preview_title", name: scene.name) %>"
+                  class="broadcast-preview-frame"
+                  loading="lazy"
+                  tabindex="-1"></iframe>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+          <input type="text"
+                 readonly
+                 value="<%= obs_url %>"
+                 aria-label="<%= t("admin_broadcast.show.obs_url") %>"
+                 data-clipboard-target="source"
+                 class="vm-input min-w-0 text-ink-muted select-all sm:w-auto sm:flex-1">
+          <button type="button"
+                  data-action="click->clipboard#copy"
+                  data-clipboard-target="button"
+                  class="vm-btn vm-btn--primary shrink-0">
+            <%= t("admin_broadcast.show.copy") %>
+          </button>
+          <%= link_to t("admin_broadcast.show.open"), obs_url, target: "_blank", rel: "noopener", class: "vm-btn vm-btn--ghost shrink-0" %>
+        </div>
+      </section>
+    <% end %>
+  </div>
+<% end %>

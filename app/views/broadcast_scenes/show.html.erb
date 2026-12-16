@@ -1,0 +1,17 @@
+<%# The texts are plain text: <%= escapes them, and the body's line breaks become paragraphs and <br> of escaped text. %>
+<div id="broadcast-scene" class="broadcast-scene">
+  <% if @scene.background.attached? %>
+    <%= image_tag @scene.background, alt: "", class: "broadcast-scene-background" %>
+  <% end %>
+  <div class="broadcast-scene-text">
+    <% if @texts[:title].present? %>
+      <h1 class="broadcast-scene-title"><%= @texts[:title] %></h1>
+    <% end %>
+    <% if @texts[:subtitle].present? %>
+      <p class="broadcast-scene-subtitle"><%= @texts[:subtitle] %></p>
+    <% end %>
+    <% if @texts[:body].present? %>
+      <div class="broadcast-scene-body"><%= simple_format(h(@texts[:body])) %></div>
+    <% end %>
+  </div>
+</div>

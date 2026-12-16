@@ -94,6 +94,41 @@
 
 <p><%= t("realtime_description", scope:) %></p>
 
+<%= help_heading "broadcast", t("broadcast_title", scope:) %>
+
+<p><%= t("broadcast_description", scope:) %></p>
+
+<ol>
+  <li><%= t("broadcast_step_create", scope:) %></li>
+  <li><%= t("broadcast_step_preview", scope:) %></li>
+  <li>
+    <%= t("broadcast_step_url", scope:) %>
+    <pre><%= t("broadcast_url_example", scope:) %></pre>
+    <p class="help-note"><%= t("broadcast_competition", scope:) %></p>
+  </li>
+</ol>
+
+<div class="help-table vm-panel">
+  <table id="broadcast-placeholders" class="vm-table">
+    <thead>
+      <tr>
+        <th><%= t("broadcast_column_placeholder", scope:) %></th>
+        <th><%= t("broadcast_column_value", scope:) %></th>
+      </tr>
+    </thead>
+    <tbody>
+      <% BroadcastScenePlaceholders::KEYS.each do |key| %>
+        <tr>
+          <td><code>{<%= key %>}</code></td>
+          <td><%= t("broadcast_placeholder_#{key}", scope:) %></td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+</div>
+
+<p class="help-note"><%= t("broadcast_unknown", scope:) %></p>
+
 <%= help_heading "scenes", t("scenes_title", scope:) %>
 
 <p><%= t("scenes_description", scope:) %></p>

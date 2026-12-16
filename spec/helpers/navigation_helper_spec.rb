@@ -145,7 +145,7 @@ RSpec.describe NavigationHelper, type: :helper do
         before { create(:feature_toggle, key: "game_breakdown", enabled: true) }
 
         it do
-          expect(keys).to eq(%i[podcast protocols breakdowns help manage_news telegram admin notification_settings])
+          expect(keys).to eq(%i[podcast protocols breakdowns help manage_news telegram broadcast admin notification_settings])
         end
 
         it "labels and links each item" do
@@ -157,6 +157,7 @@ RSpec.describe NavigationHelper, type: :helper do
               [ I18n.t("nav.help"), help_index_path ],
               [ I18n.t("nav.manage_news"), admin_news_index_path ],
               [ I18n.t("nav.telegram"), admin_telegram_settings_path ],
+              [ I18n.t("nav.broadcast"), admin_broadcast_scene_sets_path ],
               [ I18n.t("nav.admin"), Avo::Engine.routes.url_helpers.root_path ],
               [ I18n.t("nav.notification_settings"), edit_notification_settings_path ]
             ]
@@ -166,7 +167,7 @@ RSpec.describe NavigationHelper, type: :helper do
 
       context "with the game_breakdown toggle off" do
         it do
-          expect(keys).to eq(%i[podcast protocols help manage_news telegram admin notification_settings])
+          expect(keys).to eq(%i[podcast protocols help manage_news telegram broadcast admin notification_settings])
         end
       end
     end

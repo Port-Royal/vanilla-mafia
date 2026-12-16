@@ -18,7 +18,8 @@ RSpec.describe "Avo sidebar ordering" do
       Avo::Resources::PlaylistEpisode,
       Avo::Resources::UserGrant,
       Avo::Resources::PlayerAward,
-      Avo::Resources::CompetitionVideo
+      Avo::Resources::CompetitionVideo,
+      Avo::Resources::BroadcastScene
     )
   end
 

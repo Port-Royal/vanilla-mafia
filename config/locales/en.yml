@@ -33,10 +33,30 @@ en:
       full_date: "%-d %B %Y"
   activerecord:
     models:
+      broadcast_scene: "Broadcast scene"
+      broadcast_scene_set: "Scene set"
       competition_video: "Competition video"
       document: "Document"
       game_breakdown: "Game breakdown"
     attributes:
+      broadcast_scene_set:
+        name: "Name"
+        slug: "Slug"
+        theme: "Theme"
+        competition_kind: "Competition kind"
+        competition: "Competition"
+        position: "Position"
+        scenes: "Scenes"
+        any_kind: "Any kind"
+      broadcast_scene:
+        broadcast_scene_set: "Scene set"
+        name: "Name"
+        slug: "Slug"
+        position: "Position"
+        title: "Title"
+        subtitle: "Subtitle"
+        body: "Text"
+        background: "Background"
       competition_video:
         competition: "Competition"
         title: "Title"
@@ -118,11 +138,28 @@ en:
         game_id: "Game"
     errors:
       models:
+        broadcast_scene_set:
+          attributes:
+            competition:
+              kind_mismatch: "is not of kind “%{kind}”"
         game_protocol_event:
           not_seated: "names an empty seat"
         game_writer:
           identity: "is either an API token or a browser"
   avo:
+    broadcast_scene_set:
+      slug_hint: "Lowercase Latin letters, digits and hyphens: part of the OBS link. Leave blank to generate from the name"
+      theme_hint: "Sets are grouped by theme in the list, e.g. “Winter season”"
+      competition_kind_hint: "The kind of competitions the set is for. Blank means any kind"
+      competition_hint: "The competition the scenes take the name, dates and judges from. In OBS it can be replaced with ?competition=competition-slug"
+      overview: "Preview"
+      overview_link: "Scene previews and OBS links"
+    broadcast_scene:
+      slug_hint: "Lowercase Latin letters, digits and hyphens: part of the OBS link. Leave blank to generate from the name"
+      position_hint: "Order in the set. Leave blank to add the scene last"
+      text_hint: "Placeholders: {competition} or {stage} — the competition, {parent} — its parent, {root} — the season or top-level tournament, {dates} — the dates, {judges} — the judges, {kind} — the competition kind"
+      background_hint: "JPEG, PNG or WebP up to 10 MB, ideally 1920×1080"
+      obs_url: "OBS link"
     competition:
       slug_hint: "Leave blank to auto-generate from name"
     competition_video:
@@ -557,6 +594,33 @@ en:
       success: "Article published."
     unpublish:
       success: "Article unpublished."
+  admin_broadcast:
+    index:
+      title: "Broadcast scenes"
+      description: "Scene sets for OBS: every scene is a page OBS shows as a Browser source. Sets are created and edited in the admin."
+      avo_link: "Sets in the admin"
+      empty: "There are no scene sets yet."
+      name: "Set"
+      competition: "Competition"
+      scenes: "Scenes"
+      no_competition: "—"
+    show:
+      back: "All sets"
+      avo_link: "Edit in the admin"
+      theme: "Theme"
+      kind: "Competition kind"
+      competition: "Competition"
+      no_competition: "none: placeholders stay empty"
+      preview_with: "Show for competition"
+      set_competition: "The set's competition"
+      preview_submit: "Show"
+      hint: "Add a scene link to OBS as a 1920×1080 Browser source. The preview is scaled down; the scene looks the same in OBS."
+      obs_url: "OBS link"
+      copy: "Copy"
+      open: "Open"
+      edit_scene: "Edit"
+      preview_title: "Preview of the “%{name}” scene"
+      empty: "The set has no scenes yet."
   admin_telegram:
     title: "Telegram Bot Settings"
     webhook:
@@ -617,6 +681,7 @@ en:
     documents: "Documents"
     manage_news: "Manage news"
     telegram: "Telegram"
+    broadcast: "Broadcast scenes"
     protocols: "Protocols"
     breakdowns: "Breakdowns"
     notification_settings: "Notifications"
@@ -913,6 +978,23 @@ en:
         block_night: "Top left, nights by column: the shot, the don's checks and the sheriff's checks. A miss and a skipped check show as a cross."
         realtime_title: "Real-Time Updates"
         realtime_description: "The overlay receives live updates via WebSocket. As soon as the judge saves a change in the protocol, it appears on the overlay — no page refresh needed."
+        broadcast_title: "Broadcast scenes from the site"
+        broadcast_description: "Intro, break and other scenes with a background and text no longer need local files: an admin collects them into sets on the site, and OBS loads each scene by its link. Sets are grouped by theme (for example, “Winter season”) and by competition kind."
+        broadcast_step_create: "An admin creates a set and its scenes in the admin: background, title, subtitle and text. A set can be bound to a competition, so its name, dates and judges fill in by themselves."
+        broadcast_step_preview: "The set page (the “Broadcast scenes” menu item) shows a preview of every scene and its link."
+        broadcast_step_url: "Add a scene link to OBS as a 1920×1080 Browser source:"
+        broadcast_url_example: "https://vanilla-mafia.ru/broadcast/zimniy-sezon/pereryv"
+        broadcast_competition: "To show a set for another competition without editing it, add the ?competition= parameter with the competition's slug to the link, for example the slug of a series from its page."
+        broadcast_column_placeholder: "Placeholder"
+        broadcast_column_value: "Filled with"
+        broadcast_placeholder_competition: "The competition name"
+        broadcast_placeholder_stage: "Same as {competition}: handy for series and stages"
+        broadcast_placeholder_parent: "The parent competition name, e.g. the season of a series"
+        broadcast_placeholder_root: "The top-level competition name: the season or the tournament"
+        broadcast_placeholder_dates: "The start and end dates"
+        broadcast_placeholder_judges: "The judges of the games of the competition and its stages, comma-separated"
+        broadcast_placeholder_kind: "The competition kind: season, series, tournament…"
+        broadcast_unknown: "Without a competition the placeholders are empty. Any other text in braces is shown as typed."
         scenes_title: "Automatic scene switching"
         scenes_description: "The overlay can switch OBS scenes itself as the game goes: deal, day, voting, night, results. The phase comes from the judge's live protocol; the end of the game also comes from the result saved in the paper protocol. Without the setup below the overlay leaves the scenes alone."
         scenes_step_permissions: "In the Browser source properties, set Page permissions to \"Advanced access to OBS\" or higher. With a lower level the overlay does not switch scenes."

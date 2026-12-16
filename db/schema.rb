@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_16_130000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_16_160100) do
   create_table "action_text_rich_texts", force: :cascade do |t|
     t.text "body"
     t.datetime "created_at", null: false
@@ -177,6 +177,34 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_130000) do
     t.integer "voter_seat", null: false
     t.index ["breakdown_vote_round_id", "voter_seat"], name: "index_breakdown_votes_on_round_and_voter_seat", unique: true
     t.index ["breakdown_vote_round_id"], name: "index_breakdown_votes_on_breakdown_vote_round_id"
+  end
+
+  create_table "broadcast_scene_sets", force: :cascade do |t|
+    t.string "name", null: false
+    t.string "slug", null: false
+    t.string "theme", null: false
+    t.string "competition_kind"
+    t.integer "competition_id"
+    t.integer "position"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["competition_id"], name: "index_broadcast_scene_sets_on_competition_id"
+    t.index ["slug"], name: "index_broadcast_scene_sets_on_slug", unique: true
+    t.index ["theme"], name: "index_broadcast_scene_sets_on_theme"
+  end
+
+  create_table "broadcast_scenes", force: :cascade do |t|
+    t.integer "broadcast_scene_set_id", null: false
+    t.string "name", null: false
+    t.string "slug", null: false
+    t.integer "position"
+    t.text "title"
+    t.text "subtitle"
+    t.text "body"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["broadcast_scene_set_id", "name"], name: "index_broadcast_scenes_on_broadcast_scene_set_id_and_name", unique: true
+    t.index ["broadcast_scene_set_id", "slug"], name: "index_broadcast_scenes_on_broadcast_scene_set_id_and_slug", unique: true
   end
 
   create_table "competition_videos", force: :cascade do |t|
@@ -570,6 +598,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_130000) do
   add_foreign_key "breakdown_speeches", "breakdown_vote_rounds"
   add_foreign_key "breakdown_vote_rounds", "breakdown_phases"
   add_foreign_key "breakdown_votes", "breakdown_vote_rounds"
+  add_foreign_key "broadcast_scene_sets", "competitions"
+  add_foreign_key "broadcast_scenes", "broadcast_scene_sets"
   add_foreign_key "competition_videos", "competitions"
   add_foreign_key "competitions", "competitions", column: "parent_id"
   add_foreign_key "game_breakdowns", "games"

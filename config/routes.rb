@@ -42,6 +42,7 @@ Rails.application.routes.draw do
     namespace :admin do
       resource :telegram_settings, only: [ :show ], path: "telegram"
       resources :telegram_authors, only: [ :create, :update, :destroy ], path: "telegram/authors"
+      resources :broadcast_scene_sets, only: [ :index, :show ], path: "broadcast", param: :slug
     end
   end
 
@@ -64,6 +65,7 @@ Rails.application.routes.draw do
   end
   get "overlay", to: "table_overlays#show", as: :overlay
   get "overlay/tables/:number", to: "table_overlays#show", as: :table_overlay, constraints: { number: /[1-9]\d*/ }
+  get "broadcast/:set_slug/:scene_slug", to: "broadcast_scenes#show", as: :broadcast_scene
   resources :players, only: [ :show ], param: :slug do
     resource :claim, only: [ :create ], controller: "player_claims"
     resource :dispute, only: [ :new, :create ], controller: "player_disputes"

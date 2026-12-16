@@ -285,6 +285,21 @@ RSpec.describe HelpController do
       expect(response.body).to include(I18n.t("help.pages.obs-overlay.blocks_title"))
         .and include(I18n.t("help.pages.obs-overlay.block_night"))
     end
+
+    describe "the broadcast scenes section" do
+      let(:section) { response.parsed_body.at_css("h2#broadcast") }
+      let(:placeholders) { response.parsed_body.css("#broadcast-placeholders tbody tr td:first-child code").map(&:text) }
+
+      before { get help_path(slug: "obs-overlay") }
+
+      it { expect(section.text).to eq(I18n.t("help.pages.obs-overlay.broadcast_title")) }
+      it { expect(placeholders).to eq(BroadcastScenePlaceholders::KEYS.map { |key| "{#{key}}" }) }
+
+      it "shows the scene address and the competition parameter" do
+        expect(response.parsed_body.at_css("main").text)
+          .to include(I18n.t("help.pages.obs-overlay.broadcast_url_example"), I18n.t("help.pages.obs-overlay.broadcast_competition"))
+      end
+    end
   end
 end
 
@@ -364,7 +379,7 @@ RSpec.describe "Help pages" do
 
       it "renders every section heading" do
         expect(section_headings.map { |heading| heading.text.strip })
-          .to eq(%w[setup recommended display judge blocks realtime scenes].map { |key| I18n.t("help.pages.obs-overlay.#{key}_title") })
+          .to eq(%w[setup recommended display judge blocks realtime broadcast scenes].map { |key| I18n.t("help.pages.obs-overlay.#{key}_title") })
       end
 
       it "labels the contents" do
@@ -385,11 +400,11 @@ RSpec.describe "Help pages" do
 
       it "shows the URL examples as code blocks" do
         expect(document.css("#help-body pre").map { |pre| pre.text.strip })
-          .to eq(%w[url_example game_url_example scenes_url_example].map { |key| I18n.t("help.pages.obs-overlay.#{key}") })
+          .to eq(%w[url_example game_url_example broadcast_url_example scenes_url_example].map { |key| I18n.t("help.pages.obs-overlay.#{key}") })
       end
 
       it "renders the settings tables in the new style" do
-        expect(document.css("#help-body table.vm-table").size).to eq(3)
+        expect(document.css("#help-body table.vm-table").size).to eq(4)
       end
 
       it "lists a scene parameter for every phase, without default names" do
@@ -424,7 +439,7 @@ RSpec.describe "Help pages" do
 
       it "puts the phase and timer section right after the display settings" do
         expect(section_headings.map { |heading| heading.text.strip })
-          .to eq(%w[setup recommended display timer judge blocks realtime scenes].map { |key| I18n.t("help.pages.obs-overlay.#{key}_title") })
+          .to eq(%w[setup recommended display timer judge blocks realtime broadcast scenes].map { |key| I18n.t("help.pages.obs-overlay.#{key}_title") })
       end
 
       it "titles the phase and timer section" do
@@ -467,7 +482,7 @@ RSpec.describe "Help pages" do
       end
 
       it "leaves out the phase and timer section" do
-        expect(section_headings.map { |heading| heading["id"] }).to eq(%w[setup recommended display judge blocks realtime scenes])
+        expect(section_headings.map { |heading| heading["id"] }).to eq(%w[setup recommended display judge blocks realtime broadcast scenes])
       end
 
       it "does not link to the hidden MafHost page" do
