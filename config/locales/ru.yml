@@ -54,6 +54,7 @@ ru:
         comment: "Комментарий"
         photo: "Фото"
       competition:
+        video_url: "Ссылка на видео"
         kinds:
           season: "Сезон"
           series: "Серия"
@@ -164,6 +165,7 @@ ru:
       winner: "победитель"
       news: "Новости"
       no_games: "Игр пока нет"
+      video: "Видео"
       legend: "♥ — победа мирных, ♠ — победа мафии. Тёмная ячейка — не играл."
       children:
         series:

@@ -28,5 +28,9 @@
       <span><%= dates %></span>
     <% end %>
     <span><%= counts.join(" · ") %></span>
+    <% if competition.video_url.present? %>
+      <%= link_to t("competitions.redesign.video"), competition.video_url,
+                  id: "competition-video", target: "_blank", rel: "noopener noreferrer", class: "vm-link" %>
+    <% end %>
   </div>
 </header>

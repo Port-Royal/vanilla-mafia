@@ -84,6 +84,7 @@ en:
           editor: "Editor"
           admin: "Admin"
       competition:
+        video_url: "Video URL"
         kinds:
           season: "Season"
           series: "Series"
@@ -705,6 +706,7 @@ en:
       winner: "winner"
       news: "News"
       no_games: "No games yet"
+      video: "Video"
       legend: "♥ — town won, ♠ — mafia won. Dark cell — did not play."
       children:
         series:

@@ -427,4 +427,34 @@ RSpec.describe "Competition page" do
     it { expect(document.at_css("main").text).to include(I18n.t("competitions.redesign.no_games")) }
     it { expect(document.at_css("#competition-legend")).to be_nil }
   end
+
+  describe "recorded video" do
+    let(:video_link) { meta.at_css("a#competition-video") }
+
+    context "when a tournament has a video" do
+      let_it_be(:tournament) { create(:competition, :tournament, name: "Cup", video_url: "https://www.youtube.com/watch?v=cup") }
+
+      before { get competition_path(slug: tournament.slug) }
+
+      it { expect(video_link["href"]).to eq("https://www.youtube.com/watch?v=cup") }
+      it { expect(video_link.text.strip).to eq(I18n.t("competitions.redesign.video")) }
+      it { expect(video_link["target"]).to eq("_blank") }
+      it { expect(video_link["rel"]).to eq("noopener noreferrer") }
+      it { expect(video_link["class"].split).to include("vm-link") }
+    end
+
+    context "when a series has a video" do
+      let_it_be(:series) { create(:competition, :series, name: "Evening", video_url: "https://www.twitch.tv/videos/42") }
+
+      before { get competition_path(slug: series.slug) }
+
+      it { expect(video_link["href"]).to eq("https://www.twitch.tv/videos/42") }
+    end
+
+    context "when the competition has no video" do
+      before { get competition_path(slug: empty_series.slug) }
+
+      it { expect(video_link).to be_nil }
+    end
+  end
 end

@@ -5,7 +5,12 @@ class Competition < ApplicationRecord
     fun_session: "fun_session"
   }.freeze
 
+  # The recording is shown as a link on the public page, so only a single web address is accepted.
+  VIDEO_URL_FORMAT = %r{\Ahttps?://\S+\z}i
+
   enum :kind, KINDS, scopes: false
+
+  normalizes :video_url, with: ->(url) { url.strip.presence }
 
   belongs_to :parent, class_name: "Competition", optional: true
   has_many :children, class_name: "Competition", foreign_key: :parent_id, dependent: :destroy
@@ -14,6 +19,7 @@ class Competition < ApplicationRecord
   validates :name, presence: true
   validates :slug, presence: true, uniqueness: true
   validates :name, uniqueness: { scope: :parent_id }, if: :parent_id?
+  validates :video_url, format: { with: VIDEO_URL_FORMAT }, allow_nil: true
   validate :parent_is_not_self
   validate :parent_does_not_loop_back
 

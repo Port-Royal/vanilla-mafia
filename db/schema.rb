@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_02_150100) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_16_120000) do
   create_table "action_text_rich_texts", force: :cascade do |t|
     t.text "body"
     t.datetime "created_at", null: false
@@ -190,6 +190,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_150100) do
     t.string "slug", null: false
     t.date "started_on"
     t.datetime "updated_at", null: false
+    t.string "video_url"
     t.index ["featured"], name: "index_competitions_on_featured"
     t.index ["kind"], name: "index_competitions_on_kind"
     t.index ["parent_id", "ended_on"], name: "index_competitions_on_parent_id_and_ended_on"

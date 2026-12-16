@@ -63,6 +63,66 @@ RSpec.describe Competition, type: :model do
     end
   end
 
+  describe '#video_url' do
+    let(:competition) { build(:competition, video_url:) }
+
+    context 'when it has surrounding spaces' do
+      let(:video_url) { "  https://youtu.be/abc  " }
+
+      it 'is stripped' do
+        expect(competition.video_url).to eq("https://youtu.be/abc")
+      end
+    end
+
+    context 'when it is blank' do
+      let(:video_url) { "   " }
+
+      it 'is stored as nil' do
+        expect(competition.video_url).to be_nil
+      end
+
+      it 'is valid' do
+        expect(competition).to be_valid
+      end
+    end
+
+    context 'when it is nil' do
+      let(:video_url) { nil }
+
+      it 'is valid' do
+        expect(competition).to be_valid
+      end
+    end
+
+    [ "https://www.youtube.com/watch?v=abc", "http://twitch.tv/videos/1", "HTTPS://vk.com/video-1_2" ].each do |url|
+      context "when it is #{url}" do
+        let(:video_url) { url }
+
+        it 'is valid' do
+          expect(competition).to be_valid
+        end
+      end
+    end
+
+    [
+      "youtube.com/watch?v=abc", "javascript:alert(1)", "ftp://example.com/video", "https://",
+      "see https://youtu.be/abc", "https://youtu.be/abc more", "https://youtu.be/abc\njavascript:alert(1)"
+    ].each do |url|
+      context "when it is #{url.inspect}" do
+        let(:video_url) { url }
+
+        it 'is invalid' do
+          expect(competition).not_to be_valid
+        end
+
+        it 'reports the address as invalid' do
+          competition.valid?
+          expect(competition.errors.details[:video_url]).to include(a_hash_including(error: :invalid))
+        end
+      end
+    end
+  end
+
   describe '.featured' do
     let_it_be(:featured) { create(:competition, :featured) }
     let_it_be(:regular) { create(:competition) }
