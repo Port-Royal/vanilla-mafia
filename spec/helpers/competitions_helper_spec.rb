@@ -137,4 +137,22 @@ RSpec.describe CompetitionsHelper do
     it { expect(helper.summary_suit(build_stubbed(:game, result: "draw"))).to be_nil }
     it { expect(helper.summary_suit(build_stubbed(:game, result: "in_progress"))).to be_nil }
   end
+
+  describe "#competition_video_label" do
+    let(:titled) { build_stubbed(:competition_video, title: "Финал") }
+    let(:untitled) { build_stubbed(:competition_video, title: nil) }
+
+    it { expect(helper.competition_video_label(titled, number: 2, total: 3)).to eq("Финал") }
+    it { expect(helper.competition_video_label(titled, number: 1, total: 1)).to eq("Финал") }
+    it { expect(helper.competition_video_label(untitled, number: 2, total: 3)).to eq("Видео 2") }
+    it { expect(helper.competition_video_label(untitled, number: 1, total: 2)).to eq("Видео 1") }
+    it { expect(helper.competition_video_label(untitled, number: 1, total: 1)).to eq("Видео") }
+
+    context "with the English locale" do
+      around { |example| I18n.with_locale(:en) { example.run } }
+
+      it { expect(helper.competition_video_label(untitled, number: 2, total: 3)).to eq("Video 2") }
+      it { expect(helper.competition_video_label(untitled, number: 1, total: 1)).to eq("Video") }
+    end
+  end
 end

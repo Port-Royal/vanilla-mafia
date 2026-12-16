@@ -427,4 +427,52 @@ RSpec.describe "Competition page" do
     it { expect(document.at_css("main").text).to include(I18n.t("competitions.redesign.no_games")) }
     it { expect(document.at_css("#competition-legend")).to be_nil }
   end
+
+  describe "recorded videos" do
+    let(:videos) { header.at_css("ul#competition-videos") }
+    let(:video_links) { videos.css("li > a") }
+
+    context "when a tournament has several videos" do
+      let_it_be(:tournament) { create(:competition, :tournament, name: "Cup") }
+      let_it_be(:final) { create(:competition_video, competition: tournament, position: 2, title: "Финал", url: "https://www.youtube.com/watch?v=final") }
+      let_it_be(:day_one) { create(:competition_video, competition: tournament, position: 1, url: "https://www.twitch.tv/videos/1") }
+      let_it_be(:day_three) { create(:competition_video, competition: tournament, position: 3, url: "https://vk.com/video-3") }
+
+      before do
+        ActiveSupport::Notifications.subscribed(record_sql, "sql.active_record") { get competition_path(slug: tournament.slug) }
+      end
+
+      it { expect(video_links.map { |a| a["href"] }).to eq(%w[https://www.twitch.tv/videos/1 https://www.youtube.com/watch?v=final https://vk.com/video-3]) }
+      it { expect(video_links.map { |a| a.text.strip }).to eq([ "Видео 1", "Финал", "Видео 3" ]) }
+      it { expect(video_links.map { |a| a["target"] }.uniq).to eq([ "_blank" ]) }
+      it { expect(video_links.map { |a| a["rel"] }.uniq).to eq([ "noopener noreferrer" ]) }
+      it { expect(video_links.map { |a| a["class"].split }).to all(include("vm-link")) }
+      it { expect(videos["aria-label"]).to eq(I18n.t("competitions.redesign.videos")) }
+      it { expect(sql.count { |query| query.include?("competition_videos") }).to eq(1) }
+    end
+
+    context "when a series has one untitled video" do
+      let_it_be(:series) { create(:competition, :series, name: "Evening") }
+      let_it_be(:video) { create(:competition_video, competition: series, url: "https://www.twitch.tv/videos/42") }
+
+      before { get competition_path(slug: series.slug) }
+
+      it { expect(video_links.map { |a| [ a.text.strip, a["href"] ] }).to eq([ [ "Видео", "https://www.twitch.tv/videos/42" ] ]) }
+    end
+
+    context "when a series has one titled video" do
+      let_it_be(:series) { create(:competition, :series, name: "Evening 2") }
+      let_it_be(:video) { create(:competition_video, competition: series, title: "Стрим") }
+
+      before { get competition_path(slug: series.slug) }
+
+      it { expect(video_links.map { |a| a.text.strip }).to eq([ "Стрим" ]) }
+    end
+
+    context "when the competition has no videos" do
+      before { get competition_path(slug: empty_series.slug) }
+
+      it { expect(videos).to be_nil }
+    end
+  end
 end

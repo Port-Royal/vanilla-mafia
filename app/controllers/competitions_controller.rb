@@ -1,6 +1,6 @@
 class CompetitionsController < ApplicationController
   def show
-    @competition = Competition.find_by!(slug: params[:slug])
+    @competition = Competition.includes(:videos).find_by!(slug: params[:slug])
     overview = CompetitionOverviewService.new(@competition)
     result = overview.call
     @parent_view = result.parent_view

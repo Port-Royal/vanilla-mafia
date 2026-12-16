@@ -29,4 +29,16 @@
     <% end %>
     <span><%= counts.join(" · ") %></span>
   </div>
+
+  <% if competition.videos.any? %>
+    <ul id="competition-videos" aria-label="<%= t("competitions.redesign.videos") %>"
+        class="mt-1.5 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs">
+      <% competition.videos.each.with_index(1) do |video, number| %>
+        <li>
+          <%= link_to competition_video_label(video, number:, total: competition.videos.size), video.url,
+                      target: "_blank", rel: "noopener noreferrer", class: "vm-link" %>
+        </li>
+      <% end %>
+    </ul>
+  <% end %>
 </header>

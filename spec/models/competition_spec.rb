@@ -5,6 +5,20 @@ RSpec.describe Competition, type: :model do
     it { is_expected.to belong_to(:parent).class_name("Competition").optional }
     it { is_expected.to have_many(:children).class_name("Competition").with_foreign_key(:parent_id).dependent(:destroy) }
     it { is_expected.to have_many(:games).dependent(:restrict_with_error) }
+    it { is_expected.to have_many(:videos).class_name("CompetitionVideo").dependent(:destroy).inverse_of(:competition) }
+  end
+
+  describe '#videos' do
+    let_it_be(:competition) { create(:competition) }
+    let_it_be(:third) { create(:competition_video, competition:, position: 3) }
+    let_it_be(:first) { create(:competition_video, competition:, position: 1) }
+    let_it_be(:second_earlier) { create(:competition_video, competition:, position: 2) }
+    let_it_be(:second_later) { create(:competition_video, competition:, position: 2) }
+    let_it_be(:elsewhere) { create(:competition_video, position: 0) }
+
+    it 'lists the competition videos by position, then by id' do
+      expect(competition.videos).to eq([ first, second_earlier, second_later, third ])
+    end
   end
 
   describe 'validations' do

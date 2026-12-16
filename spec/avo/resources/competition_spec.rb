@@ -88,5 +88,11 @@ RSpec.describe Avo::Resources::Competition do
 
       expect(field).to be_a(Avo::Fields::HasManyField)
     end
+
+    it "includes videos as has_many" do
+      field = items.find { |f| f.id == :videos }
+
+      expect(field).to be_a(Avo::Fields::HasManyField)
+    end
   end
 end

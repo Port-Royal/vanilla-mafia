@@ -26,5 +26,6 @@ class Avo::Resources::Competition < Avo::BaseResource
     field :featured, as: :boolean
     field :children, as: :has_many
     field :games, as: :has_many
+    field :videos, as: :has_many
   end
 end

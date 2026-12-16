@@ -4,6 +4,7 @@ ru:
       full_date: "%-d %B %Y"
   activerecord:
     models:
+      competition_video: "Видео турнира"
       document: "Документ"
       player: "Игрок"
       game: "Игра"
@@ -12,6 +13,11 @@ ru:
       role: "Роль"
       game_breakdown: "Разбор игры"
     attributes:
+      competition_video:
+        competition: "Турнир"
+        title: "Название"
+        url: "Ссылка на видео"
+        position: "Позиция"
       api_token:
         name: "Название устройства"
       document:
@@ -119,6 +125,8 @@ ru:
   avo:
     competition:
       slug_hint: "Оставьте пустым для автогенерации из названия"
+    competition_video:
+      position_hint: "Порядок на странице турнира. Оставьте пустым, чтобы добавить видео в конец"
     document:
       slug_hint: "Латиница, цифры и дефисы, например league-rules. Оставьте пустым для автогенерации из названия"
   home:
@@ -164,6 +172,9 @@ ru:
       winner: "победитель"
       news: "Новости"
       no_games: "Игр пока нет"
+      video: "Видео"
+      video_numbered: "Видео %{number}"
+      videos: "Видео"
       legend: "♥ — победа мирных, ♠ — победа мафии. Тёмная ячейка — не играл."
       children:
         series:

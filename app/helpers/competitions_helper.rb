@@ -34,6 +34,14 @@ module CompetitionsHelper
     value.positive? ? "+#{format_score(value)}" : format_score(value)
   end
 
+  # A video without a title is named by its place in the list, or plainly "Video" when it is the only one.
+  def competition_video_label(video, number:, total:)
+    return video.title if video.title
+    return t("competitions.redesign.video") if total == 1
+
+    t("competitions.redesign.video_numbered", number:)
+  end
+
   # The winner's suit in a game's header: a heart when the town won, a spade when the mafia did, none otherwise.
   def summary_suit(game)
     SUMMARY_SUITS[game.result]

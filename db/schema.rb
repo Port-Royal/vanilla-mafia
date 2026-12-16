@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_02_150100) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_16_130000) do
   create_table "action_text_rich_texts", force: :cascade do |t|
     t.text "body"
     t.datetime "created_at", null: false
@@ -177,6 +177,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_150100) do
     t.integer "voter_seat", null: false
     t.index ["breakdown_vote_round_id", "voter_seat"], name: "index_breakdown_votes_on_round_and_voter_seat", unique: true
     t.index ["breakdown_vote_round_id"], name: "index_breakdown_votes_on_breakdown_vote_round_id"
+  end
+
+  create_table "competition_videos", force: :cascade do |t|
+    t.integer "competition_id", null: false
+    t.datetime "created_at", null: false
+    t.integer "position"
+    t.string "title"
+    t.datetime "updated_at", null: false
+    t.string "url", null: false
+    t.index ["competition_id"], name: "index_competition_videos_on_competition_id"
   end
 
   create_table "competitions", force: :cascade do |t|
@@ -560,6 +570,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_150100) do
   add_foreign_key "breakdown_speeches", "breakdown_vote_rounds"
   add_foreign_key "breakdown_vote_rounds", "breakdown_phases"
   add_foreign_key "breakdown_votes", "breakdown_vote_rounds"
+  add_foreign_key "competition_videos", "competitions"
   add_foreign_key "competitions", "competitions", column: "parent_id"
   add_foreign_key "game_breakdowns", "games"
   add_foreign_key "game_breakdowns", "users", column: "author_id"
