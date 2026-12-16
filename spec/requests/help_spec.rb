@@ -285,6 +285,38 @@ RSpec.describe HelpController do
       expect(response.body).to include(I18n.t("help.pages.obs-overlay.blocks_title"))
         .and include(I18n.t("help.pages.obs-overlay.block_night"))
     end
+
+    describe "the broadcast scenes section" do
+      let(:section) { response.parsed_body.at_css("h2#broadcast") }
+      let(:rows) { response.parsed_body.css("#broadcast-keys tbody tr").map { |row| row.css("td").map { |cell| cell.text.strip } } }
+      let(:scope) { "help.pages.obs-overlay" }
+
+      before { get help_path(slug: "obs-overlay") }
+
+      it { expect(section.text).to eq(I18n.t("#{scope}.broadcast_title")) }
+
+      it "documents every key a page can mark an element with" do
+        expect(rows).to eq(
+          BroadcastTable::CLUB_KEYS.map { |key| [ %(data-club="#{key}"), I18n.t("#{scope}.broadcast_club_#{key}") ] } +
+          BroadcastTable::INFO_KEYS.map { |key| [ %(data-info="#{key}"), I18n.t("#{scope}.broadcast_info_#{key}") ] }
+        )
+      end
+
+      it "shows the addresses of table 1 and of another table" do
+        expect(response.parsed_body.at_css("main").text)
+          .to include(I18n.t("#{scope}.broadcast_url_example"), I18n.t("#{scope}.broadcast_tables"), I18n.t("#{scope}.broadcast_table_url_example"))
+      end
+
+      it "explains the generated files, the cover data and the sandbox" do
+        expect(response.parsed_body.at_css("main").text)
+          .to include(I18n.t("#{scope}.broadcast_data"), I18n.t("#{scope}.broadcast_cover"), I18n.t("#{scope}.broadcast_sandbox"),
+                      I18n.t("#{scope}.broadcast_fallback"))
+      end
+
+      it "shows how to mark the announcement panel" do
+        expect(response.parsed_body.css("pre").map(&:text)).to include(I18n.t("#{scope}.broadcast_panel_example"))
+      end
+    end
   end
 end
 
@@ -364,7 +396,7 @@ RSpec.describe "Help pages" do
 
       it "renders every section heading" do
         expect(section_headings.map { |heading| heading.text.strip })
-          .to eq(%w[setup recommended display judge blocks realtime scenes].map { |key| I18n.t("help.pages.obs-overlay.#{key}_title") })
+          .to eq(%w[setup recommended display judge blocks realtime broadcast scenes].map { |key| I18n.t("help.pages.obs-overlay.#{key}_title") })
       end
 
       it "labels the contents" do
@@ -385,11 +417,11 @@ RSpec.describe "Help pages" do
 
       it "shows the URL examples as code blocks" do
         expect(document.css("#help-body pre").map { |pre| pre.text.strip })
-          .to eq(%w[url_example game_url_example scenes_url_example].map { |key| I18n.t("help.pages.obs-overlay.#{key}") })
+          .to eq(%w[url_example game_url_example broadcast_url_example broadcast_table_url_example broadcast_panel_example scenes_url_example].map { |key| I18n.t("help.pages.obs-overlay.#{key}") })
       end
 
       it "renders the settings tables in the new style" do
-        expect(document.css("#help-body table.vm-table").size).to eq(3)
+        expect(document.css("#help-body table.vm-table").size).to eq(4)
       end
 
       it "lists a scene parameter for every phase, without default names" do
@@ -424,7 +456,7 @@ RSpec.describe "Help pages" do
 
       it "puts the phase and timer section right after the display settings" do
         expect(section_headings.map { |heading| heading.text.strip })
-          .to eq(%w[setup recommended display timer judge blocks realtime scenes].map { |key| I18n.t("help.pages.obs-overlay.#{key}_title") })
+          .to eq(%w[setup recommended display timer judge blocks realtime broadcast scenes].map { |key| I18n.t("help.pages.obs-overlay.#{key}_title") })
       end
 
       it "titles the phase and timer section" do
@@ -467,7 +499,7 @@ RSpec.describe "Help pages" do
       end
 
       it "leaves out the phase and timer section" do
-        expect(section_headings.map { |heading| heading["id"] }).to eq(%w[setup recommended display judge blocks realtime scenes])
+        expect(section_headings.map { |heading| heading["id"] }).to eq(%w[setup recommended display judge blocks realtime broadcast scenes])
       end
 
       it "does not link to the hidden MafHost page" do

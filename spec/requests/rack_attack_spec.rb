@@ -115,4 +115,51 @@ RSpec.describe "Rack::Attack throttling", type: :request do
       Rack::Attack.throttle("req/ip", limit: 500, period: 5.minutes) { |req| RackAttackConfig.client_ip(req) }
     end
   end
+
+  describe "broadcast state polls (#{RackAttackConfig::BROADCAST_STATE_LIMIT} / 5 min)" do
+    before { RackAttackConfig.install_throttles!(global_limit: 2, broadcast_state_limit: 3) }
+    after { RackAttackConfig.install_throttles! }
+
+    def poll(table = 1)
+      get broadcast_state_path(table), headers: ip_header("6.6.6.6")
+    end
+
+    context "when the polls reach their own limit" do
+      before do
+        3.times { poll }
+        get root_path, headers: ip_header("6.6.6.6")
+      end
+
+      it "does not count them against the global limit" do
+        expect(response).not_to have_http_status(:too_many_requests)
+      end
+    end
+
+    context "when the polls pass their own limit" do
+      before do
+        3.times { |table| poll(table + 1) }
+        poll
+      end
+
+      it { expect(response).to have_http_status(:too_many_requests) }
+    end
+
+    context "when the other pages of the address pass the global limit" do
+      before do
+        3.times { get "/broadcast/tables/1/soon", headers: ip_header("6.6.6.6") }
+      end
+
+      it { expect(response).to have_http_status(:too_many_requests) }
+    end
+
+    context "when posts to the state address pass the global limit" do
+      before do
+        3.times { post "/broadcast/tables/1/state.json", headers: ip_header("6.6.6.6") }
+      end
+
+      it { expect(response).to have_http_status(:too_many_requests) }
+    end
+
+    it { expect(RackAttackConfig::BROADCAST_STATE_LIMIT).to eq(3000) }
+  end
 end

@@ -20,6 +20,7 @@ RSpec.describe "Avo admin resources" do
   let_it_be(:dispute_claim) { create(:player_claim, :dispute, user: admin, player: claimed_player) }
   let_it_be(:game_breakdown) { create(:game_breakdown, author: admin) }
   let_it_be(:document) { create(:document, body: "<p>Text</p>") }
+  let_it_be(:broadcast_style) { create(:broadcast_style, slug: "winter", fixtures: %w[winter/soon.html classic/night.html]) }
 
   shared_examples "admin-only endpoint" do
     context "when not signed in" do
@@ -63,7 +64,8 @@ RSpec.describe "Avo admin resources" do
     "playlists" => :playlist,
     "playlist_episodes" => :playlist_episode,
     "game_breakdowns" => :game_breakdown,
-    "documents" => :document
+    "documents" => :document,
+    "broadcast_styles" => :broadcast_style
   }.each do |resource_name, record_method|
     describe resource_name do
       describe "GET /avo/resources/#{resource_name}" do
@@ -120,6 +122,48 @@ RSpec.describe "Avo admin resources" do
       it { expect(created.slug).to eq("pravila-igry") }
       it { expect(created.body.to_plain_text).to eq("Text") }
       it { expect(created).to have_attributes(position: 3, published: true) }
+    end
+  end
+
+  describe "broadcast styles" do
+    let(:page) { Nokogiri::HTML(response.body) }
+
+    before { sign_in admin }
+
+    describe "the style page" do
+      before { get "/avo/resources/broadcast_styles/winter" }
+
+      let(:scenes) { page.at_css("[data-field-id='scenes']") }
+
+      it "lists the style's scenes" do
+        expect(scenes.text).to include("night, soon")
+      end
+
+      it "links to the broadcast page that switches and previews them" do
+        expect(scenes.at_css("a[href='/admin/broadcast']").text.strip).to eq(I18n.t("avo.broadcast_style.settings_link"))
+      end
+
+      it "puts the link on its own underlined line" do
+        expect(scenes.at_css("br + a.underline")).to be_present
+      end
+
+      it "lists the uploaded files" do
+        expect(page.css("[data-field-id='files']").text).to include("soon.html", "night.html")
+      end
+    end
+
+    describe "the list" do
+      before { get "/avo/resources/broadcast_styles" }
+
+      it { expect(page.css("[data-field-id='scenes']")).to be_empty }
+    end
+
+    describe "the new style form" do
+      before { get "/avo/resources/broadcast_styles/new" }
+
+      it { expect(page.at_css("input[type='file'][multiple][name='broadcast_style[files][]']")).to be_present }
+      it { expect(page.at_css("[data-field-id='files']").text).to include("club.js") }
+      it { expect(page.at_css("[data-field-id='slug']").text).to include(I18n.t("avo.broadcast_style.slug_hint")) }
     end
   end
 

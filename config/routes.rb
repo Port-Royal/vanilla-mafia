@@ -42,6 +42,7 @@ Rails.application.routes.draw do
     namespace :admin do
       resource :telegram_settings, only: [ :show ], path: "telegram"
       resources :telegram_authors, only: [ :create, :update, :destroy ], path: "telegram/authors"
+      resource :broadcast_settings, only: [ :show, :update ], path: "broadcast"
     end
   end
 
@@ -64,6 +65,16 @@ Rails.application.routes.draw do
   end
   get "overlay", to: "table_overlays#show", as: :overlay
   get "overlay/tables/:number", to: "table_overlays#show", as: :table_overlay, constraints: { number: /[1-9]\d*/ }
+  # Broadcast scenes for OBS, public like the overlays: table 1's scenes at the top, every table's under /tables/N.
+  # A scene is the <scene>.html page of the broadcast style; the files it loads sit under the style's folder.
+  constraints(number: /[1-9]\d*/) do
+    get "broadcast/tables/:number/state.json", to: "broadcast_states#show", as: :broadcast_state, format: false
+    get "broadcast/tables/:number/styles/:style/files/:name", to: "broadcast_files#show", as: :broadcast_file,
+                                                             constraints: { style: /[a-z0-9-]+/, name: %r{[^/]+} }, format: false
+    get "broadcast/tables/:number/:scene", to: "broadcast_scenes#show", as: :broadcast_table_scene,
+                                           constraints: { scene: /[a-z0-9][a-z0-9_-]*/ }, format: false
+  end
+  get "broadcast/:scene", to: "broadcast_scenes#show", as: :broadcast_scene, constraints: { scene: /[a-z0-9][a-z0-9_-]*/ }, format: false
   resources :players, only: [ :show ], param: :slug do
     resource :claim, only: [ :create ], controller: "player_claims"
     resource :dispute, only: [ :new, :create ], controller: "player_disputes"

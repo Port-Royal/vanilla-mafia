@@ -33,10 +33,31 @@ en:
       full_date: "%-d %B %Y"
   activerecord:
     models:
+      broadcast_setting: "Broadcast settings"
+      broadcast_style: "Broadcast style"
       competition_video: "Competition video"
       document: "Document"
       game_breakdown: "Game breakdown"
     attributes:
+      broadcast_style:
+        name: "Name"
+        slug: "Address"
+        position: "Position"
+        fallback: "Default"
+        files: "Files"
+        scenes: "Scenes"
+      broadcast_setting:
+        active_style: "Style"
+        competition: "Competition without a game"
+        start_time: "Start"
+        club_name: "Club name"
+        city: "City"
+        telegram: "Telegram"
+        season_line: "Season line"
+        logo: "Logo"
+        telegram_qr: "Telegram QR code"
+        remove_logo: "Remove the logo"
+        remove_telegram_qr: "Remove the QR code"
       competition_video:
         competition: "Competition"
         title: "Title"
@@ -118,11 +139,24 @@ en:
         game_id: "Game"
     errors:
       models:
+        broadcast_style:
+          attributes:
+            files:
+              file_name: "“%{name}”: a name takes lowercase latin letters, digits, “-”, “_” and dots, no folders, and an extension"
+              file_type: "“%{name}”: scenes have no use for files of this type"
+              content_type: "“%{name}”: the content does not match the extension"
+              file_size: "“%{name}”: the file is over %{count} MB"
+              duplicate: "“%{name}”: a file of this name is already there"
         game_protocol_event:
           not_seated: "names an empty seat"
         game_writer:
           identity: "is either an API token or a browser"
   avo:
+    broadcast_style:
+      slug_hint: "Latin letters, digits and hyphens. Leave blank to generate from the name"
+      fallback_hint: "Files the chosen style lacks come from the default style, which also shows while no style is chosen. There is one: ticking it here unticks the previous one"
+      files_hint: "The files of the scene folder: the scene pages (soon.html, night.html…) and everything they load: scripts, styles, images, fonts. A <name>.html page is the scene at /broadcast/<name>. A file of the same name replaces the previous one. The site writes club.js and cover_data.js itself, and serves logo.png and telegram.png from the settings when they are uploaded there"
+      settings_link: "Style, data and scene previews"
     competition:
       slug_hint: "Leave blank to auto-generate from name"
     competition_video:
@@ -557,6 +591,32 @@ en:
       success: "Article published."
     unpublish:
       success: "Article unpublished."
+  admin_broadcast:
+    show:
+      title: "Broadcast"
+      description: "OBS scenes are the pages of the broadcast style. The style, the club's details and the start time are shared by every table; a table's judge and competition come from its current game."
+      style: "Style"
+      styles_empty: "No styles yet: create a style and upload its files in the admin."
+      styles_link: "Styles in the admin"
+      active: "on air"
+      fallback: "default"
+      data: "Scene data"
+      no_competition: "—"
+      competition_hint: "Named by the scenes of a table with no game on"
+      start_time_hint: "For example, 16:40"
+      season_line_hint: "For example, Season 6 · Winter"
+      logo_hint: "PNG, JPEG, WebP or SVG up to 5 MB. Replaces the style's logo.png"
+      telegram_qr_hint: "PNG, JPEG, WebP or SVG up to 5 MB. Replaces the style's telegram.png"
+      save: "Save"
+      scenes: "Scenes"
+      scenes_empty: "The style has no scene pages."
+      obs_hint: "Add a scene link to OBS as a 1920×1080 Browser source. These are table 1's links; for another table add its number, e.g. %{example}."
+      obs_url: "OBS link"
+      copy: "Copy"
+      open: "Open"
+      preview_title: "Preview of the “%{name}” scene"
+    update:
+      success: "The broadcast settings are saved."
   admin_telegram:
     title: "Telegram Bot Settings"
     webhook:
@@ -617,6 +677,7 @@ en:
     documents: "Documents"
     manage_news: "Manage news"
     telegram: "Telegram"
+    broadcast: "Broadcast"
     protocols: "Protocols"
     breakdowns: "Breakdowns"
     notification_settings: "Notifications"
@@ -913,6 +974,34 @@ en:
         block_night: "Top left, nights by column: the shot, the don's checks and the sheriff's checks. A miss and a skipped check show as a cross."
         realtime_title: "Real-Time Updates"
         realtime_description: "The overlay receives live updates via WebSocket. As soon as the judge saves a change in the protocol, it appears on the overlay — no page refresh needed."
+        broadcast_title: "Broadcast scenes from the site"
+        broadcast_description: "The “Starting soon”, “Break”, “Night” and “Technical break” screens and the cover no longer need a local folder: the style's files are uploaded to the site and OBS opens every scene at a fixed link. One button switches the style of every scene, and the scenes open in OBS reload by themselves — as they do when the judge or the game at the table changes."
+        broadcast_step_style: "An admin creates a style in the admin (“Broadcast styles”) and uploads the files of the scene folder: the scene pages and everything they load. A <name>.html page becomes the scene <name>: a new intro.html page is the intro scene right away."
+        broadcast_step_settings: "The “Broadcast” page of the admin menu picks the style and holds the club's details, the start time and the competition for a table without a game. It also previews every scene with its link."
+        broadcast_step_url: "Add a scene link to OBS as a 1920×1080 Browser source:"
+        broadcast_url_example: "https://vanilla-mafia.ru/broadcast/soon"
+        broadcast_tables: "That is the scene of table 1. For another table add its number — the judge and the competition come from that table's current game:"
+        broadcast_table_url_example: "https://vanilla-mafia.ru/broadcast/tables/2/soon"
+        broadcast_fallback: "A file the chosen style lacks comes from the default style; when that lacks it too, the scene does not open."
+        broadcast_data: "The site writes club.js and cover_data.js itself from the settings and the protocol, so they need no editing. logo.png and telegram.png come from the settings when uploaded there, otherwise from the style. Like the local club.js, the site's one fills the page: an element with a data-club or data-info attribute gets the value as its text."
+        broadcast_column_attribute: "Attribute"
+        broadcast_column_value: "Filled with"
+        broadcast_club_name: "The club name"
+        broadcast_club_city: "The city"
+        broadcast_club_telegram: "The club's Telegram"
+        broadcast_club_season: "The season line of the settings, e.g. “Season 6 · Winter”"
+        broadcast_info_table: "The table number"
+        broadcast_info_game: "The number of the table's current game"
+        broadcast_info_judge: "The judge of the table's current game"
+        broadcast_info_stage: "The game's competition, e.g. “Series 1”; without a game, the competition of the settings"
+        broadcast_info_season: "The top-level competition, e.g. “Season 6”"
+        broadcast_info_kind: "The kind of the game's competition: series, tournament…"
+        broadcast_info_date: "The game's date, without a game today, as 05.12.2026"
+        broadcast_info_start: "The start time of the settings"
+        broadcast_panel: "To fill the announcement panel without OBS text sources, add elements for the values to the page, for example:"
+        broadcast_panel_example: '<div class="row">Judge <span data-info="judge"></span></div>'
+        broadcast_cover: "cover_data.js gives the cover window.COVER: type is the game's competition, title the date, time the start, judge the judge, and subtitle the top-level competition when the game is in one of its stages."
+        broadcast_sandbox: "Style pages run in a sandbox: their scripts cannot see the sign-in to the site. Files are UTF-8, and everything the pages load is uploaded to the style: outside addresses do not load."
         scenes_title: "Automatic scene switching"
         scenes_description: "The overlay can switch OBS scenes itself as the game goes: deal, day, voting, night, results. The phase comes from the judge's live protocol; the end of the game also comes from the result saved in the paper protocol. Without the setup below the overlay leaves the scenes alone."
         scenes_step_permissions: "In the Browser source properties, set Page permissions to \"Advanced access to OBS\" or higher. With a lower level the overlay does not switch scenes."

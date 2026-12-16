@@ -1,0 +1,117 @@
+<% content_for :title, page_title(t("admin_broadcast.show.title")) %>
+<% scope = "admin_broadcast.show" %>
+<% scenes = @table.scene_names %>
+
+<div class="mb-6 flex flex-wrap items-baseline justify-between gap-3">
+  <h1 class="vm-page-title"><%= t("title", scope:) %></h1>
+  <%= link_to t("styles_link", scope:), avo.resources_broadcast_styles_path, class: "vm-link" %>
+</div>
+
+<p class="mb-6 text-sm text-ink-muted"><%= t("description", scope:) %></p>
+
+<div class="space-y-8">
+  <section id="broadcast-styles" class="vm-panel space-y-3 p-6">
+    <h2 class="text-lg font-semibold text-ink"><%= t("style", scope:) %></h2>
+    <% if @styles.empty? %>
+      <p class="text-sm text-ink-muted"><%= t("styles_empty", scope:) %></p>
+    <% else %>
+      <div class="flex flex-wrap gap-2">
+        <% @styles.each do |style| %>
+          <% on_air = style == @settings.style %>
+          <%= button_to admin_broadcast_settings_path, method: :patch, params: { broadcast_setting: { active_style_id: style.id } },
+                        class: "vm-btn #{on_air ? 'vm-btn--primary' : 'vm-btn--ghost'}",
+                        form_class: "inline", aria: { current: on_air ? "true" : nil } do %>
+            <%= style.name %>
+            <% if on_air %><span class="text-xs">· <%= t("active", scope:) %></span><% end %>
+            <% if style.fallback? %><span class="text-xs">· <%= t("fallback", scope:) %></span><% end %>
+          <% end %>
+        <% end %>
+      </div>
+    <% end %>
+  </section>
+
+  <section class="vm-panel p-6">
+    <h2 class="mb-4 text-lg font-semibold text-ink"><%= t("data", scope:) %></h2>
+    <%= form_with model: @settings, url: admin_broadcast_settings_path, method: :patch, class: "space-y-4" do |f| %>
+      <% if @settings.errors.any? %>
+        <div id="broadcast-settings-errors" class="vm-errors">
+          <ul class="list-inside list-disc">
+            <% @settings.errors.full_messages.each do |message| %>
+              <li><%= message %></li>
+            <% end %>
+          </ul>
+        </div>
+      <% end %>
+
+      <div class="grid gap-4 sm:grid-cols-2">
+        <% { club_name: nil, city: nil, telegram: nil, season_line: :season_line_hint, start_time: :start_time_hint }.each do |field, hint| %>
+          <div>
+            <%= f.label field, class: "vm-field-label text-xs" %>
+            <%= f.text_field field, class: "vm-input", placeholder: hint && t(hint, scope:) %>
+          </div>
+        <% end %>
+        <div>
+          <%= f.label :competition_id, BroadcastSetting.human_attribute_name(:competition), class: "vm-field-label text-xs" %>
+          <%= f.select :competition_id, options_from_collection_for_select(@competitions, :id, :name, @settings.competition_id),
+                       { include_blank: t("no_competition", scope:) }, class: "vm-input" %>
+          <p class="mt-1 text-xs text-ink-muted"><%= t("competition_hint", scope:) %></p>
+        </div>
+        <% { logo: :logo_hint, telegram_qr: :telegram_qr_hint }.each do |image, hint| %>
+          <div>
+            <%= f.label image, class: "vm-field-label text-xs" %>
+            <%= f.file_field image, accept: BroadcastSetting::IMAGE_CONTENT_TYPES.join(","), class: "vm-file" %>
+            <p class="mt-1 text-xs text-ink-muted"><%= t(hint, scope:) %></p>
+            <% if @settings.public_send(image).attached? %>
+              <label class="mt-1 flex items-center gap-2 text-xs">
+                <%= f.check_box :"remove_#{image}" %>
+                <%= BroadcastSetting.human_attribute_name(:"remove_#{image}") %>
+              </label>
+            <% end %>
+          </div>
+        <% end %>
+      </div>
+
+      <%= f.submit t("save", scope:), class: "vm-btn vm-btn--primary" %>
+    <% end %>
+  </section>
+
+  <section id="broadcast-scenes" class="space-y-4">
+    <h2 class="text-lg font-semibold text-ink"><%= t("scenes", scope:) %></h2>
+    <% if scenes.empty? %>
+      <p class="text-sm text-ink-muted"><%= t("scenes_empty", scope:) %></p>
+    <% else %>
+      <p class="text-sm text-ink-muted"><%= t("obs_hint", scope:, example: broadcast_table_scene_url(2, scenes.last)) %></p>
+      <div class="grid gap-6 lg:grid-cols-2">
+        <% scenes.each do |scene| %>
+          <% obs_url = broadcast_scene_url(scene) %>
+          <section class="vm-panel space-y-3 p-4" data-scene="<%= scene %>" data-controller="clipboard">
+            <h3 class="font-semibold text-ink"><%= scene %></h3>
+            <div class="broadcast-preview">
+              <iframe src="<%= broadcast_scene_path(scene) %>"
+                      sandbox="allow-scripts"
+                      title="<%= t("preview_title", scope:, name: scene) %>"
+                      class="broadcast-preview-frame"
+                      loading="lazy"
+                      tabindex="-1"></iframe>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+              <input type="text"
+                     readonly
+                     value="<%= obs_url %>"
+                     aria-label="<%= t("obs_url", scope:) %>"
+                     data-clipboard-target="source"
+                     class="vm-input min-w-0 text-ink-muted select-all sm:w-auto sm:flex-1">
+              <button type="button"
+                      data-action="click->clipboard#copy"
+                      data-clipboard-target="button"
+                      class="vm-btn vm-btn--primary shrink-0">
+                <%= t("copy", scope:) %>
+              </button>
+              <%= link_to t("open", scope:), obs_url, target: "_blank", rel: "noopener", class: "vm-btn vm-btn--ghost shrink-0" %>
+            </div>
+          </section>
+        <% end %>
+      </div>
+    <% end %>
+  </section>
+</div>

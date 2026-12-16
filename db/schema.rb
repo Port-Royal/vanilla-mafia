@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_16_130000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_16_160100) do
   create_table "action_text_rich_texts", force: :cascade do |t|
     t.text "body"
     t.datetime "created_at", null: false
@@ -177,6 +177,34 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_130000) do
     t.integer "voter_seat", null: false
     t.index ["breakdown_vote_round_id", "voter_seat"], name: "index_breakdown_votes_on_round_and_voter_seat", unique: true
     t.index ["breakdown_vote_round_id"], name: "index_breakdown_votes_on_breakdown_vote_round_id"
+  end
+
+  create_table "broadcast_settings", force: :cascade do |t|
+    t.integer "active_style_id"
+    t.string "city"
+    t.string "club_name"
+    t.integer "competition_id"
+    t.datetime "created_at", null: false
+    t.string "season_line"
+    t.boolean "singleton", default: true, null: false
+    t.string "start_time"
+    t.string "telegram"
+    t.datetime "updated_at", null: false
+    t.index ["active_style_id"], name: "index_broadcast_settings_on_active_style_id"
+    t.index ["competition_id"], name: "index_broadcast_settings_on_competition_id"
+    t.index ["singleton"], name: "index_broadcast_settings_on_singleton", unique: true
+    t.check_constraint "singleton", name: "broadcast_settings_singleton"
+  end
+
+  create_table "broadcast_styles", force: :cascade do |t|
+    t.datetime "created_at", null: false
+    t.boolean "fallback", default: false, null: false
+    t.string "name", null: false
+    t.integer "position"
+    t.string "slug", null: false
+    t.datetime "updated_at", null: false
+    t.index ["fallback"], name: "index_broadcast_styles_on_fallback", unique: true, where: "fallback"
+    t.index ["slug"], name: "index_broadcast_styles_on_slug", unique: true
   end
 
   create_table "competition_videos", force: :cascade do |t|
@@ -570,6 +598,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_130000) do
   add_foreign_key "breakdown_speeches", "breakdown_vote_rounds"
   add_foreign_key "breakdown_vote_rounds", "breakdown_phases"
   add_foreign_key "breakdown_votes", "breakdown_vote_rounds"
+  add_foreign_key "broadcast_settings", "broadcast_styles", column: "active_style_id", on_delete: :nullify
+  add_foreign_key "broadcast_settings", "competitions", on_delete: :nullify
   add_foreign_key "competition_videos", "competitions"
   add_foreign_key "competitions", "competitions", column: "parent_id"
   add_foreign_key "game_breakdowns", "games"
