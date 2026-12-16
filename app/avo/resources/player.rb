@@ -13,7 +13,7 @@ class Avo::Resources::Player < Avo::BaseResource
     field :id, as: :id
     field :name, as: :text, required: true, sortable: true
     field :comment, as: :textarea
-    field :photo, as: :file, is_image: true
+    field :photo, as: :file
     field :user, as: :has_one
     field :game_participations, as: :has_many
     field :player_awards, as: :has_many

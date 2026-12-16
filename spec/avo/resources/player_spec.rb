@@ -10,8 +10,14 @@ RSpec.describe Avo::Resources::Player do
   before { resource.detect_fields }
 
   describe "fields" do
+    let(:fields) { resource.items.index_by(&:id) }
+
     it "does not include position" do
       expect(resource.items.map(&:id)).not_to include(:position)
+    end
+
+    it "declares the photo as a file field" do
+      expect(fields[:photo]).to be_a(Avo::Fields::FileField)
     end
   end
 

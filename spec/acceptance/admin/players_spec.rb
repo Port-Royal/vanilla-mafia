@@ -13,6 +13,16 @@ RSpec.describe "Admin Players CRUD" do
 
       expect(page).to have_content("Тестовый Игрок")
     end
+
+    context "when the player has a photo" do
+      let_it_be(:photographed) { create(:player, :with_photo) }
+
+      it "previews the photo as an image" do
+        visit "/avo/resources/players"
+
+        expect(page).to have_css("img[src*='selfie.jpg']")
+      end
+    end
   end
 
   describe "show" do
@@ -22,6 +32,16 @@ RSpec.describe "Admin Players CRUD" do
       visit "/avo/resources/players/#{player.id}"
 
       expect(page).to have_content("Тестовый Игрок")
+    end
+
+    context "when the player has a photo" do
+      let_it_be(:photographed) { create(:player, :with_photo) }
+
+      it "previews the photo as an image" do
+        visit "/avo/resources/players/#{photographed.id}"
+
+        expect(page).to have_css("img[src*='selfie.jpg']")
+      end
     end
   end
 
