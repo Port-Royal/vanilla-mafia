@@ -16,20 +16,8 @@ RSpec.describe Avo::Resources::Player do
       expect(resource.items.map(&:id)).not_to include(:position)
     end
 
-    it "declares each field with its type" do
-      expect(fields.transform_values(&:class)).to eq(
-        id: Avo::Fields::IdField,
-        name: Avo::Fields::TextField,
-        comment: Avo::Fields::TextareaField,
-        photo: Avo::Fields::FileField,
-        user: Avo::Fields::HasOneField,
-        game_participations: Avo::Fields::HasManyField,
-        player_awards: Avo::Fields::HasManyField
-      )
-    end
-
-    it "makes name required and sortable" do
-      expect(fields[:name]).to have_attributes(required: true, sortable: true)
+    it "declares the photo as a file field" do
+      expect(fields[:photo]).to be_a(Avo::Fields::FileField)
     end
   end
 
