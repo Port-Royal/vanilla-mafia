@@ -19,6 +19,14 @@ RSpec.describe "Seeds" do
     expect(grant_codes.compact).not_to be_empty
   end
 
+  it "seeds the club's broadcast styles" do
+    expect(BroadcastStyle.ordered.pluck(:slug)).to eq(%w[classic gold winter])
+  end
+
+  it "is idempotent for broadcast styles" do
+    expect { load Rails.root.join("db/seeds.rb") }.not_to change(BroadcastStyle, :count)
+  end
+
   it "is idempotent for announcements" do
     initial_count = Announcement.count
 

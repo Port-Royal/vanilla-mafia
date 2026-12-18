@@ -7,6 +7,32 @@ RSpec.describe "Broadcast scenes" do
   let(:body) { response.body }
   let(:csp) { response.headers["Content-Security-Policy"] }
 
+  # OBS shows whatever a missing scene answers: the site's 404 page, as production renders it, rather than an empty body
+  # that leaves the browser to draw its own error.
+  shared_examples "the site's not found page" do
+    around do |example|
+      env = Rails.application.env_config
+      original_show = env["action_dispatch.show_exceptions"]
+      original_local = env["action_dispatch.show_detailed_exceptions"]
+      env["action_dispatch.show_exceptions"] = :all
+      env["action_dispatch.show_detailed_exceptions"] = false
+      example.run
+    ensure
+      env["action_dispatch.show_exceptions"] = original_show
+      env["action_dispatch.show_detailed_exceptions"] = original_local
+    end
+
+    before { get path }
+
+    it { expect(response).to have_http_status(:not_found) }
+    it { expect(response.media_type).to eq("text/html") }
+    it { expect(response.parsed_body.at_css("main#site-main #error-page h1").text).to eq(I18n.t("errors.404.title")) }
+
+    it "renders it as a page of the site, outside the scene sandbox" do
+      expect(csp.to_s).not_to include("sandbox")
+    end
+  end
+
   describe "GET /broadcast/:scene" do
     context "with the style switched to winter" do
       let_it_be(:settings) { create(:broadcast_setting, active_style: winter) }
@@ -43,9 +69,9 @@ RSpec.describe "Broadcast scenes" do
     end
 
     context "when neither style has the scene" do
-      before { get broadcast_scene_path("intro") }
-
-      it { expect(response).to have_http_status(:not_found) }
+      it_behaves_like "the site's not found page" do
+        let(:path) { broadcast_scene_path("intro") }
+      end
     end
 
     context "when a new page is uploaded" do
@@ -58,12 +84,11 @@ RSpec.describe "Broadcast scenes" do
     end
 
     context "without any style" do
-      before do
-        BroadcastStyle.update_all(fallback: false)
-        get broadcast_scene_path("soon")
-      end
+      before { BroadcastStyle.update_all(fallback: false) }
 
-      it { expect(response).to have_http_status(:not_found) }
+      it_behaves_like "the site's not found page" do
+        let(:path) { broadcast_scene_path("soon") }
+      end
     end
 
     describe "the sandbox" do
@@ -108,11 +133,19 @@ RSpec.describe "Broadcast scenes" do
   end
 
   describe "GET /broadcast/tables/:number/:scene" do
-    before { get broadcast_table_scene_path(3, "soon") }
+    context "with a scene of the style" do
+      before { get broadcast_table_scene_path(3, "soon") }
 
-    it { expect(body).to include('<base href="/broadcast/tables/3/styles/klassika/files/">') }
-    it { expect(body).to include(%(startLiveReload({"url":"/broadcast/tables/3/state.json","version":"#{BroadcastTable.new(3).version}"}))) }
-    it { expect(csp).to eq(BroadcastSandbox::POLICY) }
+      it { expect(body).to include('<base href="/broadcast/tables/3/styles/klassika/files/">') }
+      it { expect(body).to include(%(startLiveReload({"url":"/broadcast/tables/3/state.json","version":"#{BroadcastTable.new(3).version}"}))) }
+      it { expect(csp).to eq(BroadcastSandbox::POLICY) }
+    end
+
+    context "when neither style has the scene" do
+      it_behaves_like "the site's not found page" do
+        let(:path) { broadcast_table_scene_path(3, "intro") }
+      end
+    end
   end
 
   describe "addresses that are not scenes" do
