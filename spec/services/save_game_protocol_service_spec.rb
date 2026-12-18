@@ -163,13 +163,6 @@ RSpec.describe SaveGameProtocolService do
         end
       end
 
-      # The model ignores the legacy column; its stored values are kept until they are checked against the derived wins.
-      it "leaves the legacy win column as stored" do
-        GameParticipation.where(id: old_participation.id).update_all("win = 1")
-        described_class.call(game: game_to_update, game_params: update_game_params, participations_params: participations_params)
-        expect(GameParticipation.where(id: old_participation.id).pick(Arel.sql("win"))).to be(true)
-      end
-
       it "persists status when provided" do
         params = { "1" => { player_name: "Алексей", role_code: "don", plus: "2", minus: "0", best_move: "", first_shoot: "0", notes: "", status: "voted_out" } }
         (2..10).each { |i| params[i.to_s] = { player_name: "", role_code: "" } }

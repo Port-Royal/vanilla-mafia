@@ -5,15 +5,17 @@ class GameParticipation < ApplicationRecord
 
   # The `win` column was written only by the old-site import and by hand in the admin, never by the protocol, so every
   # win count read from it showed zero for new games. A win is derived from the game's result and the role (#won?,
-  # .won); the column stays in the table, unread, until its stored values are checked against the derived ones.
+  # .won); the column stays in the table, unread, until its stored values are checked against the derived ones and it
+  # is dropped (https://github.com/Port-Royal/vanilla-mafia/issues/1392).
   self.ignored_columns += [ "win" ]
 
-  # The participations whose team won their game: the SQL twin of #won?, for aggregations. Needs `games` joined.
-  WON_SQL = Game::WINNING_TEAMS.keys.map { |result|
-    sanitize_sql_array([ "(games.result = ? AND game_participations.role_code IN (?))", result, Game.winning_role_codes(result) ])
-  }.join(" OR ").freeze
+  # The participations whose team won their game: the SQL twin of #won?, for aggregations. Needs `games` joined. An Arel
+  # node, so loading the class quotes nothing and needs no database connection.
+  WON = Game::WINNING_TEAMS.keys.map { |result|
+    Game.arel_table[:result].eq(result).and(arel_table[:role_code].in(Game.winning_role_codes(result)))
+  }.reduce(:or)
 
-  scope :won, -> { joins(:game).where(WON_SQL) }
+  scope :won, -> { joins(:game).where(WON) }
 
   enum :status, { alive: 0, killed_by_mafia: 1, voted_out: 2, banned: 3 }, default: :alive
 

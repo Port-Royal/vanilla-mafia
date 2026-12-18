@@ -368,6 +368,19 @@ RSpec.describe Player, type: :model do
       end
     end
 
+    context "when the player never won" do
+      let_it_be(:competition) { create(:competition, :series) }
+      let_it_be(:player) { create(:player) }
+
+      before do
+        create(:game_participation, player:, role: mafia, game: create(:game, competition:, result: "peace_victory"))
+      end
+
+      it "counts zero wins, not none" do
+        expect(Player.with_stats_for_competition(competition).find(player.id).wins_count).to eq(0)
+      end
+    end
+
     context "when wins come from the game result and the role" do
       let_it_be(:competition) { create(:competition, :series) }
       let_it_be(:player) { create(:player) }
