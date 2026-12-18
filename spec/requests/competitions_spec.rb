@@ -260,6 +260,70 @@ RSpec.describe "Competition page" do
     end
   end
 
+  describe "a parent competition summary" do
+    let(:nominations) { document.at_css("#competition-nominations") }
+    let(:nomination_row) { ->(title) { nominations.at_css("tr[data-nomination='#{title}']") } }
+
+    let_it_be(:roles) { %w[peace mafia sheriff don].index_with { |code| create(:role, code:) } }
+    let_it_be(:winter) { create(:competition, :season, name: "Сезон 6 зимний") }
+    let_it_be(:first_series) { create(:competition, :series, parent: winter, position: 1) }
+    let_it_be(:second_series) { create(:competition, :series, parent: winter, position: 2) }
+    let_it_be(:town_game) { create(:game, competition: first_series, game_number: 1, result: "peace_victory") }
+    let_it_be(:mafia_game) { create(:game, competition: second_series, game_number: 2, result: "mafia_victory") }
+    let_it_be(:open_game) { create(:game, competition: second_series, game_number: 3, result: "in_progress") }
+    let_it_be(:atlant) { create(:player, name: "Атлант") }
+    let_it_be(:bars) { create(:player, name: "Барс") }
+
+    # Counted, Барс's open game would make them MVP and best red.
+    before_all do
+      { atlant => [ [ town_game, "peace", 2.5 ], [ mafia_game, "sheriff", 0.5 ] ],
+        bars => [ [ town_game, "mafia", 0.5 ], [ mafia_game, "don", 1.5 ], [ open_game, "peace", 5 ] ] }.each do |player, cards|
+        cards.each { |game, code, plus| create(:game_participation, game:, player:, role: roles.fetch(code), plus:) }
+      end
+    end
+
+    before { get competition_path(slug: winter.slug) }
+
+    it { expect(sections).to eq(%w[competition-rating competition-nominations competition-children]) }
+    it { expect(nominations.at_css("caption").text.strip).to eq(I18n.t("competitions.summary.nominations.title")) }
+    it { expect(nominations.css("tr").map { |tr| tr["data-nomination"] }).to eq(%w[mvp red black sheriff don]) }
+    it { expect(nomination_row.("mvp").text.squish).to eq("MVP Атлант +2") }
+    it { expect(nomination_row.("red").text.squish).to eq("Лучший красный Атлант +1.5") }
+    it { expect(nomination_row.("black").text.squish).to eq("Лучший чёрный Барс +0.5") }
+    it { expect(nomination_row.("sheriff").text.squish).to eq("Лучший шериф Атлант +0.5") }
+    it { expect(nomination_row.("don").text.squish).to eq("Лучший дон Барс +0.5") }
+    it { expect(nomination_row.("red").at_css("img")["src"]).to include("roles/peace") }
+    it { expect(nomination_row.("mvp").at_css("img")).to be_nil }
+    it { expect(nomination_row.("don").at_css("a")["href"]).to eq(player_path(bars)) }
+
+    describe "loading the nominations" do
+      let_it_be(:spring) { create(:competition, :season) }
+      let_it_be(:spring_series) { create(:competition, :series, parent: spring) }
+      let_it_be(:spring_game) { create(:game, competition: spring_series, game_number: 1, result: "peace_victory") }
+      let(:queries_for) { ->(shown) { queries_during { get competition_path(slug: shown.slug) }.size } }
+
+      # Each winner is a player of their own, so a lazy load per card would be a fresh query, never a cache hit.
+      before_all { create(:game_participation, game: spring_game, player: create(:player), role: roles.fetch("peace"), plus: 1) }
+
+      it "loads the players of every card at once" do
+        expect(queries_for.(winter)).to eq(queries_for.(spring))
+      end
+    end
+  end
+
+  describe "a parent whose only game is in progress" do
+    let_it_be(:peace) { create(:role, code: "peace") }
+    let_it_be(:fresh_season) { create(:competition, :season) }
+    let_it_be(:fresh_series) { create(:competition, :series, parent: fresh_season) }
+    let_it_be(:fresh_game) { create(:game, competition: fresh_series, game_number: 1, result: "in_progress") }
+
+    before_all { create(:game_participation, game: fresh_game, player: baron, role: peace, plus: 1) }
+
+    before { get competition_path(slug: fresh_season.slug) }
+
+    it { expect(sections).to eq(%w[competition-rating competition-children]) }
+  end
+
   describe "a finished parent" do
     let_it_be(:old_season) do
       create(:competition, :season, name: "Season 5", started_on: Date.new(2025, 9, 1), ended_on: Date.new(2026, 5, 31))

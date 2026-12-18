@@ -3,7 +3,8 @@
 
 <% if @parent_view %>
   <%= render "competitions/parent", competition: @competition, players: @players,
-             games_by_child: @games_by_child, child_winners: @child_winners %>
+             games_by_child: @games_by_child, child_winners: @child_winners,
+             nominations: @nominations %>
 <% else %>
   <%= render "competitions/leaf", competition: @competition, games: @games, places: @places,
              participations_by_player: @participations_by_player, nominations: @nominations %>

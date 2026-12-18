@@ -34,16 +34,19 @@ class CompetitionOverviewService
     @subtree_ids ||= @competition.subtree_ids
   end
 
+  # The games and cards of the whole subtree feed the nominations; the page shows no role icons, so only the players
+  # are loaded with the cards.
   def parent_result
-    games_by_competition_id = Game.where(competition_id: subtree_ids).ordered.to_a.group_by(&:competition_id)
+    games = Game.where(competition_id: subtree_ids).ordered.to_a
+    games_by_competition_id = games.group_by(&:competition_id)
     games_by_child = children.index_with { |child| games_by_competition_id.fetch(child.id, []) }
 
     Result.new(
       parent_view: true,
       games_by_child: games_by_child,
       players: Player.with_aggregated_stats.where(games: { competition_id: subtree_ids }).ranked,
-      games: Game.none,
-      participations_by_player: {},
+      games: games,
+      participations_by_player: GameParticipation.where(game: games).includes(:player).group_by(&:player),
       players_sorted: [],
       news: news_for_competition
     )

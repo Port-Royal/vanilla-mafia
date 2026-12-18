@@ -33,10 +33,71 @@ RSpec.describe CompetitionOverviewService do
         expect(result.games_by_child[child1]).to eq([ game1, game2 ])
       end
 
-      it "returns empty defaults for leaf-only fields" do
-        expect(result.games).to be_empty
-        expect(result.participations_by_player).to eq({})
+      context "with a game added after a later one" do
+        let_it_be(:opening_game) { create(:game, competition: child2, game_number: 0) }
+
+        it { expect(result.games_by_child[child2]).to eq([ opening_game, game3 ]) }
+      end
+
+      it "returns every game of the subtree for the nominations" do
+        expect(result.games).to contain_exactly(game1, game2, game3)
+      end
+
+      it "groups the subtree's participations by player for the nominations" do
+        expect(result.participations_by_player.transform_values { |participations| participations.map(&:game) })
+          .to eq(player1 => [ game1 ], player2 => [ game1 ])
+      end
+
+      it "loads each participation's player for the nominations" do
+        expect(result.participations_by_player.values.flatten.map { |participation| participation.association(:player) }).to all(be_loaded)
+      end
+
+      # The parent page shows no role icons, so the roles stay unloaded.
+      it "leaves the roles unloaded" do
+        expect(result.participations_by_player.values.flatten.map { |participation| participation.association(:role) }).not_to include(be_loaded)
+      end
+
+      it "returns no leaf matrix order" do
         expect(result.players_sorted).to eq([])
+      end
+
+      context "with participations outside the subtree" do
+        let_it_be(:outsider) { create(:player) }
+
+        before { create(:game_participation, game: other_game, player: outsider) }
+
+        it { expect(result.participations_by_player.keys).not_to include(outsider) }
+      end
+
+      describe "nominations over the subtree" do
+        let_it_be(:roles) { %w[peace mafia sheriff don].index_with { |code| create(:role, code:) } }
+        let_it_be(:season) { create(:competition, :season) }
+        let_it_be(:first_series) { create(:competition, :series, parent: season, position: 1) }
+        let_it_be(:second_series) { create(:competition, :series, parent: season, position: 2) }
+        let_it_be(:town_game) { create(:game, competition: first_series, game_number: 1, result: "peace_victory") }
+        let_it_be(:mafia_game) { create(:game, competition: second_series, game_number: 2, result: "mafia_victory") }
+        let_it_be(:open_game) { create(:game, competition: second_series, game_number: 3, result: "in_progress") }
+        let_it_be(:atlant) { create(:player, name: "Атлант") }
+        let_it_be(:bars) { create(:player, name: "Барс") }
+
+        # Counted, Барс's open game would make them MVP and best red.
+        before_all do
+          { atlant => [ [ town_game, "peace", 2.5 ], [ mafia_game, "sheriff", 0.5 ] ],
+            bars => [ [ town_game, "mafia", 0.5 ], [ mafia_game, "don", 1.5 ], [ open_game, "peace", 5 ] ] }.each do |player, cards|
+            cards.each { |game, code, plus| create(:game_participation, game:, player:, role: roles.fetch(code), plus:) }
+          end
+        end
+
+        let(:result) { described_class.call(competition: season) }
+        let(:nominations) do
+          CompetitionNominations.call(games: result.games, participations_by_player: result.participations_by_player)
+        end
+
+        it "awards the titles over the games of every child, leaving the game in progress out" do
+          expect(nominations.map { |nomination| [ nomination.title, nomination.player, nomination.points ] })
+            .to eq([ [ "mvp", atlant, 2 ], [ "red", atlant, 1.5 ], [ "black", bars, 0.5 ], [ "sheriff", atlant, 0.5 ],
+                     [ "don", bars, 0.5 ] ])
+        end
       end
 
       it "excludes games from other competitions" do
@@ -214,8 +275,8 @@ RSpec.describe CompetitionOverviewService do
           expect(standings_queries).to eq(0)
         end
 
-        # The children, the subtree ids and the games.
-        it { expect(sql.size).to eq(3) }
+        # The children, the subtree ids, the games, and the participations with their players for the nominations.
+        it { expect(sql.size).to eq(5) }
       end
 
       context "when the winners are asked for" do
