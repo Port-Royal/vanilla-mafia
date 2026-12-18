@@ -4,12 +4,16 @@ RSpec.describe CompetitionRanking do
   describe ".call" do
     subject(:entries) { described_class.call(competition) }
 
+    # A win is the game's result and the role together: a peace card wins a town win, a mafia card loses it.
+    let_it_be(:peace) { create(:role, code: "peace") }
+    let_it_be(:mafia) { create(:role, code: "mafia") }
+
     context "when the competition has children" do
       let_it_be(:competition) { create(:competition, :season) }
       let_it_be(:series) { create(:competition, :series, parent: competition) }
       let_it_be(:round) { create(:competition, :round, parent: series) }
-      let_it_be(:series_game) { create(:game, competition: series, game_number: 1) }
-      let_it_be(:round_game) { create(:game, competition: round, game_number: 2) }
+      let_it_be(:series_game) { create(:game, competition: series, game_number: 1, result: "peace_victory") }
+      let_it_be(:round_game) { create(:game, competition: round, game_number: 2, result: "peace_victory") }
       let_it_be(:boris) { create(:player, name: "Борис") }
       let_it_be(:anna) { create(:player, name: "Анна") }
       let_it_be(:vera) { create(:player, name: "Вера") }
@@ -18,10 +22,10 @@ RSpec.describe CompetitionRanking do
 
       before_all do
         create(:game_participation, game: other_game, player: outsider, plus: 10)
-        create(:game_participation, game: series_game, player: boris, plus: 2, win: true)
-        create(:game_participation, game: series_game, player: anna, plus: 1, win: false)
-        create(:game_participation, game: round_game, player: anna, plus: 1, win: true)
-        create(:game_participation, game: round_game, player: vera, plus: 2, win: false)
+        create(:game_participation, game: series_game, player: boris, plus: 2, role: peace)
+        create(:game_participation, game: series_game, player: anna, plus: 1, role: mafia)
+        create(:game_participation, game: round_game, player: anna, plus: 1, role: peace)
+        create(:game_participation, game: round_game, player: vera, plus: 2, role: mafia)
       end
 
       it "orders players like the competition page rating" do
@@ -45,7 +49,7 @@ RSpec.describe CompetitionRanking do
     context "when the competition has no children" do
       let_it_be(:competition) { create(:competition, :series) }
       let_it_be(:other_competition) { create(:competition, :series) }
-      let_it_be(:first_game) { create(:game, competition: competition, game_number: 1) }
+      let_it_be(:first_game) { create(:game, competition: competition, game_number: 1, result: "peace_victory") }
       let_it_be(:second_game) { create(:game, competition: competition, game_number: 2) }
       let_it_be(:other_game) { create(:game, competition: other_competition, game_number: 1) }
       let_it_be(:lower_id) { create(:player) }
@@ -54,9 +58,9 @@ RSpec.describe CompetitionRanking do
 
       before_all do
         # The higher id plays first, so a tie kept in play order would put it first.
-        create(:game_participation, game: first_game, player: higher_id, plus: 1, win: true)
-        create(:game_participation, game: first_game, player: lower_id, plus: 1)
-        create(:game_participation, game: first_game, player: leader, plus: 2, minus: 0.5, win: true)
+        create(:game_participation, game: first_game, player: higher_id, plus: 1, role: peace)
+        create(:game_participation, game: first_game, player: lower_id, plus: 1, role: mafia)
+        create(:game_participation, game: first_game, player: leader, plus: 2, minus: 0.5, role: peace)
         create(:game_participation, game: second_game, player: leader, plus: 1, best_move: 0.25)
         create(:game_participation, game: other_game, player: lower_id, plus: 10)
       end
@@ -69,8 +73,30 @@ RSpec.describe CompetitionRanking do
         expect(entries.first).to have_attributes(games: 2, wins: 1, rating: BigDecimal("2.75"))
       end
 
+      it "counts no win for the losing team" do
+        expect(entries.find { |entry| entry.player_id == lower_id.id }).to have_attributes(wins: 0)
+      end
+
       it "counts only this competition's games for other players" do
         expect(entries.find { |entry| entry.player_id == lower_id.id }).to have_attributes(games: 1, rating: 1)
+      end
+    end
+
+    context "when loading the games of a competition without children" do
+      include SqlQueries
+
+      let_it_be(:one_game) { create(:competition, :series) }
+      let_it_be(:three_games) { create(:competition, :series) }
+      let(:queries_for) { ->(competition) { queries_during { described_class.call(competition) }.size } }
+
+      # Each game is its own record, so a lazy load per participation would be a fresh query, never a cache hit.
+      before_all do
+        create(:game_participation, game: create(:game, competition: one_game, result: "peace_victory"), role: peace)
+        3.times { create(:game_participation, game: create(:game, competition: three_games, result: "peace_victory"), role: peace) }
+      end
+
+      it "loads the games for the wins at once" do
+        expect(queries_for.(three_games)).to eq(queries_for.(one_game))
       end
     end
 

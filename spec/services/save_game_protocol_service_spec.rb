@@ -163,10 +163,11 @@ RSpec.describe SaveGameProtocolService do
         end
       end
 
-      it "does not modify win (not set from protocol form)" do
-        old_participation.update!(win: true)
+      # The model ignores the legacy column; its stored values are kept until they are checked against the derived wins.
+      it "leaves the legacy win column as stored" do
+        GameParticipation.where(id: old_participation.id).update_all("win = 1")
         described_class.call(game: game_to_update, game_params: update_game_params, participations_params: participations_params)
-        expect(old_participation.reload.win).to be true
+        expect(GameParticipation.where(id: old_participation.id).pick(Arel.sql("win"))).to be(true)
       end
 
       it "persists status when provided" do
