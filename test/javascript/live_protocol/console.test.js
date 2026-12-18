@@ -30,6 +30,12 @@ describe("keys anywhere", () => {
     expect(handleKey(emptyUi(), speech(), key("KeyZ", { ctrl: true })).undo).toBe(true)
   })
 
+  it("drops the move being typed and its player on Ctrl+Z", () => {
+    const { ui } = handleKey(press(emptyUi(), speech(), "KeyO", "Digit9").ui, speech(), key("KeyZ", { ctrl: true }))
+
+    expect([ui.pending, ui.actor]).toEqual([null, null])
+  })
+
   it("ignores other Ctrl combinations", () => {
     expect(handleKey(emptyUi(), speech(), key("KeyS", { ctrl: true })).ui.pending).toBeNull()
   })
@@ -436,6 +442,36 @@ describe("a move typed first and its player named after", () => {
     const { ui } = press(emptyUi(), speech(), "KeyO", "Digit9", "Escape")
 
     expect([ui.actor, ui.pending]).toEqual([null, null])
+  })
+
+  it("refuses to give a shown check back to a speaker shown in it", () => {
+    const opened = press(emptyUi(), speech(), "KeyP", "KeyA", "Digit9", `Digit${speech().speaker}`, "KeyR", "KeyA").ui
+
+    expect(handleKey(opened, speech(), key("Digit9"))).toEqual({ ui: opened, hint: "own_check" })
+  })
+
+  it("refuses the speaker's seat as the player of a check that shows the speaker", () => {
+    const opened = press(emptyUi(), speech(), "KeyP", "KeyA", "Digit9", `Digit${speech().speaker}`, "KeyR", "KeyA").ui
+
+    expect(handleKey(opened, speech(), key(`Digit${speech().speaker}`))).toEqual({ ui: opened, hint: "own_check" })
+  })
+
+  it.each([
+    ["a claim closed with Enter", ["KeyO", "Digit9", "Enter"]],
+    ["a list closed with no seats", ["KeyS", "KeyA", "Digit9", "Enter"]],
+    ["a shown check closed with no checks", ["KeyP", "KeyA", "Digit9", "Enter"]]
+  ])("forgets the player of %s", (_name, codes) => {
+    const { ui } = press(emptyUi(), speech(), ...codes)
+
+    expect([ui.pending, ui.actor]).toEqual([null, null])
+  })
+
+  it("forgets the player named before a move that is closed unsaved", () => {
+    expect(press(emptyUi(), speech(), "KeyA", "Digit9", "KeyO", "Enter").ui.actor).toBeNull()
+  })
+
+  it("keeps the player named before a nomination closed unsaved", () => {
+    expect(press(emptyUi(), speech(), "KeyA", "Digit9", "KeyN", "Enter").ui.actor).toBe(9)
   })
 
   it("clears the player once the move is saved", () => {

@@ -528,11 +528,61 @@ describe("a speech move being typed", () => {
   })
 
   it("offers no keys of its own for a nomination", () => {
-    expect(typing({ type: "nominate", mode: "one" })).toContain("<small>pending.one_hint</small></div>")
+    expect(typing({ type: "nominate", mode: "one" })).toContain(`<small>pending.one_hint</small><div class="lp-actions"><button type="button" class="lp-act" ${actButton("Escape", "Esc", "pending.cancel")}</div></div>`)
   })
 
   it("puts the keys of a claim side by side", () => {
-    expect(typing({ type: "claim", mode: "role" })).toContain(`${actButton("KeyS", "S", "sheet.sheriff")}<button type="button" class="lp-act" ${actButton("KeyD", "D", "sheet.don")}</div>`)
+    expect(typing({ type: "claim", mode: "role" })).toContain(`${actButton("KeyS", "S", "sheet.sheriff")}<button type="button" class="lp-act" ${actButton("KeyD", "D", "sheet.don")}<button`)
+  })
+
+  it.each([
+    ["a claim", { type: "claim", mode: "role" }],
+    ["a shown check", { type: "shown_check", mode: "checks", checks: [], seat: null }],
+    ["a list", { type: "suspect", mode: "multi" }],
+    ["the choice of the player", { type: "actor", mode: "actor" }],
+    ["a note", { type: "note", mode: "text" }]
+  ])("offers Esc to cancel %s", (_name, pending) => {
+    expect(typing(pending)).toContain(actButton("Escape", "Esc", "pending.cancel"))
+  })
+
+  it("names the speaker once a claim is given back to them", () => {
+    expect(typing({ type: "claim", mode: "role" })).toContain('<span class="lp-by">pending.by <span class="lp-num">1</span> И1</span>')
+  })
+
+  it.each(["KeyS", "KeyR", "KeyT", "KeyC", "KeyN", "KeyM", "KeyO", "KeyP", "Space", "KeyV", "KeyF", "KeyG", "KeyX"])("locks the %s button of the speech while a move is typed", (code) => {
+    expect(typing({ type: "claim", mode: "role" })).toContain(`data-code="${code}" data-shift="false" disabled>`)
+  })
+
+  it("locks the draw while a move is typed", () => {
+    expect(typing({ type: "claim", mode: "role" })).toContain('data-code="KeyD" data-shift="true" disabled><span class="lp-key">⇧D</span>actions.draw')
+  })
+
+  it("leaves A open while a move is typed", () => {
+    expect(typing({ type: "claim", mode: "role" })).toContain('data-code="KeyA" data-shift="false">')
+  })
+
+  it("locks the end of the game while a move is typed", () => {
+    const won = stateAfter([...dayActions, { type: "remove_player", seats: [3] }, { type: "remove_player", seats: [4] }, { type: "remove_player", seats: [1] }])
+
+    expect(renderScreen(won, { ...emptyUi(), pending: { type: "claim", mode: "role", seats: [] } }, texts)).toContain('class="lp-act lp-act--big" data-code="KeyQ" data-shift="false" disabled><span class="lp-key">Q</span>actions.finish')
+  })
+
+  it("keeps Space the big button of the speech", () => {
+    expect(typing({ type: "claim", mode: "role" })).toContain(`class="lp-act lp-act--big" ${actButton("Space", "Space", "speech.next").replace('data-shift="false"', 'data-shift="false" disabled')}`)
+  })
+
+  it("labels V while a move is typed", () => {
+    expect(typing({ type: "claim", mode: "role" })).toContain('data-code="KeyV" data-shift="false" disabled><span class="lp-key">V</span>speech.to_vote')
+  })
+
+  it("leaves the sanctions and the draw of a vote open while a move is typed", () => {
+    const vote = stateAfter([...dayActions, { type: "nominate", seats: [5] }, { type: "start_vote" }])
+
+    expect(renderScreen(vote, { ...emptyUi(), pending: { type: "foul", mode: "one", seats: [] } }, texts)).not.toContain(" disabled>")
+  })
+
+  it("leaves the speech buttons open with no move typed", () => {
+    expect(renderScreen(speech(), emptyUi(), texts)).not.toContain(" disabled>")
   })
 })
 

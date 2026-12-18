@@ -49,7 +49,9 @@ const fire = (ui, action) => ({
   ui: { ...ui, pending: null, marks: [], miss: false, actor: null },
   action: ui.actor && ACTOR_MOVES.includes(action.type) ? { ...action, actor: ui.actor } : action
 })
-const close = (ui) => ({ ui: { ...ui, pending: null } })
+// The player of a speech move belongs to that move: a move closed unsaved takes its player along,
+// whether that player was named in the move or with A before it.
+const close = (ui) => ({ ui: { ...ui, pending: null, ...(ACTOR_MOVES.includes(ui.pending.type) ? { actor: null } : {}) } })
 
 function seatRefusal(state, seat) {
   const player = state.players[seat]
@@ -95,14 +97,14 @@ function checksKey(ui, key, state) {
 
 const PENDING_MODES = { actor: actorKey, role: roleKey, checks: checksKey }
 
-// A seat named as the player of the move being typed. A seat already shown in the check cannot show
-// it; the speaker's seat, or the same seat again, gives the move back to the speaker.
+// A seat named as the player of the move being typed. The speaker's seat, or the same seat again,
+// gives the move back to the speaker. Whoever ends up with a shown check cannot be shown in it.
 function pickActor(ui, seat, state) {
   const { actorPick: _waiting, ...pending } = ui.pending
   const refusal = seatRefusal(state, seat)
   if (refusal) return { ui, hint: refusal }
-  if (pending.mode === "checks" && pending.seats.includes(seat)) return { ui, hint: "own_check" }
   const actor = seat === state.speaker || seat === ui.actor ? null : seat
+  if (pending.mode === "checks" && pending.seats.includes(actor ?? state.speaker)) return { ui, hint: "own_check" }
   return { ui: { ...ui, pending, actor } }
 }
 
@@ -163,7 +165,7 @@ function pendingKey(ui, key, state) {
   if (key.code !== "Enter") return { ui }
   if (pending.applyToSpeaker) return fire(ui, { type: pending.type, seats: [] })
   if (pending.mode === "multi" && pending.seats.length) return fire(ui, { type: pending.type, seats: pending.seats })
-  return { ui: { ...ui, pending: null } }
+  return close(ui)
 }
 
 function openSanction(ui, type) {
@@ -263,7 +265,8 @@ function sanctionKey(ui, state, key) {
 export function handleKey(ui, state, pressed) {
   if (pressed.repeat) return { ui }
   const key = { ...pressed, code: keyCode(pressed.code) }
-  if (key.ctrl) return key.code === "KeyZ" ? { ui, undo: true } : { ui }
+  // An undo can change the speaker, so a move being typed would quietly change hands: it goes.
+  if (key.ctrl) return key.code === "KeyZ" ? { ui: { ...ui, pending: null, actor: null }, undo: true } : { ui }
   if (key.code === "KeyH") return { ui: { ...ui, reveal: true } }
   if (key.code === "Escape") return { ui: { ...ui, pending: null, marks: [], miss: false, actor: null, filter: null } }
   if (ui.pending) return pendingKey(ui, key, state)

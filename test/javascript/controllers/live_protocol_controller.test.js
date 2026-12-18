@@ -200,6 +200,46 @@ describe("LiveProtocolController numpad Enter", () => {
     })
   })
 
+  describe("with a claim tapped and then the speaker's seat", () => {
+    beforeEach(async () => {
+      await mount(events)
+      document.querySelector('[data-code="KeyO"]').click()
+      document.querySelector('[data-seat="9"]').click()
+      document.querySelector('[data-seat="1"]').click()
+    })
+
+    it("gives the claim back to the speaker", () => {
+      expect([controller.ui.actor, controller.ui.pending.type]).toEqual([null, "claim"])
+    })
+
+    it("names the speaker in the prompt", () => {
+      expect(document.querySelector(".lp-prompt .lp-by").textContent).toBe("pending.by 1 И1")
+    })
+
+    it("keeps the speech", () => {
+      expect(controller.state.speaker).toBe(1)
+    })
+  })
+
+  describe("with a claim tapped by mistake", () => {
+    beforeEach(async () => {
+      await mount(events)
+      document.querySelector('[data-code="KeyO"]').click()
+    })
+
+    it("cancels it with the Esc button", () => {
+      document.querySelector('.lp-prompt [data-code="Escape"]').click()
+
+      expect(controller.ui.pending).toBeNull()
+    })
+
+    it("saves nothing on a tap of a locked speech button", () => {
+      document.querySelector('.lp-actions:not(.lp-prompt *) [data-code="KeyS"]').click()
+
+      expect([controller.events.length, controller.ui.pending.type]).toEqual([events.length, "claim"])
+    })
+  })
+
   describe("with a move tapped, then A, its player's seat and a target", () => {
     beforeEach(async () => {
       await mount(events)

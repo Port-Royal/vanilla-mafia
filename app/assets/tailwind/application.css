@@ -139,6 +139,7 @@
   .lp-actions { @apply grid gap-1.5; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .lp-act { @apply flex min-h-10 items-center gap-2 rounded border border-gray-300 bg-gray-50 px-2 py-1 text-left; }
   .lp-act:hover { @apply border-maroon; }
+  .lp-act:disabled { @apply pointer-events-none opacity-40; }
   .lp-act--big, .lp-act--on { @apply border-maroon bg-maroon font-semibold text-white; }
   .lp-key { @apply inline-grid h-5 min-w-5 flex-none place-items-center rounded border border-current px-1 font-mono text-xs font-semibold opacity-75; }
   .lp-prompt { @apply rounded p-3; background: #f6e3e4; }
