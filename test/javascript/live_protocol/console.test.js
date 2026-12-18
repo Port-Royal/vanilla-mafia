@@ -251,7 +251,15 @@ describe("a claim", () => {
   it("waits for a role", () => {
     const opened = press(emptyUi(), speech(), "KeyO").ui
 
-    expect([opened.pending.mode, handleKey(opened, speech(), key("Digit5"))]).toEqual(["role", { ui: opened }])
+    expect([opened.pending.mode, handleKey(opened, speech(), key("KeyJ"))]).toEqual(["role", { ui: opened }])
+  })
+
+  it("a number before the role names the player who claims", () => {
+    expect(press(emptyUi(), speech(), "KeyO", "Digit9", "KeyD").action).toEqual({ type: "claim", role: "don", actor: 9 })
+  })
+
+  it("keeps the claim open once its player is named", () => {
+    expect(press(emptyUi(), speech(), "KeyO", "Digit9").ui.pending).toEqual({ type: "claim", mode: "role", seats: [] })
   })
 
   it("Enter closes it", () => {
@@ -339,6 +347,99 @@ describe("a shown check", () => {
     const done = press(emptyUi(), speech(), "KeyP", "Enter")
 
     expect([done.action, done.ui.pending]).toEqual([undefined, null])
+  })
+})
+
+describe("a move typed first and its player named after", () => {
+  const removed = () => session([{ type: "finish_deal" }, { type: "assign_roles", seats: [1, 3, 4, 2] }, { type: "remove_player", seats: [9] }])
+
+  it("A in a move waits for its player", () => {
+    expect(press(emptyUi(), speech(), "KeyS", "KeyA").ui.pending).toEqual({ type: "suspect", mode: "multi", seats: [], actorPick: true })
+  })
+
+  it("A again stops waiting", () => {
+    expect(press(emptyUi(), speech(), "KeyS", "KeyA", "KeyA").ui.pending).toEqual({ type: "suspect", mode: "multi", seats: [] })
+  })
+
+  it.each([["KeyS", "suspect"], ["KeyR", "red"], ["KeyT", "team"], ["KeyC", "check_request"]])("%s, A and a number give the move to that player", (code, type) => {
+    expect(press(emptyUi(), speech(), code, "KeyA", "Digit9", "Digit7", "Enter").action).toEqual({ type, seats: [7], actor: 9 })
+  })
+
+  it("takes the number after A as the player, not a target", () => {
+    const { ui } = press(emptyUi(), speech(), "KeyS", "Digit3", "KeyA", "Digit9")
+
+    expect([ui.actor, ui.pending]).toEqual([9, { type: "suspect", mode: "multi", seats: [3] }])
+  })
+
+  it("the speaker's seat gives the move back to the speaker", () => {
+    expect(press(emptyUi(), speech(), "KeyS", "KeyA", "Digit9", "KeyA", `Digit${speech().speaker}`).ui.actor).toBeNull()
+  })
+
+  it("the same number again gives the move back to the speaker", () => {
+    expect(press(emptyUi(), speech(), "KeyS", "KeyA", "Digit9", "KeyA", "Digit9").ui.actor).toBeNull()
+  })
+
+  it("another number replaces the player", () => {
+    expect(press(emptyUi(), speech(), "KeyS", "KeyA", "Digit9", "KeyA", "Digit2").ui.actor).toBe(2)
+  })
+
+  it("names a player already among the seats of a list", () => {
+    expect(press(emptyUi(), speech(), "KeyT", "Digit9", "KeyA", "Digit9", "Enter").action).toEqual({ type: "team", seats: [9], actor: 9 })
+  })
+
+  it("names the player of a shown check before its seats", () => {
+    expect(press(emptyUi(), speech(), "KeyP", "KeyA", "Digit9", "Digit5", "KeyR", "Enter").action)
+      .toEqual({ type: "shown_check", checks: [{ seat: 5, result: "red" }], actor: 9 })
+  })
+
+  it("names the player of a shown check after its seats", () => {
+    expect(press(emptyUi(), speech(), "KeyP", "Digit5", "KeyR", "KeyA", "Digit9", "Enter").action.actor).toBe(9)
+  })
+
+  it("lets the speaker be a shown seat of another player", () => {
+    expect(press(emptyUi(), speech(), "KeyP", "KeyA", "Digit9", `Digit${speech().speaker}`, "KeyR", "Enter").action.checks)
+      .toEqual([{ seat: speech().speaker, result: "red" }])
+  })
+
+  it("hints at a player whose check is already shown", () => {
+    const opened = press(emptyUi(), speech(), "KeyP", "Digit5", "KeyR", "KeyA").ui
+
+    expect(handleKey(opened, speech(), key("Digit5"))).toEqual({ ui: opened, hint: "own_check" })
+  })
+
+  it("hints at a player whose check waits for a result", () => {
+    const opened = press(emptyUi(), speech(), "KeyP", "Digit5", "KeyA").ui
+
+    expect(handleKey(opened, speech(), key("Digit5"))).toEqual({ ui: opened, hint: "own_check" })
+  })
+
+  it("hints at a player who left the table", () => {
+    const opened = press(emptyUi(), removed(), "KeyO").ui
+
+    expect(handleKey(opened, removed(), key("Digit9"))).toEqual({ ui: opened, hint: "not_alive" })
+  })
+
+  it("hints at an empty seat", () => {
+    const state = { ...replay(players.slice(0, 5), []), stage: "speech", speaker: 1 }
+    const opened = press(emptyUi(), state, "KeyS", "KeyA").ui
+
+    expect(handleKey(opened, state, key("Digit9"))).toEqual({ ui: opened, hint: "seat_empty" })
+  })
+
+  it("keeps A for its own choice while a nomination is typed", () => {
+    const opened = press(emptyUi(), speech(), "KeyN").ui
+
+    expect(handleKey(opened, speech(), key("KeyA"))).toEqual({ ui: opened })
+  })
+
+  it("Esc forgets the player with the move", () => {
+    const { ui } = press(emptyUi(), speech(), "KeyO", "Digit9", "Escape")
+
+    expect([ui.actor, ui.pending]).toEqual([null, null])
+  })
+
+  it("clears the player once the move is saved", () => {
+    expect(press(emptyUi(), speech(), "KeyO", "Digit9", "KeyS").ui.actor).toBeNull()
   })
 })
 

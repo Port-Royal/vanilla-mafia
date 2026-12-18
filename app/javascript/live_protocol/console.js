@@ -14,7 +14,7 @@ const OTHER_COLOR = { red: "black", black: "red" }
 const CLAIM_KEYS = { KeyS: "sheriff", KeyD: "don" }
 const SHOWN_RESULT_KEYS = { KeyR: "red", KeyM: "black", KeyS: "sheriff", KeyN: "not_sheriff" }
 // Moves another player can make on the speech. The rest stay the speaker's.
-const ACTOR_MOVES = [...Object.values(SPEECH_MULTI), "claim", "shown_check"]
+export const ACTOR_MOVES = [...Object.values(SPEECH_MULTI), "claim", "shown_check"]
 
 const emptyWill = () => ({ text: "", sheriff: null, wheel: null, red: [], black: [] })
 
@@ -95,6 +95,30 @@ function checksKey(ui, key, state) {
 
 const PENDING_MODES = { actor: actorKey, role: roleKey, checks: checksKey }
 
+// A seat named as the player of the move being typed. A seat already shown in the check cannot show
+// it; the speaker's seat, or the same seat again, gives the move back to the speaker.
+function pickActor(ui, seat, state) {
+  const { actorPick: _waiting, ...pending } = ui.pending
+  const refusal = seatRefusal(state, seat)
+  if (refusal) return { ui, hint: refusal }
+  if (pending.mode === "checks" && pending.seats.includes(seat)) return { ui, hint: "own_check" }
+  const actor = seat === state.speaker || seat === ui.actor ? null : seat
+  return { ui: { ...ui, pending, actor } }
+}
+
+// The move comes first and its player after: A waits for the player's seat. A claim has no seats of
+// its own, so any number there names the player at once.
+function actorMoveKey(ui, key, state) {
+  const { pending } = ui
+  if (key.code === "KeyA") {
+    const { actorPick, ...rest } = pending
+    return { ui: { ...ui, pending: actorPick ? rest : { ...rest, actorPick: true } } }
+  }
+  const seat = digitOf(key.code)
+  if (seat !== null && (pending.actorPick || pending.mode === "role")) return pickActor(ui, seat, state)
+  return null
+}
+
 // A seat is red or black, never both: listing it in one colour takes it out of the other.
 function setWill(ui, part, value) {
   const will = { ...ui.will, [part]: value }
@@ -127,6 +151,8 @@ const willWritten = (will) => Boolean(will.text.trim() || will.sheriff || will.w
 function pendingKey(ui, key, state) {
   const { pending } = ui
   if (pending.will) return willPartKey(ui, key, state)
+  const actorMove = ACTOR_MOVES.includes(pending.type) && actorMoveKey(ui, key, state)
+  if (actorMove) return actorMove
   if (PENDING_MODES[pending.mode]) return PENDING_MODES[pending.mode](ui, key, state)
   const seat = digitOf(key.code)
   if (seat !== null) {
