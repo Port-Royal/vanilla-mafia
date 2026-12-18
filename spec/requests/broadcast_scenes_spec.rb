@@ -10,17 +10,7 @@ RSpec.describe "Broadcast scenes" do
   # OBS shows whatever a missing scene answers: the site's 404 page, as production renders it, rather than an empty body
   # that leaves the browser to draw its own error.
   shared_examples "the site's not found page" do
-    around do |example|
-      env = Rails.application.env_config
-      original_show = env["action_dispatch.show_exceptions"]
-      original_local = env["action_dispatch.show_detailed_exceptions"]
-      env["action_dispatch.show_exceptions"] = :all
-      env["action_dispatch.show_detailed_exceptions"] = false
-      example.run
-    ensure
-      env["action_dispatch.show_exceptions"] = original_show
-      env["action_dispatch.show_detailed_exceptions"] = original_local
-    end
+    include_context "with production error pages"
 
     before { get path }
 
@@ -28,9 +18,13 @@ RSpec.describe "Broadcast scenes" do
     it { expect(response.media_type).to eq("text/html") }
     it { expect(response.parsed_body.at_css("main#site-main #error-page h1").text).to eq(I18n.t("errors.404.title")) }
 
+    # The site's error pages carry no policy of their own yet; the scene's sandbox must not follow them.
     it "renders it as a page of the site, outside the scene sandbox" do
-      expect(csp.to_s).not_to include("sandbox")
+      expect(csp).to be_nil
     end
+
+    # An OBS source keeps the page it opened: once the scene is uploaded, the 404 page turns into the scene by itself.
+    it { expect(response.parsed_body.at_css('head meta[http-equiv="refresh"]')["content"]).to eq("30") }
   end
 
   describe "GET /broadcast/:scene" do

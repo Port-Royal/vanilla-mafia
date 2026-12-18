@@ -39,7 +39,7 @@ RSpec.describe DefaultBroadcastStyles do
     end
 
     context "when run a second time" do
-      before do
+      before_all do
         described_class.call
         described_class.call
       end
@@ -77,14 +77,24 @@ RSpec.describe DefaultBroadcastStyles do
       it { expect { described_class.call }.to raise_error(ActiveRecord::RecordInvalid) }
     end
 
-    context "when the saved settings no longer pass validation" do
+    # The rows would otherwise be saved without their files, and a run after the failure would skip them as there.
+    context "when the storage fails while the files are uploaded" do
+      let(:uploads) { [] }
+
       before do
-        settings = create(:broadcast_setting)
-        settings.logo.attach(io: StringIO.new("text"), filename: "logo.txt", content_type: "text/plain")
-        settings.save!(validate: false)
+        service = ActiveStorage::Blob.service
+        allow(service).to receive(:upload).and_wrap_original do |original, *args, **options|
+          uploads << args.first
+          raise Errno::ENOSPC if uploads.size > 12
+
+          original.call(*args, **options)
+        end
       end
 
-      it { expect { described_class.call }.to raise_error(ActiveRecord::RecordInvalid) }
+      it "saves no style at all" do
+        expect { described_class.call }.to raise_error(Errno::ENOSPC)
+        expect(BroadcastStyle.count).to eq(0)
+      end
     end
 
     context "when the admin already made another style the default" do
@@ -106,16 +116,17 @@ RSpec.describe DefaultBroadcastStyles do
       it { expect(BroadcastStyle.fallback_style.slug).to eq("classic") }
     end
 
-    context "when the settings are saved without a style on air" do
+    # Whoever saved the settings chose what they hold, an empty style or club name included; seeding again must not undo it.
+    context "when the settings are already saved" do
       let_it_be(:saved) { create(:broadcast_setting, club_name: "Vanilla", city: "") }
 
       before { described_class.call }
 
       it { expect(BroadcastSetting.count).to eq(1) }
-      it { expect(settings.active_style.slug).to eq("winter") }
+      it { expect(settings.active_style).to be_nil }
 
-      it "fills only the club details nobody entered" do
-        expect(settings.attributes.slice(*club.keys)).to eq(club.merge("club_name" => "Vanilla"))
+      it "leaves the club details as they were saved" do
+        expect(settings.attributes.slice(*club.keys)).to eq("club_name" => "Vanilla", "city" => "", "telegram" => nil, "season_line" => nil)
       end
     end
   end

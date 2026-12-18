@@ -13,6 +13,17 @@ RSpec.describe CreateDefaultBroadcastStyles do
     it { expect(BroadcastSetting.current.active_style.slug).to eq("winter") }
   end
 
+  context "when the storage fails while the files are uploaded" do
+    before do
+      allow(ActiveStorage::Blob.service).to receive(:upload).and_raise(Errno::ENOSPC)
+    end
+
+    it "leaves no style without its files" do
+      expect { ActiveRecord::Migration.suppress_messages { migration.migrate(:up) } }.to raise_error(Errno::ENOSPC)
+      expect(BroadcastStyle.count).to eq(0)
+    end
+  end
+
   describe "#down" do
     before do
       ActiveRecord::Migration.suppress_messages do
