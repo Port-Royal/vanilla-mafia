@@ -190,6 +190,9 @@ RSpec.describe "Competition page" do
     # The season's standings, then one per finished child for its winner.
     it { expect(standings_queries).to eq(2) }
 
+    # The header counts the games the service has already loaded.
+    it { expect(sql.grep(/SELECT COUNT\(\*\) FROM "games"/)).to be_empty }
+
     describe "header" do
       it { expect(crumbs).to be_nil }
       it { expect(header.at_css("h1.font-serif").text.strip).to eq("Season 6") }
@@ -300,13 +303,20 @@ RSpec.describe "Competition page" do
       let_it_be(:spring) { create(:competition, :season) }
       let_it_be(:spring_series) { create(:competition, :series, parent: spring) }
       let_it_be(:spring_game) { create(:game, competition: spring_series, game_number: 1, result: "peace_victory") }
+      let_it_be(:autumn) { create(:competition, :season) }
+      let_it_be(:autumn_series) { create(:competition, :series, parent: autumn) }
+      let_it_be(:autumn_game) { create(:game, competition: autumn_series, game_number: 1, result: "mafia_victory") }
       let(:queries_for) { ->(shown) { queries_during { get competition_path(slug: shown.slug) }.size } }
 
-      # Each winner is a player of their own, so a lazy load per card would be a fresh query, never a cache hit.
-      before_all { create(:game_participation, game: spring_game, player: create(:player), role: roles.fetch("peace"), plus: 1) }
+      # Cached queries are left out of the count, so a lazy player load would cost one query per distinct player: one
+      # for spring's single card, four for autumn's.
+      before_all do
+        create(:game_participation, game: spring_game, player: create(:player), role: roles.fetch("peace"), plus: 1)
+        roles.each_value { |role| create(:game_participation, game: autumn_game, player: create(:player), role:, plus: 1) }
+      end
 
       it "loads the players of every card at once" do
-        expect(queries_for.(winter)).to eq(queries_for.(spring))
+        expect(queries_for.(autumn)).to eq(queries_for.(spring))
       end
     end
   end
@@ -357,7 +367,11 @@ RSpec.describe "Competition page" do
   end
 
   describe "a leaf competition" do
-    before { get competition_path(slug: finished_series.slug) }
+    before do
+      ActiveSupport::Notifications.subscribed(record_sql, "sql.active_record") { get competition_path(slug: finished_series.slug) }
+    end
+
+    it { expect(sql.grep(/SELECT COUNT\(\*\) FROM "games"/)).to be_empty }
 
     describe "header" do
       it { expect(crumbs.css("a").map { |a| a["href"] }).to eq([ competition_path(slug: season.slug) ]) }

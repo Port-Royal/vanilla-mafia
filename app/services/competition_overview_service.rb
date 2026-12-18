@@ -34,10 +34,11 @@ class CompetitionOverviewService
     @subtree_ids ||= @competition.subtree_ids
   end
 
-  # The games and cards of the whole subtree feed the nominations; the page shows no role icons, so only the players
-  # are loaded with the cards.
+  # The games and cards of the whole subtree feed the nominations. They read only each card's role_code, so only the
+  # players are loaded with the cards.
   def parent_result
-    games = Game.where(competition_id: subtree_ids).ordered.to_a
+    subtree_games = Game.where(competition_id: subtree_ids)
+    games = subtree_games.ordered.to_a
     games_by_competition_id = games.group_by(&:competition_id)
     games_by_child = children.index_with { |child| games_by_competition_id.fetch(child.id, []) }
 
@@ -46,14 +47,15 @@ class CompetitionOverviewService
       games_by_child: games_by_child,
       players: Player.with_aggregated_stats.where(games: { competition_id: subtree_ids }).ranked,
       games: games,
-      participations_by_player: GameParticipation.where(game: games).includes(:player).group_by(&:player),
+      participations_by_player: GameParticipation.where(game: subtree_games).includes(:player).group_by(&:player),
       players_sorted: [],
       news: news_for_competition
     )
   end
 
   def leaf_result
-    games = Game.where(competition: @competition).ordered
+    # Loaded here, so the header can count them without a query of its own.
+    games = Game.where(competition: @competition).ordered.load
     participations_by_player = GameParticipation.where(game: games).includes(:player, :role).group_by(&:player)
     players_sorted = participations_by_player.keys.sort_by do |p|
       CompetitionRanking.leaf_sort_key(p.id, participations_by_player[p].sum(&:total))
