@@ -85,7 +85,9 @@ RSpec.describe CompetitionOverviewService do
       # The league rules themselves are covered by the CompetitionNominations and request specs; here the cards come
       # from a game two levels below the parent, which its child's row does not list.
       describe "nominations over a deeper subtree" do
-        let_it_be(:roles) { %w[peace mafia sheriff don].index_with { |code| create(:role, code:) } }
+        let_it_be(:roles) do
+          %w[peace don].index_with { |code| create(:role, code:) }.merge("mafia" => mafia, "sheriff" => sheriff)
+        end
         let_it_be(:tournament) { create(:competition, :tournament) }
         let_it_be(:first_round) { create(:competition, :round, parent: tournament, position: 1) }
         let_it_be(:second_round) { create(:competition, :round, parent: tournament, position: 2) }

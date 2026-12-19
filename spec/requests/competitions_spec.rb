@@ -204,7 +204,8 @@ RSpec.describe "Competition page" do
       it { expect(meta.text.squish).to include("3 серии · 3 игры · 4 игрока") }
     end
 
-    it { expect(sections).to eq(%w[competition-rating competition-children]) }
+    # Both finished games have a winner and known roles, so the season's titles are shown.
+    it { expect(sections).to eq(%w[competition-rating competition-nominations competition-children]) }
 
     describe "rating" do
       let(:medal) { ->(name) { rating_row.(name).at_css(".vm-medal") } }
@@ -259,7 +260,7 @@ RSpec.describe "Competition page" do
     context "with news" do
       let_it_be(:article) { create(:news, :published, title: "Season recap", competition: season) }
 
-      it { expect(sections).to eq(%w[competition-rating competition-children competition-news]) }
+      it { expect(sections).to eq(%w[competition-rating competition-nominations competition-children competition-news]) }
       it { expect(news.at_css(".vm-label").text).to eq(I18n.t("competitions.redesign.news")) }
       it { expect(news.at_css("h3 > a[href='#{news_path(article)}']").text).to eq("Season recap") }
       it { expect(news.at_css("a[href='#{news_index_path}']")).to be_nil }
@@ -270,7 +271,9 @@ RSpec.describe "Competition page" do
     let(:nominations) { document.at_css("#competition-nominations") }
     let(:nomination_row) { ->(title) { nominations.at_css("tr[data-nomination='#{title}']") } }
 
-    let_it_be(:roles) { %w[peace mafia sheriff don].index_with { |code| create(:role, code:) } }
+    let_it_be(:roles) do
+      %w[sheriff don].index_with { |code| create(:role, code:) }.merge("peace" => peace, "mafia" => mafia)
+    end
     let_it_be(:winter) { create(:competition, :season, name: "Сезон 6 зимний") }
     let_it_be(:first_series) { create(:competition, :series, parent: winter, position: 1) }
     let_it_be(:second_series) { create(:competition, :series, parent: winter, position: 2) }
@@ -325,7 +328,6 @@ RSpec.describe "Competition page" do
   end
 
   describe "a parent whose only game is in progress" do
-    let_it_be(:peace) { create(:role, code: "peace") }
     let_it_be(:fresh_season) { create(:competition, :season) }
     let_it_be(:fresh_series) { create(:competition, :series, parent: fresh_season) }
     let_it_be(:fresh_game) { create(:game, competition: fresh_series, game_number: 1, result: "in_progress") }
