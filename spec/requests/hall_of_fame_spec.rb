@@ -51,7 +51,7 @@ RSpec.describe "Hall of fame" do
 
     before { get hall_path }
 
-    it "shows one card per awarded player, most awards first" do
+    it "shows one card per awarded player, the latest season's winners first" do
       expect(cards.map { |c| c["data-player-card"] }).to eq([ finch.id.to_s, remy.id.to_s ])
     end
 
@@ -172,6 +172,36 @@ RSpec.describe "Hall of fame" do
 
     it "shows no coming soon note" do
       expect(document.at_css("#hall-empty")).to be_nil
+    end
+  end
+
+  context "when awards have tiers" do
+    let_it_be(:gold) { create(:award, title: "Чемпион", tier: :gold, position: 1) }
+    let_it_be(:silver) { create(:award, title: "Финалист", tier: :silver, position: 2) }
+    let_it_be(:regular) { create(:award, title: "Лучший шериф", position: 1) }
+    let_it_be(:collector) { create(:player, name: "Коллекционер") }
+    let_it_be(:old_champion) { create(:player, name: "Прошлый чемпион") }
+    let_it_be(:new_champion) { create(:player, name: "Новый чемпион") }
+    let_it_be(:finalist) { create(:player, name: "Финалист") }
+    let_it_be(:new_series) { create(:competition, :series, name: "Серия 1", parent: new_season, started_on: Date.new(2022, 3, 1)) }
+
+    before_all do
+      create(:player_award, player: collector, award: regular, competition: new_season)
+      create(:player_award, player: collector, award: silver, competition: old_season)
+      create(:player_award, player: old_champion, award: gold, competition: old_season)
+      create(:player_award, player: new_champion, award: gold, competition: new_series)
+      create(:player_award, player: finalist, award: silver, competition: new_season)
+    end
+
+    before { get hall_path }
+
+    it "puts gold holders first, the latest season's first, then silver, then regular holders" do
+      expect(cards.map { |c| c["data-player-card"] })
+        .to eq([ new_champion, old_champion, finalist, collector ].map { |player| player.id.to_s })
+    end
+
+    it "shows a player's badges by tier" do
+      expect(badge_titles.(collector)).to eq([ "Финалист", "Лучший шериф" ])
     end
   end
 end

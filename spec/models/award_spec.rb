@@ -7,7 +7,42 @@ RSpec.describe Award, type: :model do
   end
 
   describe 'validations' do
+    subject { build(:award, position: 1) }
+
     it { is_expected.to validate_presence_of(:title) }
+    it { is_expected.to validate_uniqueness_of(:position).scoped_to(:tier).allow_nil }
+  end
+
+  describe 'position within a tier' do
+    let_it_be(:gold) { create(:award, tier: :gold, position: 1) }
+
+    it 'refuses a second award at the same place of the same tier' do
+      expect(build(:award, tier: :gold, position: 1)).not_to be_valid
+    end
+
+    it 'allows the same place in another tier' do
+      expect(build(:award, tier: :silver, position: 1)).to be_valid
+    end
+
+    it 'allows any number of unplaced awards' do
+      create(:award, tier: :gold)
+      expect(build(:award, tier: :gold)).to be_valid
+    end
+  end
+
+  describe 'tier' do
+    it do
+      expect(subject).to define_enum_for(:tier).with_values(gold: 0, silver: 1, regular: 2)
+        .backed_by_column_of_type(:integer).validating
+    end
+
+    it 'makes a new award regular' do
+      expect(described_class.new).to be_regular
+    end
+
+    it 'lists the tiers gold first, so the hall of fame can rank by the stored number' do
+      expect(described_class.tiers.keys).to eq(%w[gold silver regular])
+    end
   end
 
   describe "icon attachment" do

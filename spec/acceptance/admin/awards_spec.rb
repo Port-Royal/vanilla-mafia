@@ -26,13 +26,22 @@ RSpec.describe "Admin Awards CRUD" do
   end
 
   describe "show" do
-    let_it_be(:award) { create(:award, title: "Лучший стратег", description: "За стратегическое мышление", staff: true, position: 3) }
+    let_it_be(:award) do
+      create(:award, title: "Лучший стратег", description: "За стратегическое мышление", staff: true, position: 3,
+                     tier: :silver)
+    end
 
     it "displays award details" do
       visit "/avo/resources/awards/#{award.id}"
 
       expect(page).to have_content("Лучший стратег")
       expect(page).to have_content("За стратегическое мышление")
+    end
+
+    it "names the tier" do
+      visit "/avo/resources/awards/#{award.id}"
+
+      expect(page).to have_content("Серебряная")
     end
 
     context "when the award has an icon" do
@@ -53,10 +62,11 @@ RSpec.describe "Admin Awards CRUD" do
       fill_in Award.human_attribute_name(:description), with: "Описание награды"
       check Award.human_attribute_name(:staff)
       fill_in Award.human_attribute_name(:position), with: "2"
+      select "Золотая", from: Award.human_attribute_name(:tier)
       click_on "Сохранить"
 
       expect(Award.find_by(title: "Новая награда")).to have_attributes(
-        description: "Описание награды", staff: true, position: 2
+        description: "Описание награды", staff: true, position: 2, tier: "gold"
       )
     end
   end

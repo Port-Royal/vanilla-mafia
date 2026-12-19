@@ -137,6 +137,15 @@ en:
         status: "Status"
         published_at: "Published at"
         game_id: "Game"
+      award:
+        title: "Title"
+        description: "Description"
+        staff: "Organizers'"
+        tier: "Tier"
+        tiers:
+          gold: "Gold"
+          silver: "Silver"
+          regular: "Regular"
     errors:
       models:
         broadcast_style:

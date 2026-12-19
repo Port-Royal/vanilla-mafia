@@ -359,6 +359,106 @@ RSpec.describe Competition, type: :model do
     end
   end
 
+  describe '#season' do
+    context 'when it is a season' do
+      let_it_be(:season) { create(:competition, :season) }
+
+      it 'returns itself' do
+        expect(season.season).to eq(season)
+      end
+    end
+
+    context 'when it is a season under another competition' do
+      let_it_be(:league) { create(:competition, :tournament) }
+      let_it_be(:season) { create(:competition, :season, parent: league) }
+
+      it 'returns itself, not the root' do
+        expect(season.season).to eq(season)
+      end
+    end
+
+    context 'when it is a stage under a season' do
+      let_it_be(:league) { create(:competition, :tournament) }
+      let_it_be(:season) { create(:competition, :season, parent: league) }
+      let_it_be(:series) { create(:competition, :series, parent: season) }
+      let_it_be(:round) { create(:competition, :round, parent: series) }
+
+      it 'returns the nearest season above it, not the root' do
+        expect(round.season).to eq(season)
+      end
+    end
+
+    context 'when no season is above it' do
+      let_it_be(:tournament) { create(:competition, :tournament) }
+      let_it_be(:round) { create(:competition, :round, parent: tournament) }
+
+      it 'falls back to the root' do
+        expect(round.season).to eq(tournament)
+      end
+    end
+
+    context 'when it is a standalone series' do
+      let_it_be(:series) { create(:competition, :series) }
+
+      it 'returns itself' do
+        expect(series.season).to eq(series)
+      end
+    end
+  end
+
+  describe '.seasons_by_id' do
+    include SqlQueries
+
+    let_it_be(:season) { create(:competition, :season) }
+    let_it_be(:series) { create(:competition, :series, parent: season) }
+    let_it_be(:round) { create(:competition, :round, parent: series) }
+    let_it_be(:other_season) { create(:competition, :season) }
+    let_it_be(:unasked) { create(:competition, :series, parent: other_season) }
+    let_it_be(:tournament) { create(:competition, :tournament) }
+    let_it_be(:tournament_round) { create(:competition, :round, parent: tournament) }
+    let_it_be(:ids) { [ round.id, series.id, other_season.id, tournament_round.id ] }
+    let(:seasons) { described_class.seasons_by_id(ids) }
+    let(:loaded) { [] }
+    let(:count_loaded) { ->(*, payload) { loaded << payload[:record_count] if payload[:class_name] == "Competition" } }
+
+    it 'maps every id asked for to its season, or to its root when no season is above it' do
+      expect(seasons).to eq(round.id => season, series.id => season, other_season.id => other_season,
+                            tournament_round.id => tournament)
+    end
+
+    it 'loads the trees in one query' do
+      expect(queries_during { seasons.values.map(&:started_on) }.size).to eq(1)
+    end
+
+    it 'ignores repeated, nil and unknown ids' do
+      expect(described_class.seasons_by_id([ series.id, series.id, nil, unasked.id + 1000 ])).to eq(series.id => season)
+    end
+
+    it 'loads only the trees asked for' do
+      ActiveSupport::Notifications.subscribed(count_loaded, "instantiation.active_record") { seasons }
+      expect(loaded.sum).to eq(6)
+    end
+
+    context 'when no ids are given' do
+      it 'returns an empty hash' do
+        expect(described_class.seasons_by_id([])).to eq({})
+      end
+    end
+
+    context 'when rows were saved in a loop' do
+      let_it_be(:looped) { create(:competition, :tournament) }
+      let_it_be(:looped_series) { create(:competition, :series, parent: looped) }
+      let_it_be(:looped_round) { create(:competition, :round, parent: looped_series) }
+
+      before_all { looped.update_column(:parent_id, looped_series.id) }
+
+      it 'falls back to the same root as #root does' do
+        expect(Timeout.timeout(5) { described_class.seasons_by_id([ looped_round.id, looped_series.id ]) })
+          .to eq(looped_round.id => looped, looped_series.id => looped)
+      end
+    end
+  end
+
   describe '#subtree_ids' do
     context 'when competition has no children' do
       let_it_be(:leaf) { create(:competition) }

@@ -28,6 +28,25 @@ class Competition < ApplicationRecord
 
   before_validation :generate_slug, if: -> { slug.blank? && name.present? }
 
+  # The season of each given competition (see #season), by id. The competitions and all their parents come in one
+  # query and are linked in memory, so #season walks them without a query per level.
+  def self.seasons_by_id(ids)
+    tree = unscoped.with_recursive(ancestry: ancestry_sql(ids)).where("competitions.id IN (SELECT id FROM ancestry)")
+      .index_by(&:id)
+    ActiveRecord::Associations::Preloader.new(records: tree.values, associations: :parent,
+                                              available_records: tree.values).call
+    ids.filter_map { |id| tree[id] }.to_h { |competition| [ competition.id, competition.season ] }
+  end
+
+  # The given ids and every parent above them. UNION (not UNION ALL, which Rails' array form of with_recursive builds)
+  # drops rows already found, so a loop in saved rows ends the walk.
+  def self.ancestry_sql(ids)
+    seed = unscoped.where(id: ids).select(:id, :parent_id)
+    step = unscoped.joins("INNER JOIN ancestry ON competitions.id = ancestry.parent_id").select(:id, :parent_id)
+    Arel.sql("? UNION ?", seed.arel.ast, step.arel.ast)
+  end
+  private_class_method :ancestry_sql
+
   def to_param
     slug
   end
@@ -50,6 +69,12 @@ class Competition < ApplicationRecord
 
   def ancestors
     parent_chain.reverse
+  end
+
+  # The season this competition belongs to: itself or the nearest season above it. A competition with no season above
+  # it, such as a standalone tournament or series, stands as its own tree's season, so it falls back to the root.
+  def season
+    [ self, *parent_chain ].find(&:season?) || root
   end
 
   def subtree_ids
