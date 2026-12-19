@@ -40,15 +40,19 @@ class Player < ApplicationRecord
 
   # Judges pick the regulars from the top of the suggestion list; players gone for a long time sink to the bottom.
   # The last game date is a correlated subquery rather than a join with GROUP BY, so the scope combines with the
-  # grouped stats scopes. Every game counts, in-progress ones too, since sitting at the table today is the freshest
-  # sign of a regular. MAX skips games with no date, so a player whose games are all undated sorts with those who
-  # never played. Names are unique, which makes them a stable tie-breaker.
+  # grouped stats scopes. Games up to today count, in-progress ones too, since sitting at the table today is the
+  # freshest sign of a regular; a game booked for a later day would pin its players to the top before they play, so
+  # it waits for its date. MAX skips games with no date, so a player without a past dated game sorts with those who
+  # never played. Names are unique, which makes them a stable tie-breaker. The order is built from Arel nodes, not a
+  # raw string, so the relation stays reversible for `last` and `reverse_order`.
   scope :by_last_game, -> {
+    games = Game.arel_table
     last_played_on = GameParticipation.joins(:game)
-      .where("game_participations.player_id = players.id")
-      .select("MAX(games.played_on)")
+      .where(GameParticipation.arel_table[:player_id].eq(arel_table[:id]))
+      .where(games[:played_on].lteq(Date.current))
+      .select(games[:played_on].maximum)
 
-    order(Arel.sql("(#{last_played_on.to_sql}) DESC NULLS LAST"), :name)
+    order(Arel::Nodes::Grouping.new(last_played_on.arel).desc.nulls_last, :name)
   }
 
   scope :ranked, -> {

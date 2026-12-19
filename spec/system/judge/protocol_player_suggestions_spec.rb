@@ -65,18 +65,19 @@ RSpec.describe "Protocol editor player suggestions" do
   context "when the matching players last played on different days" do
     let_it_be(:competition) { create(:competition, :series) }
     let_it_be(:old_regular) { create(:player, name: "Ваня") }
+    let_it_be(:recent_regular) { create(:player, name: "Вероника") }
 
-    let(:suggested_names) { seat_one_menu.all("[data-player-select-target='option']", count: 2).map(&:text) }
+    let(:suggested_names) { seat_one_menu.all("[data-player-select-target='option']", count: 3).map(&:text) }
 
     before_all do
       create(:game_participation, player: old_regular, game: create(:game, competition:, played_on: Date.new(2026, 3, 1)))
-      create(:game_participation, player: players.last, game: create(:game, competition:, played_on: Date.new(2026, 12, 1)))
+      create(:game_participation, player: recent_regular, game: create(:game, competition:, played_on: Date.new(2026, 12, 1)))
     end
 
     before { seat_one.fill_in(with: "в") }
 
-    it "keeps the most recent player first" do
-      expect(suggested_names).to eq(%w[Волк Ваня])
+    it "keeps the most recent player first and the one who never played last" do
+      expect(suggested_names).to eq(%w[Вероника Ваня Волк])
     end
   end
 
