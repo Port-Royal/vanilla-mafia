@@ -7,6 +7,7 @@ class Judge::ProtocolsController < ApplicationController
     @in_progress_games = Game.in_progress.includes(:competition, game_writer: { user: :player }).ordered.load
     @pagy, finished_games = pagy(Game.finished.includes(:competition).order(newest_first))
     @finished_games = finished_games.load
+    @paper_game_ids = PaperProtocol.available_ids(@finished_games)
   end
 
   def new

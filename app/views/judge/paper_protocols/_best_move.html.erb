@@ -1,0 +1,5 @@
+<% seats = best_move ? best_move.seats : [] %>
+<span class="paper-best-move-seats">
+  <% 3.times do |index| %><span class="paper-value paper-line"><%= seats[index] %></span><%= "," if index < 2 %><% end %>
+</span>
+<span class="paper-best-move-by"><%= t("paper_protocols.sheet.best_move_by") %> <span class="paper-value paper-line"><%= best_move.seat if best_move %></span></span>
