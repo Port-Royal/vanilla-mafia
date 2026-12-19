@@ -193,6 +193,9 @@ RSpec.describe "Competition page" do
     # The season's standings, then one per finished child for its winner.
     it { expect(standings_queries).to eq(2) }
 
+    # The header counts the games the service has already loaded.
+    it { expect(sql.grep(/SELECT COUNT\(\*\) FROM "games"/)).to be_empty }
+
     describe "header" do
       it { expect(crumbs).to be_nil }
       it { expect(header.at_css("h1.font-serif").text.strip).to eq("Season 6") }
@@ -201,7 +204,8 @@ RSpec.describe "Competition page" do
       it { expect(meta.text.squish).to include("3 серии · 3 игры · 4 игрока") }
     end
 
-    it { expect(sections).to eq(%w[competition-rating competition-children]) }
+    # Both finished games have a winner and known roles, so the season's titles are shown.
+    it { expect(sections).to eq(%w[competition-rating competition-nominations competition-children]) }
 
     describe "rating" do
       let(:medal) { ->(name) { rating_row.(name).at_css(".vm-medal") } }
@@ -256,11 +260,83 @@ RSpec.describe "Competition page" do
     context "with news" do
       let_it_be(:article) { create(:news, :published, title: "Season recap", competition: season) }
 
-      it { expect(sections).to eq(%w[competition-rating competition-children competition-news]) }
+      it { expect(sections).to eq(%w[competition-rating competition-nominations competition-children competition-news]) }
       it { expect(news.at_css(".vm-label").text).to eq(I18n.t("competitions.redesign.news")) }
       it { expect(news.at_css("h3 > a[href='#{news_path(article)}']").text).to eq("Season recap") }
       it { expect(news.at_css("a[href='#{news_index_path}']")).to be_nil }
     end
+  end
+
+  describe "a parent competition summary" do
+    let(:nominations) { document.at_css("#competition-nominations") }
+    let(:nomination_row) { ->(title) { nominations.at_css("tr[data-nomination='#{title}']") } }
+
+    let_it_be(:roles) do
+      %w[sheriff don].index_with { |code| create(:role, code:) }.merge("peace" => peace, "mafia" => mafia)
+    end
+    let_it_be(:winter) { create(:competition, :season, name: "Сезон 6 зимний") }
+    let_it_be(:first_series) { create(:competition, :series, parent: winter, position: 1) }
+    let_it_be(:second_series) { create(:competition, :series, parent: winter, position: 2) }
+    let_it_be(:town_game) { create(:game, competition: first_series, game_number: 1, result: "peace_victory") }
+    let_it_be(:mafia_game) { create(:game, competition: second_series, game_number: 2, result: "mafia_victory") }
+    let_it_be(:open_game) { create(:game, competition: second_series, game_number: 3, result: "in_progress") }
+    let_it_be(:atlant) { create(:player, name: "Атлант") }
+    let_it_be(:bars) { create(:player, name: "Барс") }
+
+    # Counted, Барс's open game would make them MVP and best red.
+    before_all do
+      { atlant => [ [ town_game, "peace", 2.5 ], [ mafia_game, "sheriff", 0.5 ] ],
+        bars => [ [ town_game, "mafia", 0.5 ], [ mafia_game, "don", 1.5 ], [ open_game, "peace", 5 ] ] }.each do |player, cards|
+        cards.each { |game, code, plus| create(:game_participation, game:, player:, role: roles.fetch(code), plus:) }
+      end
+    end
+
+    before { get competition_path(slug: winter.slug) }
+
+    it { expect(sections).to eq(%w[competition-rating competition-nominations competition-children]) }
+    it { expect(nominations.at_css("caption").text.strip).to eq(I18n.t("competitions.summary.nominations.title")) }
+    it { expect(nominations.css("tr").map { |tr| tr["data-nomination"] }).to eq(%w[mvp red black sheriff don]) }
+    it { expect(nomination_row.("mvp").text.squish).to eq("MVP Атлант +2") }
+    it { expect(nomination_row.("red").text.squish).to eq("Лучший красный Атлант +1.5") }
+    it { expect(nomination_row.("black").text.squish).to eq("Лучший чёрный Барс +0.5") }
+    it { expect(nomination_row.("sheriff").text.squish).to eq("Лучший шериф Атлант +0.5") }
+    it { expect(nomination_row.("don").text.squish).to eq("Лучший дон Барс +0.5") }
+    it { expect(nomination_row.("red").at_css("img")["src"]).to include("roles/peace") }
+    it { expect(nomination_row.("mvp").at_css("img")).to be_nil }
+    it { expect(nomination_row.("don").at_css("a")["href"]).to eq(player_path(bars)) }
+
+    describe "loading the nominations" do
+      let_it_be(:spring) { create(:competition, :season) }
+      let_it_be(:spring_series) { create(:competition, :series, parent: spring) }
+      let_it_be(:spring_game) { create(:game, competition: spring_series, game_number: 1, result: "peace_victory") }
+      let_it_be(:autumn) { create(:competition, :season) }
+      let_it_be(:autumn_series) { create(:competition, :series, parent: autumn) }
+      let_it_be(:autumn_game) { create(:game, competition: autumn_series, game_number: 1, result: "mafia_victory") }
+      let(:queries_for) { ->(shown) { queries_during { get competition_path(slug: shown.slug) }.size } }
+
+      # Cached queries are left out of the count, so a lazy player load would cost one query per distinct player: one
+      # for spring's single card, four for autumn's.
+      before_all do
+        create(:game_participation, game: spring_game, player: create(:player), role: roles.fetch("peace"), plus: 1)
+        roles.each_value { |role| create(:game_participation, game: autumn_game, player: create(:player), role:, plus: 1) }
+      end
+
+      it "loads the players of every card at once" do
+        expect(queries_for.(autumn)).to eq(queries_for.(spring))
+      end
+    end
+  end
+
+  describe "a parent whose only game is in progress" do
+    let_it_be(:fresh_season) { create(:competition, :season) }
+    let_it_be(:fresh_series) { create(:competition, :series, parent: fresh_season) }
+    let_it_be(:fresh_game) { create(:game, competition: fresh_series, game_number: 1, result: "in_progress") }
+
+    before_all { create(:game_participation, game: fresh_game, player: baron, role: peace, plus: 1) }
+
+    before { get competition_path(slug: fresh_season.slug) }
+
+    it { expect(sections).to eq(%w[competition-rating competition-children]) }
   end
 
   describe "a finished parent" do
@@ -296,7 +372,11 @@ RSpec.describe "Competition page" do
   end
 
   describe "a leaf competition" do
-    before { get competition_path(slug: finished_series.slug) }
+    before do
+      ActiveSupport::Notifications.subscribed(record_sql, "sql.active_record") { get competition_path(slug: finished_series.slug) }
+    end
+
+    it { expect(sql.grep(/SELECT COUNT\(\*\) FROM "games"/)).to be_empty }
 
     describe "header" do
       it { expect(crumbs.css("a").map { |a| a["href"] }).to eq([ competition_path(slug: season.slug) ]) }

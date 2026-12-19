@@ -37,6 +37,8 @@
     </section>
   <% end %>
 
+  <%= render "competitions/nominations", nominations: nominations %>
+
   <section id="competition-children" aria-labelledby="competition-children-label">
     <h2 id="competition-children-label" class="vm-label mb-2"><%= children_label(competition) %></h2>
     <ul class="vm-panel divide-y divide-line-soft">
