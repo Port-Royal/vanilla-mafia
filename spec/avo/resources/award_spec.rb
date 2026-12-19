@@ -25,7 +25,7 @@ RSpec.describe Avo::Resources::Award do
   end
 
   describe "index_query" do
-    let_it_be(:staff_award) { create(:award, title: "Staff Award", staff: true, position: 1) }
+    let_it_be(:staff_award) { create(:award, title: "Staff Award", staff: true, tier: :silver, position: 1) }
     let_it_be(:player_award_b) { create(:award, title: "Player Award B", staff: false, position: 2) }
     let_it_be(:player_award_a) { create(:award, title: "Player Award A", staff: false, position: 1) }
 

@@ -138,6 +138,9 @@ en:
         published_at: "Published at"
         game_id: "Game"
       award:
+        title: "Title"
+        description: "Description"
+        staff: "Organizers'"
         tier: "Tier"
         tiers:
           gold: "Gold"

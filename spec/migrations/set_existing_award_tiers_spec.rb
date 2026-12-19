@@ -49,13 +49,11 @@ RSpec.describe SetExistingAwardTiers do
   describe "#down" do
     before { migrate(:up, :down) }
 
-    it "makes the awards it tiered regular again" do
-      expect([ winner, best_player, favourite, citizen, mafioso, sheriff, godfather ].map { |award| award.reload.tier })
-        .to all(eq("regular"))
-    end
-
-    it "leaves titles it does not name as they are" do
-      expect(demoted.reload).to be_silver
+    # Rolling back further drops the column with AddTierToAwards; until then the tiers stay as the admin may have
+    # changed them since.
+    it "leaves the tiers alone" do
+      expect([ winner, citizen, demoted, eagle_eye ].map { |award| award.reload.tier })
+        .to eq(%w[gold silver silver regular])
     end
   end
 end

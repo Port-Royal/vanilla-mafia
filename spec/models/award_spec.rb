@@ -7,7 +7,27 @@ RSpec.describe Award, type: :model do
   end
 
   describe 'validations' do
+    subject { build(:award, position: 1) }
+
     it { is_expected.to validate_presence_of(:title) }
+    it { is_expected.to validate_uniqueness_of(:position).scoped_to(:tier).allow_nil }
+  end
+
+  describe 'position within a tier' do
+    let_it_be(:gold) { create(:award, tier: :gold, position: 1) }
+
+    it 'refuses a second award at the same place of the same tier' do
+      expect(build(:award, tier: :gold, position: 1)).not_to be_valid
+    end
+
+    it 'allows the same place in another tier' do
+      expect(build(:award, tier: :silver, position: 1)).to be_valid
+    end
+
+    it 'allows any number of unplaced awards' do
+      create(:award, tier: :gold)
+      expect(build(:award, tier: :gold)).to be_valid
+    end
   end
 
   describe 'tier' do

@@ -267,6 +267,21 @@ RSpec.describe HallOfFameService do
       end
     end
 
+    context "when an older season was added later" do
+      let_it_be(:archive_season) { create(:competition, :season, name: "Архивный сезон", started_on: Date.new(2010, 1, 1)) }
+      let_it_be(:archive_winner) { create(:player, name: "Архивный чемпион") }
+      let_it_be(:newcomer) { create(:player, name: "Новичок") }
+
+      before_all do
+        award!(archive_winner, gold_high, archive_season)
+        award!(newcomer, gold_low, new_season)
+      end
+
+      it "goes by the start date, not by when the season was added" do
+        expect(ranked).to eq([ newcomer, archive_winner ])
+      end
+    end
+
     context "when a record sits on a series" do
       let_it_be(:old_series_winner) { create(:player, name: "Победитель поздней серии") }
       let_it_be(:new_season_winner) { create(:player, name: "Победитель сезона") }
@@ -325,18 +340,68 @@ RSpec.describe HallOfFameService do
 
     context "when records have no season" do
       let_it_be(:without_competition) { create(:player, name: "Без турнира") }
-      # Named to sort after without_competition, so only the season can put it first.
-      let_it_be(:undated) { create(:player, name: "Сезон без даты") }
+      let_it_be(:undated) { create(:player, name: "Без даты") }
       let_it_be(:dated) { create(:player, name: "С датой") }
 
       before_all do
         award!(without_competition, gold_high)
-        award!(undated, gold_high, undated_season)
-        award!(dated, gold_low, old_season)
+        award!(undated, gold_low, undated_season)
+        award!(dated, gold_high, new_season)
       end
 
-      it "puts dated seasons first, then seasons without a start date, then records without a competition" do
-        expect(ranked).to eq([ dated, undated, without_competition ])
+      # A season without a start date is taken for one still being set up, the newest, as on the player profile.
+      it "puts a season without a start date first, then the dated ones, then records without a competition" do
+        expect(ranked).to eq([ undated, dated, without_competition ])
+      end
+    end
+
+    context "when two seasons started on the same day" do
+      let_it_be(:earlier_twin) { create(:competition, :season, name: "Сезон-близнец 1", started_on: Date.new(2025, 1, 1)) }
+      let_it_be(:later_twin) { create(:competition, :season, name: "Сезон-близнец 2", started_on: Date.new(2025, 1, 1)) }
+      let_it_be(:earlier_twin_winner) { create(:player, name: "Первый близнец") }
+      let_it_be(:later_twin_winner) { create(:player, name: "Второй близнец") }
+
+      before_all do
+        award!(earlier_twin_winner, gold_high, earlier_twin)
+        award!(later_twin_winner, gold_low, later_twin)
+      end
+
+      it "keeps them apart, the one created later first, before the award's place" do
+        expect(ranked).to eq([ later_twin_winner, earlier_twin_winner ])
+      end
+    end
+
+    context "when seasons sit under a common root" do
+      let_it_be(:league) { create(:competition, :tournament, name: "Лига", started_on: Date.new(2020, 1, 1)) }
+      let_it_be(:league_old) { create(:competition, :season, name: "Лига 2021", parent: league, started_on: Date.new(2021, 1, 1)) }
+      let_it_be(:league_new) { create(:competition, :season, name: "Лига 2025", parent: league, started_on: Date.new(2025, 1, 1)) }
+      let_it_be(:league_new_stage) { create(:competition, :series, name: "Этап 2025", parent: league_new) }
+      let_it_be(:old_league_winner) { create(:player, name: "Старый победитель лиги") }
+      let_it_be(:new_stage_winner) { create(:player, name: "Победитель этапа") }
+
+      before_all do
+        award!(old_league_winner, gold_high, league_old)
+        award!(new_stage_winner, gold_low, league_new_stage)
+      end
+
+      it "takes each record's season from the nearest season above it, not from the root" do
+        expect(ranked).to eq([ new_stage_winner, old_league_winner ])
+      end
+    end
+
+    context "when a record sits on a standalone tournament" do
+      let_it_be(:cup) { create(:competition, :tournament, name: "Кубок", started_on: Date.new(2025, 6, 1)) }
+      let_it_be(:cup_final) { create(:competition, :round, name: "Финал кубка", parent: cup, started_on: Date.new(2019, 1, 1)) }
+      let_it_be(:cup_winner) { create(:player, name: "Обладатель кубка") }
+      let_it_be(:season_winner) { create(:player, name: "Победитель сезона") }
+
+      before_all do
+        award!(cup_winner, gold_low, cup_final)
+        award!(season_winner, gold_high, new_season)
+      end
+
+      it "ranks it by the tournament, its root" do
+        expect(ranked).to eq([ cup_winner, season_winner ])
       end
     end
 

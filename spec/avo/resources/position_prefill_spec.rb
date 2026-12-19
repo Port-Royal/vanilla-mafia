@@ -22,6 +22,13 @@ RSpec.describe "Position field prefill" do
 
       expect(field.default.call).to eq(6)
     end
+
+    it "counts only regular awards, the tier a new award starts with" do
+      create(:award, position: 5)
+      create(:award, tier: :gold, position: 9)
+
+      expect(field.default.call).to eq(6)
+    end
   end
 
   describe "Competition" do

@@ -12,6 +12,8 @@ class Award < ApplicationRecord
   has_one_attached :icon
 
   validates :title, presence: true
+  # The position is the award's place in its tier's hierarchy, so two awards of a tier can't share it.
+  validates :position, uniqueness: { scope: :tier }, allow_nil: true
   validate :validate_icon, if: -> { icon.attached? }
 
   scope :for_players, -> { where(staff: false) }

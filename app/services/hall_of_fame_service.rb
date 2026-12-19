@@ -23,7 +23,7 @@ class HallOfFameService
   def call
     player_awards = awards_of(Award.for_players)
     staff_awards = awards_of(Award.for_staff)
-    @seasons = Competition.roots_by_id((player_awards + staff_awards).map(&:competition_id))
+    @seasons = Competition.seasons_by_id((player_awards + staff_awards).map(&:competition_id))
 
     Result.new(player_entries: entries(player_awards), staff_entries: entries(staff_awards))
   end
@@ -40,9 +40,10 @@ class HallOfFameService
 
   # Players in hall of fame order. Each award record ranks by, in turn:
   # 1. the award's tier: gold, then silver, then regular;
-  # 2. its season, the root of the competition it was won in (a record on a series or a stage counts as the season
-  #    above it): the latest started first, seasons without a start date after the dated ones, records without a
-  #    competition last;
+  # 2. its season, Competition#season of the competition it was won in (a record on a series or a stage counts as the
+  #    season above it): a season without a start date first, as one still being set up (as on the player profile),
+  #    then the latest started; two seasons started on the same day stay apart, the later created first. Records
+  #    without a competition come last;
   # 3. the award's place in the hierarchy, Award#position: lowest first, unplaced awards last.
   # Players compare their best records first, then their next-best ones in turn. A player whose records all match the
   # start of another's comes after them, having fewer awards; the name settles what is left, being unique.
@@ -65,12 +66,10 @@ class HallOfFameService
     [ Award.tiers.fetch(award.tier), season_rank(player_award.competition_id), award.position || Float::INFINITY ]
   end
 
-  # Dated seasons rank by their negated day numbers, all below zero, so the latest comes first and the undated ones
-  # (zero) and the records without a competition (one) follow.
   def season_rank(competition_id)
-    return 1 unless competition_id
+    return [ Float::INFINITY ] unless competition_id
 
-    started_on = @seasons.fetch(competition_id).started_on
-    started_on ? -started_on.jd : 0
+    season = @seasons.fetch(competition_id)
+    [ season.started_on ? -season.started_on.jd : -Float::INFINITY, -season.id ]
   end
 end
