@@ -48,7 +48,7 @@ class Judge::BreakdownBaseController < ApplicationController
   def load_editor_data
     load_timeline
     @roles = Role.all
-    @players = Player.order(:name)
+    @players = Player.by_last_game
   end
 
   # Turbo clients get the action's own stream template; everything else falls back to a full editor reload.

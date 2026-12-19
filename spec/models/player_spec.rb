@@ -214,6 +214,43 @@ RSpec.describe Player, type: :model do
     end
   end
 
+  describe ".by_last_game" do
+    let_it_be(:competition) { create(:competition, :series) }
+    let_it_be(:recent_game) { create(:game, competition:, played_on: Date.new(2026, 12, 1)) }
+    let_it_be(:older_game) { create(:game, competition:, played_on: Date.new(2026, 3, 1)) }
+    let_it_be(:undated_game) { create(:game, competition:, played_on: nil) }
+
+    let_it_be(:never_played) { create(:player, name: "Аркадий") }
+    let_it_be(:undated_only) { create(:player, name: "Анна") }
+    let_it_be(:veteran) { create(:player, name: "Борис") }
+    let_it_be(:regular) { create(:player, name: "Вера") }
+    let_it_be(:recent_tie) { create(:player, name: "Галина") }
+
+    before_all do
+      # Борис played long ago and recently: his last game decides, not his first.
+      create(:game_participation, player: veteran, game: older_game)
+      create(:game_participation, player: veteran, game: recent_game)
+      create(:game_participation, player: recent_tie, game: recent_game)
+      create(:game_participation, player: regular, game: older_game)
+      create(:game_participation, player: regular, game: undated_game)
+      create(:game_participation, player: undated_only, game: undated_game)
+    end
+
+    it "puts the most recent players first, then older ones, then those without a dated game, ties by name" do
+      expect(described_class.by_last_game).to eq([ veteran, recent_tie, regular, undated_only, never_played ])
+    end
+
+    it "lists every player once" do
+      expect(described_class.by_last_game.count).to eq(5)
+    end
+
+    context "when combined with the aggregated stats" do
+      it "keeps the stats query working" do
+        expect(described_class.with_aggregated_stats.by_last_game.map(&:name)).to eq(%w[Борис Галина Вера Анна])
+      end
+    end
+  end
+
   describe '.ordered' do
     let_it_be(:charlie) { create(:player, name: 'Charlie', position: 2) }
     let_it_be(:alice) { create(:player, name: 'Alice', position: 1) }

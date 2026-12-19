@@ -187,7 +187,7 @@ class Judge::ProtocolsController < ApplicationController
     @competitions = Competition.roots.running.ordered
     @stages_by_competition = Competition.where(parent_id: @competitions.select(:id)).ordered.group_by(&:parent_id)
     @roles = Role.all
-    @players = Player.order(:name)
+    @players = Player.by_last_game
   end
 
   # A finished game keeps its live protocol for the judge filling the scores. The texts are the

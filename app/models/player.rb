@@ -38,6 +38,19 @@ class Player < ApplicationRecord
 
   scope :ordered, -> { order(position: :asc, name: :asc) }
 
+  # Judges pick the regulars from the top of the suggestion list; players gone for a long time sink to the bottom.
+  # The last game date is a correlated subquery rather than a join with GROUP BY, so the scope combines with the
+  # grouped stats scopes. Every game counts, in-progress ones too, since sitting at the table today is the freshest
+  # sign of a regular. MAX skips games with no date, so a player whose games are all undated sorts with those who
+  # never played. Names are unique, which makes them a stable tie-breaker.
+  scope :by_last_game, -> {
+    last_played_on = GameParticipation.joins(:game)
+      .where("game_participations.player_id = players.id")
+      .select("MAX(games.played_on)")
+
+    order(Arel.sql("(#{last_played_on.to_sql}) DESC NULLS LAST"), :name)
+  }
+
   scope :ranked, -> {
     order(
       Arel.sql("total_rating DESC, wins_count DESC, games_count DESC"),
