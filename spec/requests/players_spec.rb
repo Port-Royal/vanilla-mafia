@@ -390,8 +390,8 @@ RSpec.describe "Player profile" do
   let_it_be(:second_game) { create(:game, competition: series, played_on: Date.new(2025, 11, 15), result: "peace_victory") }
 
   before_all do
-    create(:game_participation, game: first_game, player:, role: peace, win: true, plus: 1)
-    create(:game_participation, game: second_game, player:, role: mafia, win: false)
+    create(:game_participation, game: first_game, player:, role: peace, plus: 1)
+    create(:game_participation, game: second_game, player:, role: mafia)
   end
 
   describe "header" do
@@ -707,11 +707,11 @@ RSpec.describe "Player profile" do
     let_it_be(:cup_game) { create(:game, competition: cup, game_number: 1, played_on: Date.new(2024, 3, 1), result: "draw") }
 
     before_all do
-      create(:game_participation, game: won_game, player: racer, role: peace, win: true, plus: 1.5)
+      create(:game_participation, game: won_game, player: racer, role: peace, plus: 1.5)
       create(:game_participation, game: lost_game, player: racer, role: peace, plus: 0.5, minus: 0.25)
       create(:game_participation, game: root_game, player: racer, role: peace, plus: 0.5)
-      create(:game_participation, game: won_game, player: rival, role: peace, win: true, plus: 5)
-      create(:game_participation, game: live_game, player: racer, role: mafia, win: true, plus: 1)
+      create(:game_participation, game: won_game, player: rival, role: peace, plus: 5)
+      create(:game_participation, game: live_game, player: racer, role: mafia, plus: 1)
       create(:game_participation, game: cup_game, player: racer, role: peace, plus: 0)
       4.times { create(:game_participation, game: cup_game, player: create(:player), role: mafia, plus: 1) }
     end
@@ -825,7 +825,7 @@ RSpec.describe "Player profile" do
         expect(live_row.at_css("[data-column='result']").text.strip).to be_empty
       end
 
-      it "does not highlight the row even though the win is stored" do
+      it "does not highlight the row" do
         expect(live_row["class"].to_s).not_to include("vm-row--highlight")
       end
 

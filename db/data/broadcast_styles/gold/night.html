@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>В городе ночь — цвета клуба</title>
+<style>
+  /* Заставка 1920×1080 для OBS Browser Source в цветах клуба. Работает без интернета. */
+  :root{--sun:#ffd23f;--gold:#f2b01e;--ink:#fff6e0;--dim:#b8a27a;--font:"Bahnschrift","Segoe UI",Arial,sans-serif}
+  html,body{margin:0;width:1920px;height:1080px;overflow:hidden;color:var(--ink);font-family:var(--font);
+    background:linear-gradient(#020201 0%,#0b0803 50%,#2a1a04 80%,#4a2e06 100%)}
+  .star{position:absolute;border-radius:50%;background:#ffe9a8;animation:twinkle 3s ease-in-out infinite}
+  @keyframes twinkle{50%{opacity:.15}}
+  .moon{position:absolute;right:300px;top:120px;width:150px;height:150px;border-radius:50%;
+    box-shadow:-34px 14px 0 0 var(--sun);filter:drop-shadow(0 0 40px rgba(255,210,63,.55));animation:float 12s ease-in-out infinite}
+  @keyframes float{50%{transform:translateY(14px)}}
+  .head{position:absolute;left:0;right:0;top:330px;text-align:center}
+  .head h1{margin:0;font-weight:700;font-size:132px;letter-spacing:.12em;color:var(--sun);
+    text-shadow:0 0 50px rgba(255,190,40,.35);animation:in 3s ease-out}
+  .head p{margin:28px 0 0;font-size:30px;letter-spacing:.4em;text-transform:uppercase;color:var(--dim);animation:in 4.5s ease-out}
+  @keyframes in{from{opacity:0;transform:translateY(20px);letter-spacing:.3em}to{opacity:1;transform:none}}
+  .hills{position:absolute;left:0;bottom:120px;width:1920px;height:260px}
+  .city{position:absolute;left:0;right:0;bottom:0;height:360px}
+  .bld{position:absolute;bottom:0;background:#060402;display:grid;gap:9px;padding:14px 10px;box-sizing:border-box;align-content:start}
+  /* силуэт ступы (чеди) */
+  .stupa{position:absolute;bottom:0;background:#060402;
+    clip-path:polygon(50% 0,52% 22%,56% 34%,62% 44%,66% 54%,74% 64%,82% 100%,18% 100%,26% 64%,34% 54%,38% 44%,44% 34%,48% 22%)}
+  .win{width:100%;height:12px;background:#ffc83a;opacity:0;transition:opacity 1.2s}
+  .win.on{opacity:.85}
+  .club{position:absolute;left:100px;top:90px;display:flex;align-items:center;gap:18px;opacity:.9}
+  .club img{height:96px;filter:brightness(0) saturate(100%) invert(72%) sepia(68%) saturate(1100%) hue-rotate(358deg) brightness(102%)}
+  .club b{display:block;font-size:34px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold)}
+  .club span{display:block;margin-top:4px;font-size:20px;letter-spacing:.32em;text-transform:uppercase;color:var(--dim)}
+</style>
+</head>
+<body>
+  <div id="sky"></div>
+  <div class="moon"></div>
+  <svg class="hills" viewBox="0 0 1920 260" preserveAspectRatio="none">
+    <path fill="#1c1205" d="M0 150 C160 100 260 70 380 110 S600 40 740 90 S980 130 1100 70 S1340 40 1460 100 S1720 60 1920 90 V260 H0Z"/>
+  </svg>
+  <div class="head"><h1>В ГОРОДЕ НОЧЬ</h1><p>Город засыпает</p></div>
+  <div class="city" id="city"></div>
+  <div class="club"><img src="logo.png" alt=""><div><b data-club="name"></b><span data-club="city"></span></div></div>
+<script src="club.js"></script>
+<script>
+  const rnd = (a,b) => a + Math.random()*(b-a);
+  const sky = document.getElementById("sky");
+  for (let i = 0; i < 220; i++) {
+    const s = document.createElement("div");
+    s.className = "star";
+    s.style.left = rnd(0,1920) + "px"; s.style.top = rnd(0,680) + "px";
+    const size = rnd(1,3); s.style.width = s.style.height = size + "px";
+    s.style.animationDelay = rnd(0,3) + "s"; s.style.animationDuration = rnd(2,5) + "s";
+    sky.appendChild(s);
+  }
+  // Силуэт города со ступами: окна постепенно гаснут, потом снова загораются
+  const city = document.getElementById("city"), wins = [];
+  for (let x = -20; x < 1940;) {
+    if (Math.random() < .16) {
+      const w = rnd(90,150), h = rnd(220,350);
+      const s = document.createElement("div");
+      s.className = "stupa";
+      s.style.left = x + "px"; s.style.width = w + "px"; s.style.height = h + "px";
+      city.appendChild(s);
+      x += w*.8;
+      continue;
+    }
+    const w = rnd(70,150), h = rnd(100,250), cols = Math.max(2, Math.round(w/28));
+    const b = document.createElement("div");
+    b.className = "bld";
+    b.style.left = x + "px"; b.style.width = w + "px"; b.style.height = h + "px";
+    b.style.gridTemplateColumns = `repeat(${cols},1fr)`;
+    const rows = Math.floor((h-28)/21);
+    for (let i = 0; i < rows*cols; i++) {
+      const win = document.createElement("div");
+      win.className = "win";
+      if (Math.random() < .45) win.classList.add("on");
+      b.appendChild(win); wins.push(win);
+    }
+    city.appendChild(b);
+    x += w + rnd(-10,8);
+  }
+  let dimming = true;
+  setInterval(() => {
+    const lit = wins.filter(w => w.classList.contains("on"));
+    if (dimming && lit.length < wins.length*.06) dimming = false;
+    if (!dimming && lit.length > wins.length*.45) dimming = true;
+    for (let i = 0; i < 6; i++) {
+      const w = wins[Math.floor(Math.random()*wins.length)];
+      w.classList.toggle("on", !dimming);
+    }
+  }, 400);
+</script>
+</body>
+</html>

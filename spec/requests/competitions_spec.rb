@@ -11,8 +11,8 @@ RSpec.describe CompetitionsController do
       let_it_be(:game3) { create(:game, competition: child2, game_number: 1) }
       let_it_be(:player1) { create(:player, name: "Алексей") }
       let_it_be(:player2) { create(:player, name: "Борис") }
-      let_it_be(:participation1) { create(:game_participation, game: game1, player: player1, plus: 3.0, minus: 0.5, win: true) }
-      let_it_be(:participation2) { create(:game_participation, game: game1, player: player2, plus: 1.0, minus: 1.5, win: false) }
+      let_it_be(:participation1) { create(:game_participation, game: game1, player: player1, plus: 3.0, minus: 0.5) }
+      let_it_be(:participation2) { create(:game_participation, game: game1, player: player2, plus: 1.0, minus: 1.5) }
 
       before { get competition_path(slug: parent.slug) }
 
@@ -153,6 +153,9 @@ RSpec.describe "Competition page" do
   let(:news) { document.at_css("#competition-news") }
 
   let_it_be(:role) { create(:role) }
+  # A win is the game's result and the role: the town won the first game, the mafia the second.
+  let_it_be(:peace) { create(:role, code: "peace", name: "Мирный") }
+  let_it_be(:mafia) { create(:role, code: "mafia", name: "Мафия") }
   let_it_be(:season) { create(:competition, :season, name: "Season 6", started_on: Date.new(2026, 9, 1)) }
   let_it_be(:finished_series) do
     create(:competition, :series, parent: season, name: "Series 1", position: 1,
@@ -171,12 +174,12 @@ RSpec.describe "Competition page" do
   let_it_be(:kira) { create(:player, name: "Kira") }
 
   before_all do
-    create(:game_participation, game: first_game, player: baron, role:, plus: 3, win: true)
+    create(:game_participation, game: first_game, player: baron, role: peace, plus: 3)
     create(:game_participation, game: first_game, player: laska, role:, plus: 1)
     create(:game_participation, game: first_game, player: kira, role:, minus: 1.25)
-    create(:game_participation, game: first_game, player: graf, role:, plus: 0.5, win: true)
-    create(:game_participation, game: second_game, player: baron, role:, plus: 1, win: true)
-    create(:game_participation, game: second_game, player: laska, role:, plus: 2, win: true)
+    create(:game_participation, game: first_game, player: graf, role: peace, plus: 0.5)
+    create(:game_participation, game: second_game, player: baron, role: mafia, plus: 1)
+    create(:game_participation, game: second_game, player: laska, role: mafia, plus: 2)
     create(:game_participation, game: second_game, player: graf, role:, plus: 0.5)
     create(:game_participation, game: live_game, player: laska, role:, plus: 1)
   end
@@ -306,7 +309,7 @@ RSpec.describe "Competition page" do
     end
 
     describe "matrix" do
-      it { expect(sections).to eq(%w[competition-matrix]) }
+      it { expect(sections).to eq(%w[competition-matrix competition-nominations]) }
       it { expect(matrix.at_css("caption").text.strip).to eq("Series 1") }
       it { expect(matrix.css("tbody tr").map { |tr| tr["data-player"] }).to eq([ baron, laska, graf, kira ].map { |p| p.id.to_s }) }
       it { expect(place_cell.(baron).text.strip).to eq("1") }
@@ -322,7 +325,7 @@ RSpec.describe "Competition page" do
       it { expect(matrix_cell.(baron, first_game).text.strip).to eq("3") }
       it { expect(matrix_cell.(graf, first_game).text.strip).to eq("0.5") }
       it { expect(matrix_cell.(kira, first_game).text.strip).to eq("−1.25") }
-      it { expect(role_cell.(baron, first_game).at_css("img")).to be_nil }
+      it { expect(role_cell.(kira, first_game).at_css("img")).to be_nil }
       it { expect(matrix_row.(baron).at_css("td[data-column='total']").text.strip).to eq("4") }
       it { expect(matrix_row.(baron).css("td").last["data-column"]).to eq("total") }
       it { expect(document.at_css("#competition-legend").text).to eq(I18n.t("competitions.redesign.legend")) }
@@ -342,9 +345,8 @@ RSpec.describe "Competition page" do
     let(:nomination_row) { ->(title) { nominations.at_css("tr[data-nomination='#{title}']") } }
 
     let_it_be(:roles) do
-      { "peace" => "Мирный", "mafia" => "Мафия", "sheriff" => "Шериф", "don" => "Дон" }.to_h do |code, name|
-        [ code, create(:role, code:, name:) ]
-      end
+      { "sheriff" => "Шериф", "don" => "Дон" }.to_h { |code, name| [ code, create(:role, code:, name:) ] }
+        .merge("peace" => peace, "mafia" => mafia)
     end
     let_it_be(:evening) { create(:competition, :series, name: "Фанки 21 ноября") }
     let_it_be(:town_game) { create(:game, competition: evening, game_number: 1, result: "peace_victory") }

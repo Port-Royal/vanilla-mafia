@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Перерыв — цвета клуба</title>
+<style>
+  /* Заставка 1920×1080 для OBS Browser Source в цветах клуба. Работает без интернета. */
+  :root{--sun:#ffd23f;--gold:#f2b01e;--dark:#0b0802;--ink:#fff6e0;--font:"Bahnschrift","Segoe UI",Arial,sans-serif}
+  html,body{margin:0;width:1920px;height:1080px;overflow:hidden;color:#140d02;font-family:var(--font);
+    background:radial-gradient(ellipse 1400px 1000px at 50% 46%,#fff1a6 0,#ffd23f 22%,#f2a90f 45%,#b86d04 70%,#4a2e06 100%)}
+  .cloud{position:absolute;border-radius:50%;filter:blur(45px)}
+  .c1{width:1000px;height:130px;left:-100px;top:110px;background:rgba(255,248,210,.35);animation:drift 70s linear infinite}
+  .c2{width:800px;height:100px;left:1000px;top:200px;background:rgba(160,90,0,.22);animation:drift 90s linear infinite reverse}
+  .c3{width:700px;height:90px;left:500px;top:40px;background:rgba(255,240,180,.5);animation:drift 80s linear infinite}
+  @keyframes drift{from{transform:translateX(-220px)}to{transform:translateX(220px)}}
+  .ring{position:absolute;left:50%;top:50%;width:620px;height:620px;margin:-310px 0 0 -310px;border-radius:50%;
+    border:2px solid rgba(20,13,2,.14);border-top-color:#140d02;animation:spin 9s linear infinite}
+  .ring.r2{width:700px;height:700px;margin:-350px 0 0 -350px;border-top-color:transparent;border-bottom-color:rgba(20,13,2,.55);
+    animation-duration:14s;animation-direction:reverse}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .mount{position:absolute;left:0;bottom:0;width:1920px;height:330px}
+  .frame{position:absolute;inset:48px;border:1px solid rgba(20,13,2,.3)}
+  .head{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center}
+  .head h1{margin:0;font-weight:700;font-size:150px;letter-spacing:.14em}
+  .head p{margin:18px 0 0;font-size:32px;letter-spacing:.38em;text-transform:uppercase;color:#4a2e06;animation:breathe 4s ease-in-out infinite}
+  @keyframes breathe{50%{opacity:.45}}
+  .club{position:absolute;left:100px;bottom:100px;display:flex;align-items:center;gap:20px}
+  .club img{height:110px;filter:brightness(0) saturate(100%) invert(72%) sepia(68%) saturate(1100%) hue-rotate(358deg) brightness(102%)}
+  .club b{display:block;font-size:40px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink)}
+  .club span{display:block;margin-top:6px;font-size:22px;letter-spacing:.32em;text-transform:uppercase;color:var(--gold)}
+  .qr{position:absolute;right:100px;bottom:100px;text-align:center}
+  .qr .cap{font-size:20px;font-weight:600;letter-spacing:.3em;text-transform:uppercase;color:#140d02;margin-bottom:12px}
+  .qrcard{position:relative;width:200px;height:214px;overflow:hidden;border-radius:19px;box-shadow:0 0 0 2px var(--gold)}
+  .qrcard img{position:absolute;width:267px;left:-34px;top:-33px}
+</style>
+</head>
+<body>
+  <div class="cloud c1"></div><div class="cloud c2"></div><div class="cloud c3"></div>
+  <div class="ring"></div><div class="ring r2"></div>
+  <svg class="mount" viewBox="0 0 1920 330" preserveAspectRatio="none">
+    <path fill="#8a5a0a" opacity=".6" d="M0 120 C150 70 260 50 380 90 S600 20 740 70 S960 110 1080 50 S1320 30 1440 90 S1720 50 1920 80 V330 H0Z"/>
+    <path fill="#3a2706" d="M0 190 C160 150 260 130 400 170 S640 120 780 160 S1020 200 1160 140 S1400 130 1540 180 S1780 140 1920 160 V330 H0Z"/>
+    <path fill="#0b0802" d="M0 250 C220 220 360 240 520 228 S820 200 980 240 S1260 220 1420 245 S1700 212 1920 238 V330 H0Z"/>
+  </svg>
+  <div class="frame"></div>
+  <div class="head"><h1>ПЕРЕРЫВ</h1><p>Скоро вернёмся</p></div>
+  <div class="club"><img src="logo.png" alt=""><div><b data-club="name"></b><span data-club="city"></span></div></div>
+  <div class="qr"><div class="cap">Наш Telegram</div><div class="qrcard"><img src="telegram.png" alt=""></div></div>
+<script src="club.js"></script>
+</body>
+</html>

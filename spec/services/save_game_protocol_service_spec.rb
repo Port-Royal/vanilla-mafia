@@ -206,12 +206,6 @@ RSpec.describe SaveGameProtocolService do
         end
       end
 
-      it "does not modify win (not set from protocol form)" do
-        old_participation.update!(win: true)
-        described_class.call(game: game_to_update, game_params: update_game_params, participations_params: participations_params)
-        expect(old_participation.reload.win).to be true
-      end
-
       it "persists status when provided" do
         params = { "1" => { player_name: "Алексей", role_code: "don", plus: "2", minus: "0", best_move: "", first_shoot: "0", notes: "", status: "voted_out" } }
         (2..10).each { |i| params[i.to_s] = { player_name: "", role_code: "" } }

@@ -313,6 +313,11 @@ RSpec.describe HelpController do
                       I18n.t("#{scope}.broadcast_fallback"))
       end
 
+      it "names the styles the site comes with" do
+        expect(response.parsed_body.at_css("main").text)
+          .to include(I18n.t("#{scope}.broadcast_step_style"), *DefaultBroadcastStyles::STYLES.map { |style| "«#{style.fetch(:name)}»" })
+      end
+
       it "shows how to mark the announcement panel" do
         expect(response.parsed_body.css("pre").map(&:text)).to include(I18n.t("#{scope}.broadcast_panel_example"))
       end
