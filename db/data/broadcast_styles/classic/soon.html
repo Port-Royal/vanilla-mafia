@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Игра скоро начнётся</title>
+<style>
+  /* Заставка 1920×1080 для OBS Browser Source. Работает без интернета. */
+  :root{--bg:#0c0a0e;--wine:#6d1530;--gold:#c9a45c;--ink:#f3eee6;--dim:#9a9098;
+        --font:"Bahnschrift","Segoe UI",Arial,sans-serif}
+  html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:var(--bg);color:var(--ink);font-family:var(--font)}
+  .glow{position:absolute;border-radius:50%;filter:blur(120px);opacity:.55}
+  .g1{width:900px;height:900px;background:var(--wine);left:-200px;top:-250px;animation:drift1 26s ease-in-out infinite alternate}
+  .g2{width:800px;height:800px;background:#2a1838;right:-200px;bottom:-300px;animation:drift2 32s ease-in-out infinite alternate}
+  @keyframes drift1{to{transform:translate(380px,240px) scale(1.15)}}
+  @keyframes drift2{to{transform:translate(-420px,-180px) scale(1.1)}}
+  .frame{position:absolute;inset:48px;border:1px solid rgba(201,164,92,.35)}
+  .top{position:absolute;left:96px;right:96px;top:84px;display:flex;justify-content:space-between;
+       font-size:26px;letter-spacing:.32em;text-transform:uppercase;color:var(--gold)}
+  .clock{font-variant-numeric:tabular-nums;letter-spacing:.12em}
+  /* Клуб: логотип, название, город (текст — в club.js) */
+  .club{position:absolute;left:96px;top:76px;display:flex;align-items:center;gap:22px}
+  .club img{height:118px;filter:drop-shadow(0 0 18px rgba(201,164,92,.25))}
+  .club b{display:block;font-size:44px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink)}
+  .club span{display:block;margin-top:6px;font-size:24px;letter-spacing:.32em;text-transform:uppercase;color:var(--gold)}
+  /* QR-код Telegram: из telegram.png вырезается белая карточка */
+  .qr{position:absolute;left:1440px;top:600px;text-align:center}
+  .qr .cap{font-size:22px;letter-spacing:.3em;text-transform:uppercase;color:var(--dim);margin-bottom:14px}
+  .qrcard{position:relative;width:240px;height:257px;overflow:hidden;border-radius:23px;box-shadow:0 0 0 1px rgba(201,164,92,.45)}
+  .qrcard img{position:absolute;width:321px;left:-40px;top:-40px}
+  .head{position:absolute;left:0;right:0;top:250px;text-align:center}
+  .head h1{margin:0;font-weight:700;font-size:118px;letter-spacing:.08em;line-height:1.05}
+  .head .line{width:0;height:3px;margin:34px auto 0;background:var(--gold);animation:sweep 6s ease-in-out infinite}
+  @keyframes sweep{0%{width:0;opacity:0}30%{width:520px;opacity:1}70%{width:520px;opacity:1}100%{width:0;opacity:0}}
+  /* Панель анонса: значения подставляются текстовыми источниками OBS в колонку справа (x = 900) */
+  .panel{position:absolute;left:560px;top:600px;width:800px;height:290px;background:rgba(12,10,14,.55);
+         border:1px solid rgba(201,164,92,.45);backdrop-filter:blur(4px)}
+  .row{position:absolute;left:40px;height:70px;display:flex;align-items:center;font-size:28px;letter-spacing:.2em;
+       text-transform:uppercase;color:var(--dim)}
+  .row:nth-child(1){top:5px}.row:nth-child(2){top:75px}.row:nth-child(3){top:145px}.row:nth-child(4){top:215px}
+  .sep{position:absolute;left:300px;top:24px;bottom:24px;width:1px;background:rgba(201,164,92,.35)}
+  .foot{position:absolute;left:0;right:0;bottom:100px;text-align:center;font-size:26px;letter-spacing:.3em;color:var(--dim);
+        text-transform:uppercase;animation:breathe 4s ease-in-out infinite}
+  @keyframes breathe{50%{opacity:.4}}
+</style>
+</head>
+<body>
+  <div class="glow g1"></div><div class="glow g2"></div>
+  <div class="frame"></div>
+  <div class="top"><span></span><span class="clock" id="clock"></span></div>
+  <div class="club"><img src="logo.png" alt=""><div><b data-club="name"></b><span data-club="city"></span></div></div>
+  <div class="head"><h1>ИГРА СКОРО НАЧНЁТСЯ</h1><div class="line"></div></div>
+  <div class="panel">
+    <div class="row">Формат</div>
+    <div class="row">Турнир</div>
+    <div class="row">Судья</div>
+    <div class="row">Начало</div>
+    <div class="sep"></div>
+  </div>
+  <div class="qr"><div class="cap">Наш Telegram</div><div class="qrcard"><img src="telegram.png" alt=""></div></div>
+  <div class="foot">Оставайтесь с нами</div>
+<script src="club.js"></script>
+<script>
+  const clock = document.getElementById("clock");
+  const tick = () => { clock.textContent = new Date().toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"}); };
+  tick(); setInterval(tick, 10000);
+</script>
+</body>
+</html>

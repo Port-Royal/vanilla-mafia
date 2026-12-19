@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Обложка трансляции — зимний сезон</title>
+<style>
+  /* Обложка YouTube 1280×720, зимний сезон. Картинку делает make_cover.bat, данные берёт из папки info,
+     название сезона — из club.js (season). */
+  :root{--ice:#eaf2ff;--frost:#9fb7d9;--gold:#f2b01e;--sun:#ffd23f;--font:"Bahnschrift","Segoe UI",Arial,sans-serif}
+  html,body{margin:0;width:1280px;height:720px;overflow:hidden;color:var(--ice);font-family:var(--font);
+    background:linear-gradient(180deg,#050912 0%,#0c1730 50%,#1b2c50 78%,#0b1220 100%)}
+  .aurora{position:absolute;left:-150px;right:-150px;top:10px;height:300px;filter:blur(55px);opacity:.4;
+    background:linear-gradient(100deg,transparent 15%,rgba(255,210,63,.6) 40%,rgba(140,190,255,.4) 60%,transparent 85%)}
+  .hills{position:absolute;left:0;bottom:0;width:1280px;height:230px}
+  .frame{position:absolute;inset:28px;border:2px solid rgba(242,176,30,.5)}
+  .logo{position:absolute;left:90px;top:50%;height:380px;transform:translateY(-54%);
+        filter:brightness(0) saturate(100%) invert(72%) sepia(68%) saturate(1100%) hue-rotate(358deg) brightness(102%) drop-shadow(0 0 30px rgba(255,210,63,.35))}
+  .txt{position:absolute;left:450px;right:70px;top:92px}
+  .live{display:inline-block;padding:8px 18px;background:var(--gold);color:#0b1220;
+        font-size:22px;font-weight:700;letter-spacing:.24em;text-transform:uppercase}
+  .live::before{content:"";display:inline-block;width:12px;height:12px;border-radius:50%;background:#c4160f;margin-right:12px;vertical-align:2px}
+  .club{margin-top:24px;font-size:24px;letter-spacing:.3em;text-transform:uppercase;color:var(--frost)}
+  .sub{margin-top:14px;font-size:40px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--sun);white-space:nowrap}
+  h1{margin:2px 0 0;font-size:140px;font-weight:700;line-height:1;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;
+     text-shadow:0 0 34px rgba(160,200,255,.4)}
+  .line{width:170px;height:5px;margin:24px 0 20px;background:var(--gold)}
+  .when{font-size:48px;font-weight:600;letter-spacing:.04em}
+</style>
+</head>
+<body>
+  <div class="aurora"></div>
+  <svg class="hills" viewBox="0 0 1280 230" preserveAspectRatio="none">
+    <path fill="#3b5277" d="M0 110 C110 70 190 50 280 80 S440 20 540 60 S700 90 790 40 S960 25 1050 70 S1180 40 1280 60 V230 H0Z"/>
+    <path fill="none" stroke="#c9d9f2" stroke-opacity=".5" stroke-width="3" d="M0 110 C110 70 190 50 280 80 S440 20 540 60 S700 90 790 40 S960 25 1050 70 S1180 40 1280 60"/>
+    <path fill="#0b1220" d="M0 170 C150 145 250 160 360 152 S560 132 670 160 S860 146 970 165 S1160 140 1280 158 V230 H0Z"/>
+  </svg>
+  <div class="frame"></div>
+  <img class="logo" src="logo.png" alt="">
+  <div class="txt">
+    <div class="live">Прямой эфир</div>
+    <div class="club"><span data-club="name"></span> · <span data-club="city"></span></div>
+    <div class="sub" id="sub"></div>
+    <h1 id="type"></h1>
+    <div class="line"></div>
+    <div class="when" id="when"></div>
+  </div>
+<script charset="utf-8" src="cover_data.js"></script>
+<script src="club.js"></script>
+<script>
+  const D = window.COVER || {type:"Серия 1", title:"05.12.2026", time:""};
+  const h1 = document.getElementById("type");
+  h1.textContent = D.type || "Спортивная мафия";
+  let size = 140;
+  while (h1.scrollWidth > h1.parentElement.clientWidth && size > 60) { size -= 4; h1.style.fontSize = size + "px"; }
+  // строка над заголовком: subtitle из info, иначе название сезона из club.js
+  const sub = document.getElementById("sub");
+  sub.textContent = D.subtitle || (typeof CLUB !== "undefined" && CLUB.season) || "";
+  let ss = 40;
+  while (sub.scrollWidth > sub.parentElement.clientWidth && ss > 22) { ss -= 2; sub.style.fontSize = ss + "px"; }
+  document.getElementById("when").textContent = [D.title, D.time].filter(Boolean).join(" · ");
+</script>
+<script src="snow.js" data-count="140" data-z="1"></script>
+</body>
+</html>

@@ -12,7 +12,6 @@ class CompetitionNominations
 
   ROLE_TITLES = { "red" => "peace", "black" => "mafia", "sheriff" => "sheriff", "don" => "don" }.freeze
   HARD_ROLES = %w[don sheriff].freeze
-  WINNING_TEAMS = { "peace_victory" => "red", "mafia_victory" => "black" }.freeze
   WIN_POINT = 1
 
   def self.call(games:, participations_by_player:)
@@ -69,7 +68,7 @@ class CompetitionNominations
   end
 
   def won?(card)
-    WINNING_TEAMS[@results.fetch(card.game_id)] == Game::TEAMS.fetch(card.role_code)
+    Game.winning_role?(@results.fetch(card.game_id), card.role_code)
   end
 
   def table_total(player)

@@ -6,7 +6,9 @@ RSpec.describe CompetitionOverviewService do
       let_it_be(:parent) { create(:competition, :season) }
       let_it_be(:child1) { create(:competition, :series, parent: parent, position: 1) }
       let_it_be(:child2) { create(:competition, :series, parent: parent, position: 2) }
-      let_it_be(:game1) { create(:game, competition: child1, game_number: 1) }
+      let_it_be(:game1) { create(:game, competition: child1, game_number: 1, result: "mafia_victory") }
+      let_it_be(:mafia) { create(:role, code: "mafia") }
+      let_it_be(:sheriff) { create(:role, code: "sheriff") }
       let_it_be(:game2) { create(:game, competition: child1, game_number: 2) }
       let_it_be(:game3) { create(:game, competition: child2, game_number: 1) }
       let_it_be(:other_comp) { create(:competition, :series) }
@@ -15,8 +17,8 @@ RSpec.describe CompetitionOverviewService do
       let_it_be(:player2) { create(:player, name: "Борис") }
 
       before do
-        create(:game_participation, game: game1, player: player1, plus: 3.0, minus: 0.5, win: true)
-        create(:game_participation, game: game1, player: player2, plus: 1.0, minus: 1.5, win: false)
+        create(:game_participation, game: game1, player: player1, plus: 3.0, minus: 0.5, role: mafia)
+        create(:game_participation, game: game1, player: player2, plus: 1.0, minus: 1.5, role: sheriff)
       end
 
       let(:result) { described_class.call(competition: parent) }

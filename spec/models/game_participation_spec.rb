@@ -315,4 +315,72 @@ RSpec.describe GameParticipation, type: :model do
       end
     end
   end
+
+  describe "#won?" do
+    subject(:participation) { build(:game_participation, game: build(:game, result: game_result), role_code:) }
+
+    context "when the town won and the player is the sheriff" do
+      let(:game_result) { "peace_victory" }
+      let(:role_code) { "sheriff" }
+
+      it { is_expected.to be_won }
+    end
+
+    context "when the town won and the player is the don" do
+      let(:game_result) { "peace_victory" }
+      let(:role_code) { "don" }
+
+      it { is_expected.not_to be_won }
+    end
+
+    context "when the mafia won and the player is mafia" do
+      let(:game_result) { "mafia_victory" }
+      let(:role_code) { "mafia" }
+
+      it { is_expected.to be_won }
+    end
+
+    context "when the game is a draw" do
+      let(:game_result) { "draw" }
+      let(:role_code) { "peace" }
+
+      it { is_expected.not_to be_won }
+    end
+
+    context "when the game is in progress" do
+      let(:game_result) { "in_progress" }
+      let(:role_code) { "mafia" }
+
+      it { is_expected.not_to be_won }
+    end
+
+    context "when the role is unknown" do
+      let(:game_result) { "peace_victory" }
+      let(:role_code) { nil }
+
+      it { is_expected.not_to be_won }
+    end
+  end
+
+  # The SQL twin of #won?: aggregations count wins with it, so both must agree on every result and role.
+  describe ".won" do
+    let_it_be(:roles) { %w[peace sheriff mafia don].index_with { |code| create(:role, code:) } }
+    let_it_be(:participations) do
+      %w[peace_victory mafia_victory draw in_progress].flat_map do |result|
+        game = create(:game, result:)
+        roles.values.map { |role| create(:game_participation, game:, role:) } +
+          [ create(:game_participation, game:, role: nil) ]
+      end
+    end
+
+    it "returns the participations #won? calls wins" do
+      expect(described_class.won).to match_array(participations.select(&:won?))
+    end
+
+    it "returns the winning team of each finished game" do
+      expect(described_class.won.map { |participation| [ participation.game.result, participation.role_code ] })
+        .to contain_exactly(%w[peace_victory peace], %w[peace_victory sheriff], %w[mafia_victory mafia],
+                            %w[mafia_victory don])
+    end
+  end
 end
