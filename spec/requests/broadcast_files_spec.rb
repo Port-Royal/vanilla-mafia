@@ -126,6 +126,9 @@ RSpec.describe "Broadcast style files" do
     before { get broadcast_file_path(1, "zima", "missing.png") }
 
     it { expect(response).to have_http_status(:not_found) }
+
+    # A script, image or font nobody looks at: the site's 404 page would only be downloaded and thrown away.
+    it { expect(response.body).to be_empty }
   end
 
   describe "a style that is not there" do

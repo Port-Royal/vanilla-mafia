@@ -11,11 +11,11 @@ RSpec.describe "Game details" do
   let_it_be(:player2) { create(:player, name: "Борис") }
   let_it_be(:participation1) do
     create(:game_participation, game: game, player: player1, role_code: "peace",
-           plus: 3.0, minus: 0.5, best_move: 0.5, win: true, seat: 1)
+           plus: 3.0, minus: 0.5, best_move: 0.5, seat: 1)
   end
   let_it_be(:participation2) do
     create(:game_participation, game: game, player: player2, role_code: "mafia",
-           plus: 1.0, minus: 1.5, best_move: nil, win: false, seat: 5)
+           plus: 1.0, minus: 1.5, best_move: nil, seat: 5)
   end
 
   before { visit game_path(game) }

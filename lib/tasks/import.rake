@@ -224,7 +224,6 @@ def create_player_and_participation(game_id, participation_data)
   participation = GameParticipation.find_or_initialize_by(game_id: game_id, player_id: player.id)
   participation.assign_attributes(
     role_code: participation_data[:role_code],
-    win: participation_data[:win],
     plus: participation_data[:plus],
     minus: participation_data[:minus],
     best_move: participation_data[:best_move],

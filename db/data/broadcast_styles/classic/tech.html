@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Техническая пауза</title>
+<style>
+  /* Заставка 1920×1080 для OBS Browser Source. Работает без интернета. */
+  :root{--bg:#0b0b0d;--amber:#e3a33b;--ink:#f1eee8;--dim:#9a958c;--font:"Bahnschrift","Segoe UI",Arial,sans-serif}
+  html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:var(--bg);color:var(--ink);font-family:var(--font)}
+  .grid{position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);background-size:60px 60px}
+  .scan{position:absolute;left:0;right:0;height:180px;background:linear-gradient(transparent,rgba(227,163,59,.08),transparent);
+    animation:scan 7s linear infinite}
+  @keyframes scan{from{top:-180px}to{top:1080px}}
+  .tape{position:absolute;left:0;right:0;height:46px;background:repeating-linear-gradient(-45deg,var(--amber) 0 34px,#16140f 34px 68px);
+    background-size:96px 46px;animation:slide 3s linear infinite;opacity:.9}
+  .tape.t{top:70px}.tape.b{bottom:70px;animation-direction:reverse}
+  @keyframes slide{to{background-position:96px 0}}
+  .head{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center}
+  .head h1{margin:0;font-weight:700;font-size:120px;letter-spacing:.1em}
+  .head p{margin:26px 0 0;font-size:34px;letter-spacing:.06em;color:var(--dim)}
+  .dots{display:inline-flex;gap:18px;margin-top:46px}
+  .dots i{width:18px;height:18px;border-radius:50%;background:var(--amber);animation:pulse 1.4s ease-in-out infinite}
+  .dots i:nth-child(2){animation-delay:.2s}.dots i:nth-child(3){animation-delay:.4s}
+  @keyframes pulse{0%,100%{opacity:.2;transform:scale(.8)}40%{opacity:1;transform:none}}
+  .club{position:absolute;left:100px;bottom:150px;display:flex;align-items:center;gap:18px;opacity:.85}
+  .club img{height:90px}
+  .club b{display:block;font-size:34px;letter-spacing:.14em;text-transform:uppercase}
+  .club span{display:block;margin-top:4px;font-size:20px;letter-spacing:.32em;text-transform:uppercase;color:var(--amber)}
+</style>
+</head>
+<body>
+  <div class="grid"></div><div class="scan"></div>
+  <div class="tape t"></div><div class="tape b"></div>
+  <div class="head">
+    <h1>ТЕХНИЧЕСКАЯ ПАУЗА</h1>
+    <p>Решаем технический вопрос. Трансляция скоро продолжится.</p>
+    <div class="dots"><i></i><i></i><i></i></div>
+  </div>
+  <div class="club"><img src="logo.png" alt=""><div><b data-club="name"></b><span data-club="city"></span></div></div>
+<script src="club.js"></script>
+</body>
+</html>

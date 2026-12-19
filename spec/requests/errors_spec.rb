@@ -10,17 +10,7 @@ RSpec.describe "Error pages" do
   let(:path) { "/404" }
   let(:signed_in_user) { nil }
 
-  around do |example|
-    env = Rails.application.env_config
-    original_show = env["action_dispatch.show_exceptions"]
-    original_local = env["action_dispatch.show_detailed_exceptions"]
-    env["action_dispatch.show_exceptions"] = :all
-    env["action_dispatch.show_detailed_exceptions"] = false
-    example.run
-  ensure
-    env["action_dispatch.show_exceptions"] = original_show
-    env["action_dispatch.show_detailed_exceptions"] = original_local
-  end
+  include_context "with production error pages"
 
   before do
     sign_in signed_in_user if signed_in_user
@@ -73,6 +63,23 @@ RSpec.describe "Error pages" do
     let(:path) { "/players/missing-player" }
 
     it_behaves_like "the error page", :not_found, "404"
+
+    it "does not reload, as only a broadcast scene waits for its page to appear" do
+      expect(document.at_css('meta[http-equiv="refresh"]')).to be_nil
+    end
+  end
+
+  context "with a missing broadcast scene" do
+    let(:path) { "/broadcast/intro" }
+
+    it_behaves_like "the error page", :not_found, "404"
+    it { expect(document.at_css('head meta[http-equiv="refresh"]')["content"]).to eq("30") }
+  end
+
+  context "with a path that only starts like a broadcast one" do
+    let(:path) { "/broadcasting" }
+
+    it { expect(document.at_css('meta[http-equiv="refresh"]')).to be_nil }
   end
 
   context "when an admin is signed in" do

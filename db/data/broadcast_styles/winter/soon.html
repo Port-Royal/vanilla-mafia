@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Игра скоро начнётся — зимний сезон</title>
+<style>
+  /* Заставка 1920×1080 для OBS Browser Source, зимний сезон в цветах клуба. Работает без интернета.
+     Панель анонса стоит там же, где в soon.html, поэтому тексты из _Инфо подходят без перенастройки. */
+  :root{--ice:#eaf2ff;--frost:#9fb7d9;--gold:#f2b01e;--sun:#ffd23f;--font:"Bahnschrift","Segoe UI",Arial,sans-serif}
+  html,body{margin:0;width:1920px;height:1080px;overflow:hidden;color:var(--ice);font-family:var(--font);
+    background:linear-gradient(180deg,#050912 0%,#0c1730 45%,#18284a 62%,#0b1220 75%)}
+  .aurora{position:absolute;left:-200px;right:-200px;top:40px;height:420px;filter:blur(70px);opacity:.35;
+    background:linear-gradient(100deg,transparent 10%,rgba(255,210,63,.55) 35%,rgba(140,190,255,.35) 55%,transparent 80%);
+    animation:aurora 22s ease-in-out infinite alternate}
+  @keyframes aurora{to{transform:translateX(220px) skewX(-8deg)}}
+  .glow{position:absolute;left:560px;top:470px;width:800px;height:220px;border-radius:50%;
+    background:radial-gradient(closest-side,rgba(255,200,80,.45),rgba(255,200,80,0));animation:pulse 6s ease-in-out infinite}
+  @keyframes pulse{50%{opacity:.6}}
+  .hills{position:absolute;left:0;top:500px;width:1920px;height:320px}
+  .frame{position:absolute;inset:48px;border:1px solid rgba(242,176,30,.4)}
+  .club{position:absolute;left:96px;top:76px;display:flex;align-items:center;gap:22px}
+  .club img{height:118px;filter:brightness(0) saturate(100%) invert(72%) sepia(68%) saturate(1100%) hue-rotate(358deg) brightness(102%)}
+  .club b{display:block;font-size:44px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold)}
+  .club span{display:block;margin-top:6px;font-size:24px;letter-spacing:.32em;text-transform:uppercase;color:var(--frost)}
+  .clock{position:absolute;right:96px;top:84px;font-size:26px;letter-spacing:.12em;color:var(--frost);font-variant-numeric:tabular-nums}
+  .season{position:absolute;left:0;right:0;top:186px;display:flex;justify-content:center;align-items:center;gap:26px;
+    font-size:30px;font-weight:600;letter-spacing:.34em;text-transform:uppercase;color:var(--sun)}
+  .season::before,.season::after{content:"";width:120px;height:2px;background:linear-gradient(90deg,transparent,var(--gold))}
+  .season::after{transform:scaleX(-1)}
+  .head{position:absolute;left:0;right:0;top:250px;text-align:center}
+  .head h1{margin:0;font-weight:700;font-size:118px;letter-spacing:.08em;line-height:1.05;color:var(--ice);
+    text-shadow:0 0 30px rgba(160,200,255,.35)}
+  .head .line{width:0;height:3px;margin:30px auto 0;background:var(--gold);animation:sweep 6s ease-in-out infinite}
+  @keyframes sweep{0%{width:0;opacity:0}30%{width:520px;opacity:1}70%{width:520px;opacity:1}100%{width:0;opacity:0}}
+  /* Панель анонса: значения подставляются текстовыми источниками OBS в колонку справа (x = 900) */
+  .panel{position:absolute;z-index:2;left:560px;top:600px;width:800px;height:290px;background:rgba(6,10,20,.8);
+         border:1px solid rgba(242,176,30,.6)}
+  .row{position:absolute;left:40px;height:70px;display:flex;align-items:center;font-size:28px;letter-spacing:.2em;
+       text-transform:uppercase;color:var(--frost)}
+  .row:nth-child(1){top:5px}.row:nth-child(2){top:75px}.row:nth-child(3){top:145px}.row:nth-child(4){top:215px}
+  .sep{position:absolute;left:300px;top:24px;bottom:24px;width:1px;background:rgba(242,176,30,.45)}
+  .qr{position:absolute;z-index:2;left:1440px;top:600px;text-align:center}
+  .qr .cap{font-size:22px;letter-spacing:.3em;text-transform:uppercase;color:var(--gold);margin-bottom:14px}
+  .qrcard{position:relative;width:240px;height:257px;overflow:hidden;border-radius:23px;box-shadow:0 0 0 2px var(--gold)}
+  .qrcard img{position:absolute;width:321px;left:-40px;top:-40px}
+  .foot{position:absolute;z-index:2;left:0;right:0;bottom:100px;text-align:center;font-size:26px;letter-spacing:.3em;color:var(--gold);
+        text-transform:uppercase;animation:breathe 4s ease-in-out infinite}
+  @keyframes breathe{50%{opacity:.4}}
+</style>
+</head>
+<body>
+  <div class="aurora"></div>
+  <div class="glow"></div>
+  <svg class="hills" viewBox="0 0 1920 320" preserveAspectRatio="none">
+    <path fill="#3b5277" d="M0 150 C140 100 250 70 380 110 S600 40 740 90 S960 130 1080 70 S1320 40 1440 100 S1720 60 1920 90 V320 H0Z"/>
+    <path fill="none" stroke="#c9d9f2" stroke-opacity=".5" stroke-width="3" d="M0 150 C140 100 250 70 380 110 S600 40 740 90 S960 130 1080 70 S1320 40 1440 100 S1720 60 1920 90"/>
+    <path fill="#22324f" d="M0 210 C160 170 270 150 410 190 S650 140 790 180 S1030 220 1170 160 S1410 150 1550 200 S1790 160 1920 180 V320 H0Z"/>
+    <path fill="none" stroke="#dfe9f8" stroke-opacity=".35" stroke-width="3" d="M0 210 C160 170 270 150 410 190 S650 140 790 180 S1030 220 1170 160 S1410 150 1550 200 S1790 160 1920 180"/>
+    <path fill="#0b1220" d="M0 270 C220 240 360 260 520 248 S820 222 980 260 S1260 240 1420 265 S1700 232 1920 258 V320 H0Z"/>
+  </svg>
+  <div class="frame"></div>
+  <div class="club"><img src="logo.png" alt=""><div><b data-club="name"></b><span data-club="city"></span></div></div>
+  <div class="clock" id="clock"></div>
+  <div class="season" data-club="season"></div>
+  <div class="head"><h1>ИГРА СКОРО НАЧНЁТСЯ</h1><div class="line"></div></div>
+  <div class="panel">
+    <div class="row">Формат</div>
+    <div class="row">Турнир</div>
+    <div class="row">Судья</div>
+    <div class="row">Начало</div>
+    <div class="sep"></div>
+  </div>
+  <div class="qr"><div class="cap">Наш Telegram</div><div class="qrcard"><img src="telegram.png" alt=""></div></div>
+  <div class="foot">Оставайтесь с нами</div>
+<script src="club.js"></script>
+<script src="snow.js" data-count="220" data-z="1"></script>
+<script>
+  const clock = document.getElementById("clock");
+  const tick = () => { clock.textContent = new Date().toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"}); };
+  tick(); setInterval(tick, 10000);
+</script>
+</body>
+</html>

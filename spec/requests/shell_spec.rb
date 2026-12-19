@@ -175,17 +175,7 @@ RSpec.describe "Layout shell" do
   context "when rendering an error page" do
     let(:path) { competition_path(slug: "missing") }
 
-    around do |example|
-      env = Rails.application.env_config
-      original_show = env["action_dispatch.show_exceptions"]
-      original_local = env["action_dispatch.show_detailed_exceptions"]
-      env["action_dispatch.show_exceptions"] = :all
-      env["action_dispatch.show_detailed_exceptions"] = false
-      example.run
-    ensure
-      env["action_dispatch.show_exceptions"] = original_show
-      env["action_dispatch.show_detailed_exceptions"] = original_local
-    end
+    include_context "with production error pages"
 
     it_behaves_like "the shell"
 

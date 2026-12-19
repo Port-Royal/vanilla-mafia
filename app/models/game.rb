@@ -67,6 +67,18 @@ class Game < ApplicationRecord
   CHECK_KINDS = { "don_check" => "don", "sheriff_check" => "sheriff" }.freeze
 
   TEAMS = { "don" => "black", "mafia" => "black", "sheriff" => "red", "peace" => "red" }.freeze
+  # The team each result names the winner. A draw and a game in progress have none.
+  WINNING_TEAMS = { "peace_victory" => "red", "mafia_victory" => "black" }.freeze
+
+  # The one rule for who won a game: every win count, in Ruby and in SQL, is derived from it.
+  def self.winning_role_codes(result)
+    team = WINNING_TEAMS[result]
+    TEAMS.filter_map { |code, role_team| code if role_team == team }
+  end
+
+  def self.winning_role?(result, role_code)
+    winning_role_codes(result).include?(role_code)
+  end
 
   # Checks give roles away, so viewers get them only while roles are public. A skipped check has no seat.
   def public_checks

@@ -88,12 +88,13 @@ RSpec.describe PlayerProfileService do
       let_it_be(:sheriff_role) { Role.find_or_create_by!(code: "sheriff") { |r| r.name = "Шериф" } }
       let_it_be(:stats_game1) { create(:game, game_number: 1, result: :peace_victory, played_on: Date.new(2024, 6, 15)) }
       let_it_be(:stats_game2) { create(:game, game_number: 2, result: :mafia_victory, played_on: Date.new(2024, 3, 1)) }
-      let_it_be(:stats_game3) { create(:game, game_number: 3, result: :peace_victory, played_on: Date.new(2025, 1, 10)) }
+      let_it_be(:stats_game3) { create(:game, game_number: 3, result: :mafia_victory, played_on: Date.new(2025, 1, 10)) }
 
       before do
-        create(:game_participation, game: stats_game1, player: stats_player, role: peace_role, win: true)
-        create(:game_participation, game: stats_game2, player: stats_player, role: mafia_role, win: true)
-        create(:game_participation, game: stats_game3, player: stats_player, role: peace_role, win: false)
+        # The mafia card comes first, so only the sort puts the role played more often ahead.
+        create(:game_participation, game: stats_game2, player: stats_player, role: mafia_role)
+        create(:game_participation, game: stats_game1, player: stats_player, role: peace_role)
+        create(:game_participation, game: stats_game3, player: stats_player, role: peace_role)
       end
 
       let(:stats) { described_class.call(player_slug: stats_player.slug).stats }
@@ -170,6 +171,8 @@ RSpec.describe PlayerProfileService do
   describe "#competition_summaries" do
     let_it_be(:summary_player) { create(:player, name: "Яков") }
     let_it_be(:rival) { create(:player, name: "Аарон") }
+    let_it_be(:peace) { create(:role, code: "peace") }
+    let_it_be(:mafia) { create(:role, code: "mafia") }
     let_it_be(:old_season) { create(:competition, :season, started_on: Date.new(2024, 1, 1), ended_on: Date.new(2024, 2, 1)) }
     let_it_be(:new_season) { create(:competition, :season, started_on: Date.new(2025, 1, 1), ended_on: Date.new(2025, 2, 1)) }
     let_it_be(:running_season) { create(:competition, :season, started_on: Date.new(2025, 6, 1)) }
@@ -181,19 +184,19 @@ RSpec.describe PlayerProfileService do
     let_it_be(:early_game) { create(:game, competition: new_series, played_on: Date.new(2025, 1, 5), game_number: 3) }
     # Created before game 1, so only the game number puts it first.
     let_it_be(:second_game) { create(:game, competition: new_series, played_on: Date.new(2025, 1, 10), game_number: 2) }
-    let_it_be(:first_game) { create(:game, competition: new_series, played_on: Date.new(2025, 1, 10), game_number: 1) }
+    let_it_be(:first_game) { create(:game, competition: new_series, played_on: Date.new(2025, 1, 10), game_number: 1, result: "peace_victory") }
     let_it_be(:running_game) { create(:game, competition: running_series, played_on: Date.new(2025, 6, 2)) }
-    let_it_be(:undated_game) { create(:game, competition: undated_root) }
+    let_it_be(:undated_game) { create(:game, competition: undated_root, result: "peace_victory") }
 
     before_all do
       create(:game_participation, game: old_game, player: summary_player, plus: 1)
       create(:game_participation, game: early_game, player: summary_player, plus: 1)
-      create(:game_participation, game: first_game, player: summary_player, plus: 1, win: true)
+      create(:game_participation, game: first_game, player: summary_player, plus: 1, role: peace)
       create(:game_participation, game: second_game, player: summary_player, plus: 1)
-      create(:game_participation, game: first_game, player: rival, plus: 5, win: true)
+      create(:game_participation, game: first_game, player: rival, plus: 5, role: peace)
       create(:game_participation, game: running_game, player: summary_player, plus: 1)
-      create(:game_participation, game: undated_game, player: summary_player, plus: 1)
-      create(:game_participation, game: undated_game, player: rival, plus: 1, win: true)
+      create(:game_participation, game: undated_game, player: summary_player, plus: 1, role: mafia)
+      create(:game_participation, game: undated_game, player: rival, plus: 1, role: peace)
     end
 
     let(:summaries) { described_class.call(player_slug: summary_player.slug).competition_summaries }
