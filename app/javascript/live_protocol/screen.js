@@ -1,6 +1,6 @@
 // Builds the console's markup from the state. Secrets that must stay hidden are left out of the
 // markup entirely rather than hidden with styles.
-import { rolesShown } from "live_protocol/console"
+import { ACTOR_MOVES, rolesShown } from "live_protocol/console"
 import { buildSheet } from "live_protocol/game_sheet"
 import { byStage, coloredSeat, escapeHtml, fill } from "live_protocol/html"
 import { bestMoveWithoutPoints, nightPerformer } from "live_protocol/machine"
@@ -15,16 +15,17 @@ const SEATS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 
 const nameOf = (state, seat) => escapeHtml(state.players[seat]?.name)
 
-function button(code, keyLabel, label, { shift = false, big = false, on = false } = {}) {
+function button(code, keyLabel, label, { shift = false, big = false, on = false, disabled = false } = {}) {
   const classes = ["lp-act", big ? "lp-act--big" : "", on ? "lp-act--on" : ""].filter(Boolean).join(" ")
-  return `<button type="button" class="${classes}" data-code="${code}" data-shift="${shift}"><span class="lp-key">${keyLabel}</span>${escapeHtml(label)}</button>`
+  return `<button type="button" class="${classes}" data-code="${code}" data-shift="${shift}"${disabled ? " disabled" : ""}><span class="lp-key">${keyLabel}</span>${escapeHtml(label)}</button>`
 }
 
 function heading(eyebrow, title) {
   return `<div><div class="lp-eyebrow">${escapeHtml(eyebrow)}</div><p class="lp-headline">${title}</p></div>`
 }
 
-const prompt = (title, seats, hint) => `<div class="lp-prompt"><b>${escapeHtml(title)}</b><div class="lp-picks">${seats.join(", ") || "…"}</div><small>${escapeHtml(hint)}</small></div>`
+const prompt = (title, seats, hint, { by = "", after = "" } = {}) =>
+  `<div class="lp-prompt"><b>${escapeHtml(title)}</b>${by}<div class="lp-picks">${seats.join(", ") || "…"}</div><small>${escapeHtml(hint)}</small>${after}</div>`
 
 // A seat number for the side panel: on the colour of its role while the roles are shown, plain
 // text otherwise, so the markup carries nothing about the roles by day.
@@ -98,10 +99,10 @@ function currentStep(state) {
   return state.day === 0 ? "zero" : `day${state.day}`
 }
 
-function sanctionsHtml(texts) {
+function sanctionsHtml(texts, disabled = false) {
   return `<div class="lp-group"><h3>${escapeHtml(texts.actions.sanctions)}</h3><div class="lp-actions">
-    ${button("KeyF", "F", texts.actions.foul)}${button("KeyG", "G", texts.actions.tech)}${button("KeyX", "X", texts.actions.remove)}
-    ${button("KeyF", "⇧F", texts.actions.cancel_foul, { shift: true })}${button("KeyG", "⇧G", texts.actions.cancel_tech, { shift: true })}
+    ${button("KeyF", "F", texts.actions.foul, { disabled })}${button("KeyG", "G", texts.actions.tech, { disabled })}${button("KeyX", "X", texts.actions.remove, { disabled })}
+    ${button("KeyF", "⇧F", texts.actions.cancel_foul, { shift: true, disabled })}${button("KeyG", "⇧G", texts.actions.cancel_tech, { shift: true, disabled })}
   </div></div>`
 }
 
@@ -111,28 +112,57 @@ function shownPicks(pending, texts) {
   return pending.seat === null ? shown : [...shown, `${pending.seat} …`]
 }
 
+// The keys a move being typed waits for, as buttons too, so a tablet needs no keyboard.
+const PENDING_KEYS = {
+  role: (texts) => [["KeyS", "S", texts.sheet.sheriff], ["KeyD", "D", texts.sheet.don]],
+  checks: (texts) => [
+    ["KeyR", "R", texts.sheet.check_red], ["KeyM", "M", texts.sheet.check_black], ["KeyS", "S", texts.sheet.check_sheriff],
+    ["KeyN", "N", texts.sheet.check_not_sheriff], ["Enter", "Enter", texts.pending.save]
+  ],
+  multi: (texts) => [["Enter", "Enter", texts.pending.save]]
+}
+
+// Esc as a button too: a tablet has no other way out of a move tapped by mistake.
+function pendingKeysHtml(pending, texts) {
+  const keys = [...(PENDING_KEYS[pending.mode]?.(texts) ?? []), ["Escape", "Esc", texts.pending.cancel]]
+  return `<div class="lp-actions">${keys.map(([code, label, text]) => button(code, label, text)).join("")}</div>`
+}
+
+const isActorMove = (pending) => Boolean(pending) && ACTOR_MOVES.includes(pending.type)
+
+// Whose move is being typed: the speaker's unless another player was named, or the question after A.
+function moveByHtml(state, ui, texts) {
+  if (ui.pending.actorPick) return `<span class="lp-by lp-by--pick">${escapeHtml(texts.pending.by_pick)}</span>`
+  const seat = ui.actor ?? state.speaker
+  return `<span class="lp-by">${escapeHtml(texts.pending.by)} <span class="lp-num">${seat}</span> ${nameOf(state, seat)}</span>`
+}
+
 function pendingHtml(state, ui, texts) {
   const { pending } = ui
   if (!pending) return ""
   const title = texts.pending[pending.type]
   if (pending.mode === "text") {
-    return `<div class="lp-prompt"><b>${escapeHtml(title)}</b><input id="lp-pending-text" class="lp-input" autocomplete="off"><small>${escapeHtml(texts.pending.text_hint)}</small></div>`
+    return `<div class="lp-prompt"><b>${escapeHtml(title)}</b><input id="lp-pending-text" class="lp-input" autocomplete="off"><small>${escapeHtml(texts.pending.text_hint)}</small>${pendingKeysHtml(pending, texts)}</div>`
   }
   const picks = pending.mode === "checks" ? shownPicks(pending, texts) : pending.seats
-  return prompt(title, picks, texts.pending[`${pending.mode}_hint`])
+  const hint = texts.pending[`${pending.mode}_hint`]
+  const keys = pendingKeysHtml(pending, texts)
+  if (!isActorMove(pending)) return prompt(title, picks, hint, { after: keys })
+  return prompt(title, picks, hint, { by: moveByHtml(state, ui, texts), after: `<small>${escapeHtml(texts.pending.by_hint)}</small>${keys}` })
 }
 
+// The player named with A before the move: once the move is typed its prompt names them instead.
 function actorHtml(state, ui, texts) {
-  if (!ui.actor) return ""
+  if (!ui.actor || isActorMove(ui.pending)) return ""
   return `<div class="lp-prompt"><b>${escapeHtml(texts.speech.actor)}</b> <span class="lp-num">${ui.actor}</span> ${nameOf(state, ui.actor)}<small>${escapeHtml(texts.speech.actor_hint)}</small></div>`
 }
 
-const finishHtml = (state, texts) => {
+const finishHtml = (state, texts, disabled = false) => {
   const result = state.pendingResult
-    ? `<div class="lp-good">${escapeHtml(texts.results[state.pendingResult])}</div>${button("KeyQ", "Q", texts.actions.finish, { big: true })}`
+    ? `<div class="lp-good">${escapeHtml(texts.results[state.pendingResult])}</div>${button("KeyQ", "Q", texts.actions.finish, { big: true, disabled })}`
     : ""
   const draw = state.drawSuggested ? `<div class="lp-warn">${escapeHtml(texts.finish.draw_suggested)}</div>` : ""
-  return `${result}${draw}${button("KeyD", "⇧D", texts.actions.draw, { shift: true })}`
+  return `${result}${draw}${button("KeyD", "⇧D", texts.actions.draw, { shift: true, disabled })}`
 }
 
 const STAGE_VIEWS = {
@@ -148,21 +178,25 @@ const STAGE_VIEWS = {
       <div class="lp-prompt"><label for="lp-deal-text"><b>${escapeHtml(texts.deal.text)}</b></label><input id="lp-deal-text" class="lp-input" value="${escapeHtml(ui.deal.text)}" autocomplete="off"><small>${escapeHtml(texts.deal.text_hint)}</small></div>
       <div class="lp-bar">${button("Enter", "Enter", texts.deal.go, { big: true })}</div>`
   },
+  // While a move is typed its keys mean something else (S is the sheriff of a claim, R a red check),
+  // so the speech's own buttons are locked: a mis-tap cannot save a move. A stays open to name the player.
   speech(state, ui, texts) {
     const candidates = state.candidates.map((seat) => `<button type="button" class="lp-chip" data-cancel="cancel_nomination" data-cancel-seat="${seat}">${seat} ×</button>`).join("")
+    const disabled = Boolean(ui.pending)
+    const act = (code, key, label) => button(code, key, label, { disabled })
     return `${heading(texts.speech.eyebrow, `<span class="lp-num">${state.speaker}</span> ${nameOf(state, state.speaker)}`)}
       ${state.noVoteDay === state.day ? `<div class="lp-warn">${escapeHtml(texts.speech.no_vote)}</div>` : ""}
       ${actorHtml(state, ui, texts)}${pendingHtml(state, ui, texts)}
       <div class="lp-actions">
-        ${button("KeyS", "S", texts.actions.suspect)}${button("KeyR", "R", texts.actions.red)}${button("KeyT", "T", texts.actions.team)}
-        ${button("KeyC", "C", texts.actions.check_request)}${button("KeyN", "N", texts.actions.nominate)}${button("KeyM", "M", texts.actions.note)}
+        ${act("KeyS", "S", texts.actions.suspect)}${act("KeyR", "R", texts.actions.red)}${act("KeyT", "T", texts.actions.team)}
+        ${act("KeyC", "C", texts.actions.check_request)}${act("KeyN", "N", texts.actions.nominate)}${act("KeyM", "M", texts.actions.note)}
       </div>
       <div class="lp-actions">
-        ${button("KeyA", "A", texts.actions.actor, { on: Boolean(ui.actor) })}${button("KeyO", "O", texts.actions.claim)}${button("KeyP", "P", texts.actions.shown_check)}
+        ${button("KeyA", "A", texts.actions.actor, { on: Boolean(ui.actor || ui.pending?.actorPick) })}${act("KeyO", "O", texts.actions.claim)}${act("KeyP", "P", texts.actions.shown_check)}
       </div>
       <div class="lp-group"><h3>${escapeHtml(texts.speech.candidates)}</h3><div class="lp-chips">${candidates || escapeHtml(texts.speech.no_candidates)}</div></div>
-      ${sanctionsHtml(texts)}
-      <div class="lp-bar">${button("Space", "Space", texts.speech.next, { big: true })}${button("KeyV", "V", texts.speech.to_vote)}${finishHtml(state, texts)}</div>`
+      ${sanctionsHtml(texts, disabled)}
+      <div class="lp-bar">${button("Space", "Space", texts.speech.next, { big: true, disabled })}${act("KeyV", "V", texts.speech.to_vote)}${finishHtml(state, texts, disabled)}</div>`
   },
   vote(state, ui, texts) {
     const { round } = state
