@@ -250,7 +250,6 @@ RSpec.describe "Judge::Protocols#autosave" do
           }, as: :json
 
           expect(response).to have_http_status(:unprocessable_content)
-          expect(participation.reload.win).to be false
         end
 
         it "updates notes" do

@@ -8,7 +8,7 @@ RSpec.describe "Admin Game Participations CRUD" do
   before { sign_in_as_admin(admin) }
 
   describe "index" do
-    let_it_be(:participation) { create(:game_participation, game: game, player: player, plus: 3.0, minus: 1.0, win: true) }
+    let_it_be(:participation) { create(:game_participation, game: game, player: player, plus: 3.0, minus: 1.0) }
 
     it "displays game participations" do
       visit "/avo/resources/game_participations"
@@ -18,7 +18,7 @@ RSpec.describe "Admin Game Participations CRUD" do
   end
 
   describe "show" do
-    let_it_be(:participation) { create(:game_participation, game: game, player: player, plus: 3.0, minus: 1.0, win: true) }
+    let_it_be(:participation) { create(:game_participation, game: game, player: player, plus: 3.0, minus: 1.0) }
 
     it "displays participation details" do
       visit "/avo/resources/game_participations/#{participation.id}"
@@ -35,10 +35,9 @@ RSpec.describe "Admin Game Participations CRUD" do
       select player.name, from: GameParticipation.human_attribute_name(:player)
       fill_in GameParticipation.human_attribute_name(:plus), with: "4.5"
       fill_in GameParticipation.human_attribute_name(:minus), with: "0.5"
-      check GameParticipation.human_attribute_name(:win)
       click_on "Сохранить"
 
-      expect(GameParticipation.last).to have_attributes(game_id: game.id, plus: 4.5, minus: 0.5, win: true)
+      expect(GameParticipation.last).to have_attributes(game_id: game.id, plus: 4.5, minus: 0.5)
     end
   end
 

@@ -110,7 +110,6 @@ ru:
           draw: "Ничья"
       game_participation:
         role_code: "Роль"
-        win: "Победа"
         plus: "Плюс"
         minus: "Минус"
         best_move: "Лучший ход"

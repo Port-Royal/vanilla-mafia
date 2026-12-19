@@ -282,7 +282,6 @@ RSpec.describe AutosaveGameProtocolService do
           )
 
           expect(result.success).to be false
-          expect(participation.reload.win).to be false
         end
 
 

@@ -68,7 +68,7 @@ class PlayerProfileService
   def build_stats(participations)
     loaded = participations.to_a
     total_games = loaded.size
-    total_wins = loaded.count(&:win)
+    total_wins = loaded.count(&:won?)
 
     Stats.new(
       total_games: total_games,
@@ -85,7 +85,7 @@ class PlayerProfileService
       .group_by(&:role_code)
       .map do |role_code, role_participations|
         games = role_participations.size
-        wins = role_participations.count(&:win)
+        wins = role_participations.count(&:won?)
         RoleStat.new(
           role_code: role_code,
           role_name: role_participations.first.role.name,
