@@ -14,7 +14,7 @@ const OTHER_COLOR = { red: "black", black: "red" }
 const CLAIM_KEYS = { KeyS: "sheriff", KeyD: "don" }
 const SHOWN_RESULT_KEYS = { KeyR: "red", KeyM: "black", KeyS: "sheriff", KeyN: "not_sheriff" }
 // Moves another player can make on the speech. The rest stay the speaker's.
-const ACTOR_MOVES = [...Object.values(SPEECH_MULTI), "claim", "shown_check"]
+export const ACTOR_MOVES = [...Object.values(SPEECH_MULTI), "claim", "shown_check"]
 
 const emptyWill = () => ({ text: "", sheriff: null, wheel: null, red: [], black: [] })
 
@@ -49,7 +49,9 @@ const fire = (ui, action) => ({
   ui: { ...ui, pending: null, marks: [], miss: false, actor: null },
   action: ui.actor && ACTOR_MOVES.includes(action.type) ? { ...action, actor: ui.actor } : action
 })
-const close = (ui) => ({ ui: { ...ui, pending: null } })
+// The player of a speech move belongs to that move: a move closed unsaved takes its player along,
+// whether that player was named in the move or with A before it.
+const close = (ui) => ({ ui: { ...ui, pending: null, ...(ACTOR_MOVES.includes(ui.pending.type) ? { actor: null } : {}) } })
 
 function seatRefusal(state, seat) {
   const player = state.players[seat]
@@ -95,6 +97,30 @@ function checksKey(ui, key, state) {
 
 const PENDING_MODES = { actor: actorKey, role: roleKey, checks: checksKey }
 
+// A seat named as the player of the move being typed. The speaker's seat, or the same seat again,
+// gives the move back to the speaker. Whoever ends up with a shown check cannot be shown in it.
+function pickActor(ui, seat, state) {
+  const { actorPick: _waiting, ...pending } = ui.pending
+  const refusal = seatRefusal(state, seat)
+  if (refusal) return { ui, hint: refusal }
+  const actor = seat === state.speaker || seat === ui.actor ? null : seat
+  if (pending.mode === "checks" && pending.seats.includes(actor ?? state.speaker)) return { ui, hint: "own_check" }
+  return { ui: { ...ui, pending, actor } }
+}
+
+// The move comes first and its player after: A waits for the player's seat. A claim has no seats of
+// its own, so any number there names the player at once.
+function actorMoveKey(ui, key, state) {
+  const { pending } = ui
+  if (key.code === "KeyA") {
+    const { actorPick, ...rest } = pending
+    return { ui: { ...ui, pending: actorPick ? rest : { ...rest, actorPick: true } } }
+  }
+  const seat = digitOf(key.code)
+  if (seat !== null && (pending.actorPick || pending.mode === "role")) return pickActor(ui, seat, state)
+  return null
+}
+
 // A seat is red or black, never both: listing it in one colour takes it out of the other.
 function setWill(ui, part, value) {
   const will = { ...ui.will, [part]: value }
@@ -127,6 +153,8 @@ const willWritten = (will) => Boolean(will.text.trim() || will.sheriff || will.w
 function pendingKey(ui, key, state) {
   const { pending } = ui
   if (pending.will) return willPartKey(ui, key, state)
+  const actorMove = ACTOR_MOVES.includes(pending.type) && actorMoveKey(ui, key, state)
+  if (actorMove) return actorMove
   if (PENDING_MODES[pending.mode]) return PENDING_MODES[pending.mode](ui, key, state)
   const seat = digitOf(key.code)
   if (seat !== null) {
@@ -137,7 +165,7 @@ function pendingKey(ui, key, state) {
   if (key.code !== "Enter") return { ui }
   if (pending.applyToSpeaker) return fire(ui, { type: pending.type, seats: [] })
   if (pending.mode === "multi" && pending.seats.length) return fire(ui, { type: pending.type, seats: pending.seats })
-  return { ui: { ...ui, pending: null } }
+  return close(ui)
 }
 
 function openSanction(ui, type) {
@@ -237,7 +265,8 @@ function sanctionKey(ui, state, key) {
 export function handleKey(ui, state, pressed) {
   if (pressed.repeat) return { ui }
   const key = { ...pressed, code: keyCode(pressed.code) }
-  if (key.ctrl) return key.code === "KeyZ" ? { ui, undo: true } : { ui }
+  // An undo can change the speaker, so a move being typed would quietly change hands: it goes.
+  if (key.ctrl) return key.code === "KeyZ" ? { ui: { ...ui, pending: null, actor: null }, undo: true } : { ui }
   if (key.code === "KeyH") return { ui: { ...ui, reveal: true } }
   if (key.code === "Escape") return { ui: { ...ui, pending: null, marks: [], miss: false, actor: null, filter: null } }
   if (ui.pending) return pendingKey(ui, key, state)
