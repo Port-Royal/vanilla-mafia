@@ -214,6 +214,61 @@ RSpec.describe Player, type: :model do
     end
   end
 
+  describe ".by_last_game" do
+    let_it_be(:competition) { create(:competition, :series) }
+    let_it_be(:recent_game) { create(:game, competition:, played_on: Date.new(2026, 12, 1)) }
+    let_it_be(:older_game) { create(:game, competition:, played_on: Date.new(2026, 3, 1)) }
+    let_it_be(:undated_game) { create(:game, competition:, played_on: nil) }
+    let_it_be(:future_game) { create(:game, competition:, played_on: Date.current + 30) }
+
+    # Each tie is created against name order, so an id or rowid order would fail the expectation.
+    let_it_be(:recent_tie) { create(:player, name: "Галина") }
+    let_it_be(:never_played) { create(:player, name: "Аркадий") }
+    let_it_be(:undated_only) { create(:player, name: "Анна") }
+    let_it_be(:upcoming) { create(:player, name: "Ева") }
+    let_it_be(:veteran) { create(:player, name: "Борис") }
+    let_it_be(:regular) { create(:player, name: "Вера") }
+    let_it_be(:future_only) { create(:player, name: "Яна") }
+
+    let(:expected_order) { [ veteran, recent_tie, regular, upcoming, undated_only, never_played, future_only ] }
+
+    before_all do
+      # Борис played long ago and recently: his last game decides, not his first.
+      create(:game_participation, player: veteran, game: older_game)
+      create(:game_participation, player: veteran, game: recent_game)
+      create(:game_participation, player: recent_tie, game: recent_game)
+      create(:game_participation, player: regular, game: older_game)
+      create(:game_participation, player: regular, game: undated_game)
+      create(:game_participation, player: undated_only, game: undated_game)
+      # Ева is booked for a game yet to come: only her past game counts.
+      create(:game_participation, player: upcoming, game: older_game)
+      create(:game_participation, player: upcoming, game: future_game)
+      create(:game_participation, player: future_only, game: future_game)
+    end
+
+    it "puts the most recent players first, then older ones, then those without a past dated game, ties by name" do
+      expect(described_class.by_last_game).to eq(expected_order)
+    end
+
+    it "lists every player once" do
+      expect(described_class.by_last_game.count).to eq(7)
+    end
+
+    it "can be reversed" do
+      expect(described_class.by_last_game.reverse_order).to eq(expected_order.reverse)
+    end
+
+    it "finds the last player in the order" do
+      expect(described_class.by_last_game.last).to eq(future_only)
+    end
+
+    context "when combined with the aggregated stats" do
+      it "keeps the stats query working" do
+        expect(described_class.with_aggregated_stats.by_last_game.map(&:name)).to eq(%w[Борис Галина Вера Ева Анна Яна])
+      end
+    end
+  end
+
   describe '.ordered' do
     let_it_be(:charlie) { create(:player, name: 'Charlie', position: 2) }
     let_it_be(:alice) { create(:player, name: 'Alice', position: 1) }
