@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="<%= I18n.locale %>">
+  <head>
+    <title><%= content_for(:title) %></title>
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <%= csp_meta_tag %>
+    <%= yield :head %>
+    <%= javascript_importmap_tags %>
+  </head>
+
+  <%# A sheet to print: none of the site's navigation or styles, the page brings its own. %>
+  <body>
+    <%= yield %>
+  </body>
+</html>

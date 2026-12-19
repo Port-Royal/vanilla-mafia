@@ -1,0 +1,43 @@
+<%# One day's block of the blank: the nominees (seat, then who nominated them), their votes, and the revote under the
+    double rule. The seats the vote sent out stand on the right, an X when it sent nobody. %>
+<% candidates = voting ? voting.candidates : [] %>
+<% revote = voting ? voting.revote : [] %>
+<% cells = [ columns, candidates.size, revote.size ].max %>
+<table id="paper-voting-<%= number %>" class="paper-voting<%= " paper-voting--no-labels" unless labels %>">
+  <tr>
+    <th colspan="<%= cells + (labels ? 1 : 0) %>" class="paper-voting-title"><%= t("paper_protocols.sheet.voting", number:) %></th>
+    <td rowspan="7" class="paper-result">
+      <div class="paper-left"><%= paper_left(voting.left) if voting %></div>
+      <% if voting && voting.lift_voters %>
+        <div class="paper-lift"><%= t("paper_protocols.sheet.lift", count: voting.lift_voters.size) %></div>
+      <% end %>
+    </td>
+  </tr>
+  <tr>
+    <% if labels %><th class="paper-label"><%= t("paper_protocols.sheet.nominees") %></th><% end %>
+    <% cells.times do |index| %>
+      <% candidate = candidates[index] %>
+      <td class="paper-nominee"><% if candidate %><%= candidate.seat %> <sub><%= candidate.nominated_by %></sub><% end %></td>
+    <% end %>
+  </tr>
+  <tr>
+    <% if labels %><th class="paper-label"><%= t("paper_protocols.sheet.count") %></th><% end %>
+    <% cells.times do |index| %>
+      <td class="paper-count"><%= candidates[index].voters.size if candidates[index] && candidates[index].voters %></td>
+    <% end %>
+  </tr>
+  <tr>
+    <% if labels %><th class="paper-label"><%= t("paper_protocols.sheet.voters") %></th><% end %>
+    <% cells.times do |index| %>
+      <td class="paper-voters"><div class="paper-clip"><%= candidates[index].voters.join(" ") if candidates[index] && candidates[index].voters %></div></td>
+    <% end %>
+  </tr>
+  <% [ :seat, :count, :voters ].each_with_index do |field, row| %>
+    <tr class="<%= "paper-revote-first" if row.zero? %>">
+      <% if labels && row.zero? %><th rowspan="3" class="paper-label"><%= t("paper_protocols.sheet.revote") %></th><% end %>
+      <% cells.times do |index| %>
+        <td class="paper-revote-<%= field %>"><div class="paper-clip"><%= paper_revote_cell(revote[index], field) if revote[index] %></div></td>
+      <% end %>
+    </tr>
+  <% end %>
+</table>

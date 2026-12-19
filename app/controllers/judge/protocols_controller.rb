@@ -1,12 +1,13 @@
 class Judge::ProtocolsController < ApplicationController
-  before_action :authenticate_user!
-  before_action :require_protocol_access!
+  include ProtocolAccess
+
   before_action :set_game, only: [ :edit, :update, :autosave ]
 
   def index
     @in_progress_games = Game.in_progress.includes(:competition, game_writer: { user: :player }).ordered.load
     @pagy, finished_games = pagy(Game.finished.includes(:competition).order(newest_first))
     @finished_games = finished_games.load
+    @paper_game_ids = PaperProtocol.available_ids(@finished_games)
   end
 
   def new
@@ -173,10 +174,6 @@ class Judge::ProtocolsController < ApplicationController
 
   def after_save_path(game)
     game.in_progress? ? edit_judge_protocol_path(game) : game_path(game)
-  end
-
-  def require_protocol_access!
-    head :not_found unless current_user.can_manage_protocols?
   end
 
   def set_game
