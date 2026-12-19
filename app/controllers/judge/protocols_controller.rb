@@ -1,6 +1,6 @@
 class Judge::ProtocolsController < ApplicationController
-  before_action :authenticate_user!
-  before_action :require_protocol_access!
+  include ProtocolAccess
+
   before_action :set_game, only: [ :edit, :update, :autosave ]
 
   def index
@@ -174,10 +174,6 @@ class Judge::ProtocolsController < ApplicationController
 
   def after_save_path(game)
     game.in_progress? ? edit_judge_protocol_path(game) : game_path(game)
-  end
-
-  def require_protocol_access!
-    head :not_found unless current_user.can_manage_protocols?
   end
 
   def set_game

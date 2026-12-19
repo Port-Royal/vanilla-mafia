@@ -95,8 +95,13 @@ class PaperProtocol
     seat = participation.seat
     sanctions = fouls.fetch(seat, NO_SANCTIONS)
     Row.new(seat:, name: participation.player.name, role_code: participation.role_code, fouls: sanctions.fetch(:fouls), tech: sanctions.fetch(:tech),
-            points: POINTS[participation.result], plus: participation.plus, minus: participation.minus, out: departures.key?(seat),
+            points: POINTS[participation.result], plus: extra_points(participation), minus: participation.minus, out: departures.key?(seat),
             removed_by: departures[seat], notes: participation.notes, will: wills[seat])
+  end
+
+  # The blank has no column for the best move's points, so judges add them into the extra points.
+  def extra_points(participation)
+    participation.plus.to_d + participation.best_move.to_d
   end
 
   # The seats still out at the end, with what removed each removed player: the sanction that did, or "removed" for

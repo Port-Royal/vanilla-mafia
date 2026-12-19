@@ -12,7 +12,7 @@ RSpec.describe "Judge::PaperProtocols" do
   let_it_be(:participations) do
     (1..10).map do |seat|
       create(:game_participation, game:, seat:, player: create(:player, name: "Игрок #{seat}"), role_code: seat_roles.fetch(seat, "peace"),
-                                  plus: seat == 6 ? 0.4 : 0)
+                                  plus: seat == 6 ? 0.4 : 0, best_move: seat == 6 ? 0.25 : nil)
     end
   end
   let_it_be(:journal) do
@@ -89,7 +89,7 @@ RSpec.describe "Judge::PaperProtocols" do
 
       it "writes the points and the extra points" do
         expect([ row.call(6), row.call(3) ].map { |r| [ r.at_css(".paper-points").text.strip, r.at_css(".paper-plus").text.strip ] })
-          .to eq([ [ "1", "0,4" ], [ "0", "" ] ])
+          .to eq([ [ "1", "0,65" ], [ "0", "" ] ])
       end
 
       it "crosses out the players who left" do
@@ -125,6 +125,32 @@ RSpec.describe "Judge::PaperProtocols" do
       end
     end
 
+    context "when the game ended with a lift opened but not voted" do
+      let_it_be(:lift_game) do
+        create(:game, result: "mafia_victory").tap do |ended|
+          (1..10).each { |seat| create(:game_participation, game: ended, seat:, role_code: "peace") }
+          [
+            [ "nominate", { actor_seat: 1, target_seats: [ 4 ] } ], [ "nominate", { actor_seat: 2, target_seats: [ 2 ] } ],
+            [ "vote", { target_seats: [ 4 ], metadata: { "voters" => [ 1, 2 ] } } ], [ "vote", { target_seats: [ 2 ], metadata: { "voters" => [ 3, 4 ] } } ],
+            [ "round_closed", { metadata: { "outcome" => "repeat", "leaders" => [ 4, 2 ] } } ],
+            [ "vote", { target_seats: [ 4 ], metadata: { "voters" => [ 1, 2 ] } } ], [ "vote", { target_seats: [ 2 ], metadata: { "voters" => [ 3, 4 ] } } ],
+            [ "round_closed", { metadata: { "outcome" => "lift", "leaders" => [ 4, 2 ] } } ],
+            [ "game_finished", { metadata: { "result" => "mafia_victory" } } ]
+          ].each { |kind, attributes| create(:game_protocol_event, { game: ended, kind:, day_number: 0 }.merge(attributes)) }
+        end
+      end
+
+      before do
+        sign_in judge
+        get paper_judge_protocol_path(lift_game)
+      end
+
+      it "renders the voting without a lift note" do
+        expect([ response.status, page.css("#paper-voting-1 .paper-lift").size, page.css("#paper-voting-1 .paper-revote-seat").map { |c| c.text.strip }.first(2) ])
+          .to eq([ 200, 0, %w[4 2] ])
+      end
+    end
+
     context "when no game has the slug" do
       before do
         sign_in judge
@@ -135,10 +161,15 @@ RSpec.describe "Judge::PaperProtocols" do
     end
 
     context "when the game is still in progress" do
+      let_it_be(:in_progress_game) do
+        create(:game, result: "in_progress").tap do |unfinished|
+          create(:game_protocol_event, game: unfinished, kind: "game_finished", metadata: { "result" => "peace_victory" })
+        end
+      end
+
       before do
-        game.update!(result: "in_progress")
         sign_in judge
-        get paper_judge_protocol_path(game)
+        get paper_judge_protocol_path(in_progress_game)
       end
 
       it { expect(response).to have_http_status(:not_found) }

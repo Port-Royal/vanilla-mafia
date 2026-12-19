@@ -120,6 +120,17 @@ RSpec.describe PaperProtocol do
       end
     end
 
+    context "with best move points" do
+      before do
+        participations[5].update!(best_move: 0.25)
+        participations[0].update!(plus: nil, best_move: 0.5)
+      end
+
+      it "adds them to the extra points, which the blank has no column for" do
+        expect([ row.call(6).plus, row.call(1).plus, row.call(2).plus ]).to eq([ 0.65, 0.5, 0 ])
+      end
+    end
+
     context "with fouls and technical fouls, some cancelled" do
       before do
         record.call("foul", targets: [ 3 ])
@@ -143,6 +154,10 @@ RSpec.describe PaperProtocol do
         record.call("player_left", targets: [ 5 ], metadata: { "reason" => "removed" })
         record.call("player_left", targets: [ 9 ], metadata: { "reason" => "removed", "sanction" => "foul" })
         record.call("player_restored", targets: [ 9 ])
+      end
+
+      it "forgets the sanction of a player restored to the game" do
+        expect(row.call(9).to_h.slice(:out, :removed_by)).to eq(out: false, removed_by: nil)
       end
 
       it "crosses out whoever is still out" do
@@ -296,6 +311,40 @@ RSpec.describe PaperProtocol do
 
       it "leaves the days without a vote blank" do
         expect(paper.votings.drop(1)).to eq(Array.new(5))
+      end
+    end
+
+    context "with a lift that never came to a vote" do
+      before do
+        record.call("nominate", day: 1, actor: 2, targets: [ 4 ])
+        record.call("nominate", day: 1, actor: 3, targets: [ 2 ])
+        %w[repeat lift].each do |outcome|
+          record.call("vote", day: 1, targets: [ 4 ], metadata: { "voters" => [ 2, 6 ] })
+          record.call("vote", day: 1, targets: [ 2 ], metadata: { "voters" => [ 3, 4 ] })
+          record.call("round_closed", day: 1, metadata: { "outcome" => outcome, "leaders" => [ 4, 2 ] })
+        end
+      end
+
+      context "when a removal cancelled it" do
+        before do
+          record.call("player_left", day: 1, targets: [ 9 ], metadata: { "reason" => "removed" })
+          record.call("round_cancelled", day: 1)
+        end
+
+        it "keeps the revote, notes no lift and marks that nobody left" do
+          expect(voting.call(2).to_h.slice(:revote, :lift_voters, :left)).to eq(
+            revote: [ candidate.new(seat: 4, nominated_by: nil, voters: [ 2, 6 ]), candidate.new(seat: 2, nominated_by: nil, voters: [ 3, 4 ]) ],
+            lift_voters: nil, left: []
+          )
+        end
+      end
+
+      context "when the game finished before it" do
+        before { record.call("game_finished", day: 1, metadata: { "result" => "peace_victory" }) }
+
+        it "notes no lift and leaves who left blank" do
+          expect(voting.call(2).to_h.slice(:lift_voters, :left)).to eq(lift_voters: nil, left: nil)
+        end
       end
     end
 

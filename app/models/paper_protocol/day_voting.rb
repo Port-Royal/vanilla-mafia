@@ -61,9 +61,10 @@ class PaperProtocol::DayVoting
     last.fetch(:votes).map { |seat, voters| PaperProtocol::Candidate.new(seat:, nominated_by: nil, voters:) }
   end
 
+  # A lift round the vote never reached (cancelled by a removal, or the game decided first) has no voters to note.
   def lift_voters
     lift = round("lift")
-    lift.fetch(:lift) if lift
+    lift[:lift] if lift
   end
 
   def round(type)

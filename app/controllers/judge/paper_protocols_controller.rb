@@ -1,6 +1,8 @@
-# The paper protocol to print for the club's records, for a game the live protocol kept to its result. The judge
-# routes admit only users who can manage protocols, as for the protocol pages; any other game has no such sheet.
+# The paper protocol to print for the club's records, for a game the live protocol kept to its result. Only judges and
+# admins open it, as the protocol pages; any other game has no such sheet.
 class Judge::PaperProtocolsController < ApplicationController
+  include ProtocolAccess
+
   layout "print"
 
   def show
