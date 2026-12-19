@@ -104,7 +104,20 @@ export default class extends Controller {
     return taken
   }
 
+  // Tab takes the washed player, or else the one player the typed text can only mean, so that a typed prefix is not
+  // saved as a new player. The menu closes at once: its options are buttons, which would otherwise take the focus Tab
+  // moves on. The key itself is left to move the focus.
   onKeydown(event) {
+    if (event.key === "Tab") {
+      const option = this.isOpen() && this.activeIndex >= 0 ? this.visibleOptions()[this.activeIndex] : this.meantOption()
+      if (option && option.dataset.playerName !== this.searchTarget.value) {
+        this.pick(option)
+      } else {
+        this.close()
+      }
+      return
+    }
+
     if (event.key === "Escape") {
       this.close()
       return
@@ -135,6 +148,21 @@ export default class extends Controller {
       const option = this.activeIndex >= 0 ? options[this.activeIndex] : options[0]
       this.pick(option)
     }
+  }
+
+  // The player whose name the typed text is, whatever the case, or else the only player it matches. Nothing is meant
+  // by an empty field.
+  meantOption() {
+    const query = this.searchTarget.value.trim().toLowerCase()
+    if (!query) return null
+
+    this.populateOptions()
+    this.filter()
+    const options = this.visibleOptions()
+    const named = options.find((option) => option.dataset.playerName.toLowerCase() === query)
+    if (named) return named
+
+    return options.length === 1 ? options[0] : null
   }
 
   hover(event) {

@@ -2,6 +2,7 @@ class SaveGameProtocolService
   Result = Data.define(:success, :game, :errors)
   SeatLocked = Class.new(StandardError)
   StageNotSaved = Class.new(StandardError)
+  FirstShootTaken = Class.new(StandardError)
 
   def self.call(game:, game_params:, participations_params:)
     new(game, game_params, participations_params).call
@@ -20,7 +21,7 @@ class SaveGameProtocolService
       save_participations!
       Result.new(success: true, game: @game, errors: [])
     end
-  rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique, SeatLocked, StageNotSaved => e
+  rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique, SeatLocked, StageNotSaved, FirstShootTaken => e
     Result.new(success: false, game: @game, errors: [ e.message ])
   end
 
@@ -59,6 +60,7 @@ class SaveGameProtocolService
 
   def save_participations!
     keep_seats_of_journal!
+    keep_one_first_shoot!
     assign_seats_to_legacy_participations!
 
     @participations_params.each do |seat, attrs|
@@ -68,23 +70,40 @@ class SaveGameProtocolService
       player = Player.find_or_create_by!(name: player_name)
       participation = @game.game_participations.find_or_initialize_by(seat: seat)
       participation.player = player
-      participation.role_code = attrs[:role_code]
-      participation.plus = attrs[:plus]
-      participation.minus = attrs[:minus]
-      participation.best_move = attrs[:best_move]
-      participation.notes = attrs[:notes].presence
-      status = attrs[:status]
-      participation.status = status if GameParticipation.statuses.key?(status)
+      participation.assign_attributes(participation_attributes(attrs))
       participation.save!
     end
 
     remove_cleared_seats!
   end
 
+  # Only the posted fields are written. The form of a game kept live posts the seat and the player alone, so the
+  # results it does not show keep their stored values.
+  def participation_attributes(attrs)
+    attributes = attrs.slice(:role_code, :plus, :minus, :best_move)
+    attributes[:notes] = attrs[:notes].presence if attrs.key?(:notes)
+    status = attrs[:status]
+    attributes[:status] = status if GameParticipation.statuses.key?(status)
+    attributes[:first_shoot] = attrs[:first_shoot] == "1" if attrs.key?(:first_shoot) && !journal_started?
+    attributes
+  end
+
+  # A game has one first killed at most: the player killed on the first night, if the shot did not miss.
+  def keep_one_first_shoot!
+    marked = @participations_params.values.count { |attrs| attrs[:first_shoot] == "1" }
+    raise FirstShootTaken, I18n.t("game_protocols.first_shoot_taken") if marked > 1
+  end
+
+  # Once the journal has started, it marks the first killed on a first-night kill and the form cannot change it.
+  def journal_started?
+    @journal_started = @game.journal_started? unless defined?(@journal_started)
+    @journal_started
+  end
+
   # Journal events refer to seats, so the player on a seat is fixed once the journal has started.
   # A legacy participation with no seat was never part of the journal.
   def keep_seats_of_journal!
-    return unless @game.journal_started?
+    return unless journal_started?
 
     @game.game_participations.where.not(seat: nil).includes(:player).find_each do |participation|
       attrs = @participations_params[participation.seat.to_s]

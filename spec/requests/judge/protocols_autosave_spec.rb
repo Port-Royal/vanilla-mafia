@@ -341,22 +341,55 @@ RSpec.describe "Judge::Protocols#autosave" do
         end
       end
 
-      %w[first_shoot best_move_seats].each do |field|
-        context "with #{field}, which the form no longer has" do
-          let!(:participation) do
-            create(:game_participation, game: game, player: player, seat: 5, first_shoot: true, best_move_seats: [ 3, 7 ])
+      context "with best_move_seats, which the form no longer has" do
+        let!(:participation) { create(:game_participation, game: game, player: player, seat: 5, best_move_seats: [ 3, 7 ]) }
+
+        before do
+          patch autosave_judge_protocol_path(game), params: { scope: "participation", seat: 5, field: "best_move_seats", value: "0" }, as: :json
+        end
+
+        it "rejects the field" do
+          expect(response).to have_http_status(:unprocessable_content)
+        end
+
+        it "keeps the stored values" do
+          expect(participation.reload.best_move_seats).to eq([ 3, 7 ])
+        end
+      end
+
+      # A game typed in from paper has no journal to mark the first killed, so the form marks it.
+      context "with first_shoot" do
+        let!(:participation) { create(:game_participation, game: game, player: player, seat: 5) }
+        let!(:marked) { create(:game_participation, game: game, seat: 2, first_shoot: true) }
+        let(:autosave) do
+          -> { patch autosave_judge_protocol_path(game), params: { scope: "participation", seat: 5, field: "first_shoot", value: "1" }, as: :json }
+        end
+
+        context "without a live journal" do
+          before { autosave.call }
+
+          it "succeeds" do
+            expect(response.parsed_body).to eq("success" => true)
           end
 
+          it "moves the mark to the seat" do
+            expect([ participation.reload.first_shoot, marked.reload.first_shoot ]).to eq([ true, false ])
+          end
+        end
+
+        context "with a live journal" do
           before do
-            patch autosave_judge_protocol_path(game), params: { scope: "participation", seat: 5, field: field, value: "0" }, as: :json
+            create(:game_protocol_event, game: game)
+            autosave.call
           end
 
-          it "rejects the field" do
-            expect(response).to have_http_status(:unprocessable_content)
+          it "rejects the field with the reason" do
+            expect([ response.status, response.parsed_body ])
+              .to eq([ 422, { "success" => false, "errors" => [ I18n.t("game_protocols.first_shoot_from_journal") ] } ])
           end
 
-          it "keeps the stored values" do
-            expect(participation.reload).to have_attributes(first_shoot: true, best_move_seats: [ 3, 7 ])
+          it "keeps the journal's mark" do
+            expect([ participation.reload.first_shoot, marked.reload.first_shoot ]).to eq([ false, true ])
           end
         end
       end

@@ -307,18 +307,84 @@ RSpec.describe AutosaveGameProtocolService do
         end
 
         # The live protocol writes them, and the form no longer has them.
-        %w[first_shoot best_move_seats].each do |field|
-          context "with #{field}" do
-            let(:result) { described_class.call(game: game, scope: "participation", field: field, value: "1", seat: 4) }
+        context "with best_move_seats" do
+          let(:result) { described_class.call(game: game, scope: "participation", field: "best_move_seats", value: "1", seat: 4) }
 
-            before { participation.update!(first_shoot: true, best_move_seats: [ 3, 7 ]) }
+          before { participation.update!(best_move_seats: [ 3, 7 ]) }
 
-            it "rejects the field" do
-              expect(result).to have_attributes(success: false, errors: [ "Field not allowed: #{field}" ])
+          it "rejects the field" do
+            expect(result).to have_attributes(success: false, errors: [ "Field not allowed: best_move_seats" ])
+          end
+
+          it "keeps the stored values" do
+            expect { result }.not_to change { participation.reload.best_move_seats }
+          end
+        end
+
+        context "with first_shoot" do
+          let!(:other) { create(:game_participation, game: game, seat: 7, first_shoot: true) }
+          let(:value) { "1" }
+          let(:result) { described_class.call(game: game, scope: "participation", field: "first_shoot", value: value, seat: 4) }
+
+          context "when the seat is marked" do
+            before { result }
+
+            it "succeeds" do
+              expect(result).to have_attributes(success: true, errors: [])
             end
 
-            it "keeps the stored values" do
-              expect { result }.not_to change { participation.reload.slice(:first_shoot, :best_move_seats) }
+            # A game has one first killed, so marking a seat moves the mark there.
+            it "marks only that seat" do
+              expect([ participation.reload.first_shoot, other.reload.first_shoot ]).to eq([ true, false ])
+            end
+          end
+
+          context "when the seat is already marked" do
+            before do
+              participation.update!(first_shoot: true)
+              result
+            end
+
+            it "keeps its mark" do
+              expect([ participation.reload.first_shoot, other.reload.first_shoot ]).to eq([ true, false ])
+            end
+          end
+
+          context "when the seat fails to save" do
+            before { participation.update_column(:minus, -1) }
+
+            it "returns its errors" do
+              expect([ result.success, result.errors ]).to eq([ false, [ "Минус может иметь значение большее или равное 0" ] ])
+            end
+
+            it "leaves the mark where it was" do
+              expect { result }.not_to change { other.reload.first_shoot }
+            end
+          end
+
+          context "when the seat is unmarked" do
+            let(:value) { "0" }
+
+            # A game saved before the form kept one mark may have two: unmarking one leaves the other alone.
+            before do
+              participation.update!(first_shoot: true)
+              result
+            end
+
+            it "takes the mark off the seat only" do
+              expect([ participation.reload.first_shoot, other.reload.first_shoot ]).to eq([ false, true ])
+            end
+          end
+
+          context "when the live journal has started" do
+            before { create(:game_protocol_event, game: game) }
+
+            it "rejects the field with the reason" do
+              expect(result).to have_attributes(success: false, errors: [ I18n.t("game_protocols.first_shoot_from_journal") ])
+            end
+
+            it "keeps the stored marks" do
+              expect { result }.not_to change { [ participation.reload.first_shoot, other.reload.first_shoot ] }
             end
           end
         end

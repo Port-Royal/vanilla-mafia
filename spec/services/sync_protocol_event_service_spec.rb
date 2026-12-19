@@ -128,12 +128,38 @@ RSpec.describe SyncProtocolEventService do
         expect(seat_one.reload.first_shoot).to be false
       end
 
+      # A game has one first killed: a mark the form left on another seat before the journal started goes.
+      it "takes another seat's mark off" do
+        seat_one.update!(first_shoot: true)
+
+        described_class.apply(event)
+
+        expect([ seat_one.reload.first_shoot, seat_two.reload.first_shoot ]).to eq([ false, true ])
+      end
+
       it "unmarks the first killed on revert" do
         seat_two.update!(first_shoot: true, status: "killed_by_mafia")
 
         described_class.revert(event)
 
         expect([ seat_two.reload.first_shoot, sent ]).to eq([ false, [ message.call("alive") ] ])
+      end
+
+      it "leaves other seats' marks alone on revert" do
+        seat_one.update!(first_shoot: true)
+
+        described_class.revert(event)
+
+        expect(seat_one.reload.first_shoot).to be true
+      end
+
+      it "leaves the game without a first killed after apply and revert" do
+        seat_one.update!(first_shoot: true)
+        described_class.apply(event)
+
+        described_class.revert(event)
+
+        expect([ seat_one.reload.first_shoot, seat_two.reload.first_shoot ]).to eq([ false, false ])
       end
     end
 

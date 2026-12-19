@@ -64,8 +64,10 @@ class SyncProtocolEventService
     @event.metadata["reason"] == "killed" && @event.day_number.zero?
   end
 
-  # The overlay does not show the first killed, so there is nothing to broadcast.
+  # The overlay does not show the first killed, so there is nothing to broadcast. A game has one first killed, so a mark
+  # the form left on another seat before the journal started is taken off; undoing the kill does not bring it back.
   def mark_first_killed(value)
+    @game.game_participations.update_all(first_shoot: false) if value
     @event.target_seats.each { |seat| @game.game_participations.find_by!(seat:).update!(first_shoot: value) }
   end
 
