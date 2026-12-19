@@ -15,6 +15,8 @@ class Avo::Resources::Award < Avo::BaseResource
     field :title, as: :text, required: true, sortable: true
     field :description, as: :textarea
     field :staff, as: :boolean, sortable: true
+    # Gold and silver awards lead the hall of fame; the position orders awards within a tier.
+    field :tier, as: :select, options: -> { ::Award.tiers.to_h { |tier, _| [ I18n.t("activerecord.attributes.award.tiers.#{tier}"), tier ] } }
     field :position, as: :number, sortable: true, default: -> { Award.maximum(:position).to_i + 1 }
     field :icon, as: :file
     field :player_awards, as: :has_many

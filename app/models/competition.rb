@@ -28,6 +28,29 @@ class Competition < ApplicationRecord
 
   before_validation :generate_slug, if: -> { slug.blank? && name.present? }
 
+  # The root of each given competition's tree, by id. The competitions and all their parents come in one query and are
+  # linked in memory, so #root walks them without a query per level.
+  def self.roots_by_id(ids)
+    tree = where("competitions.id IN (#{ancestry_ids_sql(ids)})").index_by(&:id)
+    ActiveRecord::Associations::Preloader.new(records: tree.values, associations: :parent,
+                                              available_records: tree.values).call
+    ids.filter_map { |id| tree[id] }.to_h { |competition| [ competition.id, competition.root ] }
+  end
+
+  # The given ids and every parent above them. UNION drops rows already found, so a loop in saved rows ends the walk.
+  def self.ancestry_ids_sql(ids)
+    <<~SQL
+      WITH RECURSIVE ancestry AS (
+        #{unscoped.where(id: ids).select(:id, :parent_id).to_sql}
+        UNION
+        SELECT c.id, c.parent_id FROM competitions c
+        INNER JOIN ancestry a ON c.id = a.parent_id
+      )
+      SELECT id FROM ancestry
+    SQL
+  end
+  private_class_method :ancestry_ids_sql
+
   def to_param
     slug
   end

@@ -14,6 +14,14 @@ RSpec.describe Avo::Resources::Award do
     it "declares the icon as a file field" do
       expect(fields[:icon]).to be_a(Avo::Fields::FileField)
     end
+
+    it "declares the tier as a select" do
+      expect(fields[:tier]).to be_a(Avo::Fields::SelectField)
+    end
+
+    it "offers the tiers gold first, by their translated names" do
+      expect(fields[:tier].options_for_select).to eq("Золотая" => "gold", "Серебряная" => "silver", "Простая" => "regular")
+    end
   end
 
   describe "index_query" do

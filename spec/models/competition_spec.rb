@@ -359,6 +359,56 @@ RSpec.describe Competition, type: :model do
     end
   end
 
+  describe '.roots_by_id' do
+    include SqlQueries
+
+    let_it_be(:season) { create(:competition, :season) }
+    let_it_be(:series) { create(:competition, :series, parent: season) }
+    let_it_be(:round) { create(:competition, :round, parent: series) }
+    let_it_be(:other_season) { create(:competition, :season) }
+    let_it_be(:unasked) { create(:competition, :series, parent: other_season) }
+    let_it_be(:ids) { [ round.id, series.id, other_season.id ] }
+    let(:roots) { described_class.roots_by_id(ids) }
+
+    it 'maps every id asked for to the root of its tree' do
+      expect(roots).to eq(round.id => season, series.id => season, other_season.id => other_season)
+    end
+
+    it 'loads the trees in one query' do
+      expect(queries_during { roots.values.map(&:started_on) }.size).to eq(1)
+    end
+
+    it 'ignores repeated, nil and unknown ids' do
+      expect(described_class.roots_by_id([ series.id, series.id, nil, unasked.id + 1000 ])).to eq(series.id => season)
+    end
+
+    it 'loads only the trees asked for' do
+      loaded = []
+      count = ->(*, payload) { loaded << payload[:record_count] if payload[:class_name] == "Competition" }
+      ActiveSupport::Notifications.subscribed(count, "instantiation.active_record") { roots }
+      expect(loaded.sum).to eq(4)
+    end
+
+    context 'when no ids are given' do
+      it 'returns an empty hash' do
+        expect(described_class.roots_by_id([])).to eq({})
+      end
+    end
+
+    context 'when rows were saved in a loop' do
+      let_it_be(:looped) { create(:competition, :season) }
+      let_it_be(:looped_series) { create(:competition, :series, parent: looped) }
+      let_it_be(:looped_round) { create(:competition, :round, parent: looped_series) }
+
+      before_all { looped.update_column(:parent_id, looped_series.id) }
+
+      it 'gives them the same root as #root does' do
+        expect(Timeout.timeout(5) { described_class.roots_by_id([ looped_round.id, looped_series.id ]) })
+          .to eq(looped_round.id => looped, looped_series.id => looped)
+      end
+    end
+  end
+
   describe '#subtree_ids' do
     context 'when competition has no children' do
       let_it_be(:leaf) { create(:competition) }

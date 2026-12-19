@@ -10,6 +10,21 @@ RSpec.describe Award, type: :model do
     it { is_expected.to validate_presence_of(:title) }
   end
 
+  describe 'tier' do
+    it do
+      expect(subject).to define_enum_for(:tier).with_values(gold: 0, silver: 1, regular: 2)
+        .backed_by_column_of_type(:integer).validating
+    end
+
+    it 'makes a new award regular' do
+      expect(described_class.new).to be_regular
+    end
+
+    it 'lists the tiers gold first, so the hall of fame can rank by the stored number' do
+      expect(described_class.tiers.keys).to eq(%w[gold silver regular])
+    end
+  end
+
   describe "icon attachment" do
     let(:award) { build(:award) }
 

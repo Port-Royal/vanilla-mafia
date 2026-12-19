@@ -136,6 +136,11 @@ ru:
         title: "Название"
         description: "Описание"
         staff: "Организаторская"
+        tier: "Уровень"
+        tiers:
+          gold: "Золотая"
+          silver: "Серебряная"
+          regular: "Простая"
     errors:
       models:
         broadcast_style:
