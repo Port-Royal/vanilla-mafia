@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Обложка трансляции</title>
+<style>
+  /* Обложка YouTube 1280×720. Картинку делает make_cover.bat, данные берёт из папки info. */
+  :root{--bg:#0c0a0e;--wine:#6d1530;--gold:#c9a45c;--ink:#f3eee6;--dim:#a79ca5;
+        --font:"Bahnschrift","Segoe UI",Arial,sans-serif}
+  html,body{margin:0;width:1280px;height:720px;overflow:hidden;background:var(--bg);color:var(--ink);font-family:var(--font)}
+  .glow{position:absolute;border-radius:50%;filter:blur(110px)}
+  .g1{width:760px;height:760px;background:var(--wine);left:-260px;top:-200px;opacity:.75}
+  .g2{width:620px;height:620px;background:#2a1838;right:-180px;bottom:-260px;opacity:.7}
+  .frame{position:absolute;inset:28px;border:2px solid rgba(201,164,92,.45)}
+  .logo{position:absolute;left:70px;top:50%;height:400px;transform:translateY(-50%);
+        filter:drop-shadow(0 0 30px rgba(201,164,92,.3))}
+  .txt{position:absolute;left:450px;right:80px;top:160px}
+  .live{display:inline-block;padding:8px 18px;background:var(--wine);border:1px solid rgba(255,255,255,.25);
+        font-size:22px;font-weight:700;letter-spacing:.24em;text-transform:uppercase}
+  .live::before{content:"";display:inline-block;width:12px;height:12px;border-radius:50%;background:#ff4d5e;
+        margin-right:12px;vertical-align:2px}
+  .club{margin-top:26px;font-size:26px;letter-spacing:.3em;text-transform:uppercase;color:var(--gold)}
+  .sub{margin-top:18px;font-size:36px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--ink);opacity:.9}
+  .sub:empty{display:none}
+  h1{margin:6px 0 0;font-size:150px;font-weight:700;line-height:1;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap}
+  .line{width:170px;height:5px;margin:26px 0 24px;background:var(--gold)}
+  .when{font-size:50px;font-weight:600;letter-spacing:.04em}
+  .judge{margin-top:16px;font-size:32px;color:var(--dim);letter-spacing:.06em}
+  .judge b{color:var(--ink);font-weight:600}
+</style>
+</head>
+<body>
+  <div class="glow g1"></div><div class="glow g2"></div>
+  <div class="frame"></div>
+  <img class="logo" src="logo.png" alt="">
+  <div class="txt">
+    <div class="live">Прямой эфир</div>
+    <div class="club"><span data-club="name"></span> · <span data-club="city"></span></div>
+    <div class="sub" id="sub"></div>
+    <h1 id="type"></h1>
+    <div class="line"></div>
+    <div class="when" id="when"></div>
+  </div>
+<script charset="utf-8" src="cover_data.js"></script>
+<script src="club.js"></script>
+<script>
+  // cover_data.js создаёт make_cover.bat из файлов info; без него показываем пример
+  const D = window.COVER || {type:"Фанки", title:"26.11.2026", time:"18:00", judge:"Судья"};
+  const h1 = document.getElementById("type");
+  h1.textContent = D.type || "Спортивная мафия";
+  document.getElementById("sub").textContent = D.subtitle || "";
+  if (D.subtitle) document.querySelector(".txt").style.top = "115px";
+  // длинное название уменьшаем, пока не влезет в строку
+  let size = 150;
+  while (h1.scrollWidth > h1.parentElement.clientWidth && size > 60) { size -= 4; h1.style.fontSize = size + "px"; }
+  document.getElementById("when").textContent = [D.title, D.time].filter(Boolean).join(" · ");
+</script>
+</body>
+</html>

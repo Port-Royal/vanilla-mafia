@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Техническая пауза — зимний сезон</title>
+<style>
+  /* Заставка 1920×1080 для OBS Browser Source, зимний сезон в цветах клуба. Работает без интернета. */
+  :root{--ice:#eaf2ff;--frost:#9fb7d9;--gold:#f2b01e;--sun:#ffd23f;--font:"Bahnschrift","Segoe UI",Arial,sans-serif}
+  html,body{margin:0;width:1920px;height:1080px;overflow:hidden;color:var(--ice);font-family:var(--font);
+    background:radial-gradient(ellipse 1300px 700px at 50% 50%,#14233f 0,#050912 75%)}
+  .grid{position:absolute;inset:0;background-image:linear-gradient(rgba(159,183,217,.06) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(159,183,217,.06) 1px,transparent 1px);background-size:60px 60px}
+  .scan{position:absolute;left:0;right:0;height:180px;background:linear-gradient(transparent,rgba(160,200,255,.08),transparent);
+    animation:scan 7s linear infinite}
+  @keyframes scan{from{top:-180px}to{top:1080px}}
+  .tape{position:absolute;left:0;right:0;height:46px;background:repeating-linear-gradient(-45deg,var(--sun) 0 34px,#060a14 34px 68px);
+    background-size:96px 46px;animation:slide 3s linear infinite}
+  /* снег на ленте */
+  .tape::before{content:"";position:absolute;left:0;right:0;top:-8px;height:10px;border-radius:6px;
+    background:linear-gradient(#f4f8ff,#cfdcf0)}
+  .tape.t{top:70px}.tape.b{bottom:70px;animation-direction:reverse}
+  @keyframes slide{to{background-position:96px 0}}
+  .season{position:absolute;left:0;right:0;top:330px;text-align:center;font-size:26px;letter-spacing:.4em;text-transform:uppercase;color:var(--gold)}
+  .head{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center}
+  .head h1{margin:0;font-weight:700;font-size:120px;letter-spacing:.1em;color:var(--sun);text-shadow:0 0 50px rgba(255,190,40,.3)}
+  .head p{margin:26px 0 0;font-size:34px;letter-spacing:.06em;color:var(--frost)}
+  .dots{display:inline-flex;gap:18px;margin-top:46px}
+  .dots i{width:18px;height:18px;border-radius:50%;background:var(--ice);animation:pulse 1.4s ease-in-out infinite}
+  .dots i:nth-child(2){animation-delay:.2s}.dots i:nth-child(3){animation-delay:.4s}
+  @keyframes pulse{0%,100%{opacity:.2;transform:scale(.8)}40%{opacity:1;transform:none}}
+  .club{position:absolute;left:100px;bottom:150px;display:flex;align-items:center;gap:18px}
+  .club img{height:90px;filter:brightness(0) saturate(100%) invert(72%) sepia(68%) saturate(1100%) hue-rotate(358deg) brightness(102%)}
+  .club b{display:block;font-size:34px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold)}
+  .club span{display:block;margin-top:4px;font-size:20px;letter-spacing:.32em;text-transform:uppercase;color:var(--frost)}
+</style>
+</head>
+<body>
+  <div class="grid"></div><div class="scan"></div>
+  <div class="tape t"></div><div class="tape b"></div>
+  <div class="season" data-club="season"></div>
+  <div class="head">
+    <h1>ТЕХНИЧЕСКАЯ ПАУЗА</h1>
+    <p>Решаем технический вопрос. Трансляция скоро продолжится.</p>
+    <div class="dots"><i></i><i></i><i></i></div>
+  </div>
+  <div class="club"><img src="logo.png" alt=""><div><b data-club="name"></b><span data-club="city"></span></div></div>
+<script src="club.js"></script>
+<script src="snow.js" data-count="120" data-z="1"></script>
+</body>
+</html>
