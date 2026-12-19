@@ -18,9 +18,9 @@ RSpec.describe "Broadcast scenes" do
     it { expect(response.media_type).to eq("text/html") }
     it { expect(response.parsed_body.at_css("main#site-main #error-page h1").text).to eq(I18n.t("errors.404.title")) }
 
-    # The site's error pages carry no policy of their own yet; the scene's sandbox must not follow them.
+    # The error page carries the site's policy, with its nonce; the scene's sandbox must not follow it.
     it "renders it as a page of the site, outside the scene sandbox" do
-      expect(csp).to be_nil
+      expect(csp).to match(/\Adefault-src 'self'; script-src 'self' https: 'nonce-[^']+';/)
     end
 
     # An OBS source keeps the page it opened: once the scene is uploaded, the 404 page turns into the scene by itself.
