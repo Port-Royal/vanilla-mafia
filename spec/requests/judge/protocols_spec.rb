@@ -400,12 +400,12 @@ RSpec.describe "Judge::Protocols" do
         expect(response.body).to include('id="game_judge" value=""')
       end
 
-      it "has no first shoot or best move seats column" do
-        assert_select "th", text: /\A(#{GameParticipation.human_attribute_name(:first_shoot)}|#{GameParticipation.human_attribute_name(:best_move_seats)})\z/, count: 0
+      it "has no best move seats column" do
+        assert_select "th", text: GameParticipation.human_attribute_name(:best_move_seats), count: 0
       end
 
-      it "has no first shoot or best move seats input" do
-        assert_select "[name^='participations[1][first_shoot]'], [name^='participations[1][best_move_seats]']", count: 0
+      it "has no best move seats input" do
+        assert_select "[name^='participations[1][best_move_seats]']", count: 0
       end
 
       it "only accepts an unsigned minus" do

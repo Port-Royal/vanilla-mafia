@@ -2,8 +2,9 @@ class AutosaveGameProtocolService
   Result = Data.define(:success, :errors)
 
   GAME_FIELDS = %w[game_number played_on name result judge competition_id stage_id table_number games_total hide_roles hide_game_info hide_table_info hide_host_state].freeze
-  # The live protocol writes the first killed and the best move seats.
-  PARTICIPATION_FIELDS = %w[player_name role_code plus minus best_move notes status].freeze
+  # The live protocol writes the best move seats. It writes the first killed too, once its journal has started; before
+  # that, a game typed in from paper takes it from the form.
+  PARTICIPATION_FIELDS = %w[player_name role_code plus minus best_move first_shoot notes status].freeze
 
   def self.call(game:, scope:, field:, value:, seat: nil)
     new(game, scope, field, value, seat).call
@@ -107,7 +108,27 @@ class AutosaveGameProtocolService
     if @field == "status" && !GameParticipation.statuses.key?(@value)
       return Result.new(success: false, errors: [ "Invalid status: #{@value}" ])
     end
+    return update_first_shoot(participation) if @field == "first_shoot"
 
+    save_participation(participation)
+  end
+
+  # A game has one first killed: marking a seat takes the mark off the others, as the form's boxes do.
+  def update_first_shoot(participation)
+    return Result.new(success: false, errors: [ I18n.t("game_protocols.first_shoot_from_journal") ]) if @game.journal_started?
+
+    # A seat that fails to save rolls the other seats' marks back too.
+    ActiveRecord::Base.transaction do
+      @game.game_participations.where.not(id: participation).update_all(first_shoot: false) if first_shoot?
+      save_participation(participation).tap { |result| raise ActiveRecord::Rollback unless result.success }
+    end || Result.new(success: false, errors: participation.errors.full_messages)
+  end
+
+  def first_shoot?
+    ActiveModel::Type::Boolean.new.cast(@value)
+  end
+
+  def save_participation(participation)
     participation.assign_attributes(@field => @value)
     if participation.save
       Result.new(success: true, errors: [])

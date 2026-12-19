@@ -78,10 +78,10 @@ RSpec.describe SaveGameProtocolService do
         expect(participation.notes).to eq("Капитан")
       end
 
-      # The live protocol marks the first killed, so a submitted value is not taken.
-      it "ignores a submitted first_shoot" do
+      # A game typed in from paper has no live journal to mark the first killed.
+      it "marks the submitted first killed" do
         result = described_class.call(game: game, game_params: game_params, participations_params: participations_params)
-        expect(result.game.game_participations.find_by(seat: 2).first_shoot).to be false
+        expect(result.game.game_participations.order(:seat).pluck(:first_shoot)).to eq([ false, true ])
       end
 
       it "stores blank notes as nil and keeps submitted minus" do
@@ -154,12 +154,55 @@ RSpec.describe SaveGameProtocolService do
 
       context "when the participation has a first shoot and best move seats from the live protocol" do
         before do
+          create(:game_protocol_event, game: game_to_update)
           old_participation.update!(first_shoot: true, best_move_seats: [ 3, 7 ])
           described_class.call(game: game_to_update, game_params: update_game_params, participations_params: participations_params)
         end
 
         it "keeps them" do
           expect(old_participation.reload).to have_attributes(first_shoot: true, best_move_seats: [ 3, 7 ])
+        end
+      end
+
+      context "when the participation was marked first killed by the form" do
+        before do
+          old_participation.update!(first_shoot: true)
+          described_class.call(game: game_to_update, game_params: update_game_params, participations_params: participations_params)
+        end
+
+        it "takes the unmarked box" do
+          expect(old_participation.reload.first_shoot).to be false
+        end
+      end
+
+      context "when the first killed is posted blank" do
+        let(:participations_params) { ActionController::Parameters.new("1" => { player_name: "Алексей", first_shoot: "" }).permit! }
+
+        before do
+          old_participation.update!(first_shoot: true)
+          described_class.call(game: game_to_update, game_params: update_game_params, participations_params: participations_params)
+        end
+
+        it "unmarks it rather than leaving it unknown" do
+          expect(old_participation.reload.first_shoot).to be(false)
+        end
+      end
+
+      # A game kept live posts the seat and the player only: the rest is entered after the game.
+      context "when the form posts only the players" do
+        let(:participations_params) do
+          ActionController::Parameters.new((1..10).to_h { |seat| [ seat.to_s, { player_name: seat == 1 ? "Алексей" : "" } ] }).permit!
+        end
+
+        before do
+          old_participation.update!(role_code: "don", plus: 2, minus: 1, best_move: 0.5, notes: "Было", status: "voted_out", first_shoot: true)
+          described_class.call(game: game_to_update, game_params: update_game_params, participations_params: participations_params)
+        end
+
+        it "keeps the stored results" do
+          expect(old_participation.reload).to have_attributes(
+            role_code: "don", plus: 2, minus: 1, best_move: 0.5, notes: "Было", status: "voted_out", first_shoot: true
+          )
         end
       end
 
@@ -252,6 +295,40 @@ RSpec.describe SaveGameProtocolService do
       end
     end
 
+    context "when two seats are marked first killed" do
+      let(:participations_params) do
+        ActionController::Parameters.new(
+          "1" => { player_name: "Алексей", first_shoot: "1" },
+          "2" => { player_name: "Борис", first_shoot: "1" }
+        ).permit!
+      end
+      let(:result) { described_class.call(game: game, game_params: game_params, participations_params: participations_params) }
+
+      it "refuses the protocol with the reason" do
+        expect(result).to have_attributes(success: false, errors: [ I18n.t("game_protocols.first_shoot_taken") ])
+      end
+
+      it "saves no game" do
+        expect { result }.not_to change(Game, :count)
+      end
+    end
+
+    context "when the live journal has started" do
+      let!(:journal_game) { create(:game) }
+      let!(:seated) { create(:game_participation, game: journal_game, player: existing_player, seat: 1) }
+      let(:participations_params) { ActionController::Parameters.new("1" => { player_name: "Алексей", first_shoot: "1" }).permit! }
+
+      before do
+        create(:game_protocol_event, game: journal_game)
+        described_class.call(game: journal_game, game_params: { game_number: journal_game.game_number }, participations_params: participations_params)
+      end
+
+      # The journal marks the first killed on a first-night kill; the form cannot fight it.
+      it "ignores a submitted first killed" do
+        expect(seated.reload.first_shoot).to be false
+      end
+    end
+
     context "when submitted attributes are sparse" do
       let(:participations_params) do
         ActionController::Parameters.new(
@@ -271,9 +348,10 @@ RSpec.describe SaveGameProtocolService do
         expect(result.game.game_participations.pluck(:seat)).to eq([ 2 ])
       end
 
-      it "leaves unsubmitted attributes empty" do
+      # As when autosave seats a player: the form of a game kept live posts nothing else.
+      it "leaves unsubmitted attributes at their defaults" do
         expect(seated).to have_attributes(
-          role_code: nil, plus: nil, minus: nil, best_move: nil, first_shoot: false, notes: nil, status: "alive", best_move_seats: nil
+          role_code: nil, plus: 0, minus: 0, best_move: nil, first_shoot: false, notes: nil, status: "alive", best_move_seats: nil
         )
       end
     end

@@ -118,4 +118,77 @@ describe("PlayerSelectController", () => {
       expect(visible()).toEqual(["Anna"])
     })
   })
+
+  // Tab moves on to the next seat; the menu must not keep focus or swallow the key.
+  describe("when Tab is pressed on a washed option", () => {
+    let event
+    let changes
+
+    beforeEach(async () => {
+      changes = vi.fn()
+      search().addEventListener("change", changes)
+      await press("ArrowDown")
+      event = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true })
+      search().dispatchEvent(event)
+      await Promise.resolve()
+    })
+
+    it("takes the washed player, as Enter does", () => {
+      expect(search().value).toEqual("Anna")
+    })
+
+    it("tells the form the seat changed", () => {
+      expect(changes).toHaveBeenCalledTimes(1)
+    })
+
+    it("closes the menu", () => {
+      expect(options()).toEqual([])
+    })
+
+    it("leaves the key to move focus", () => {
+      expect(event.defaultPrevented).toBe(false)
+    })
+  })
+
+  describe("when Tab is pressed with the menu open and nothing washed", () => {
+    beforeEach(async () => {
+      search().dispatchEvent(new Event("focus"))
+      await type("Bo")
+      await press("Tab")
+    })
+
+    it("keeps the typed name", () => {
+      expect(search().value).toEqual("Bo")
+    })
+
+    // The options are buttons: left in the menu, they would take the focus Tab moves on.
+    it("closes the menu at once", () => {
+      expect([options(), document.querySelector("[data-player-select-target='menu']").classList.contains("hidden")]).toEqual([[], true])
+    })
+  })
+
+  describe("when Tab is pressed with the menu closed", () => {
+    let changes
+
+    beforeEach(async () => {
+      changes = vi.fn()
+      search().addEventListener("change", changes)
+      await press("Tab")
+    })
+
+    it("changes nothing", () => {
+      expect([search().value, changes.mock.calls.length]).toEqual(["", 0])
+    })
+  })
+
+  describe("when Escape is pressed with the menu open", () => {
+    beforeEach(async () => {
+      await press("ArrowDown")
+      await press("Escape")
+    })
+
+    it("closes the menu", () => {
+      expect(options()).toEqual([])
+    })
+  })
 })

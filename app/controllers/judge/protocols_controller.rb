@@ -12,7 +12,7 @@ class Judge::ProtocolsController < ApplicationController
   def new
     @game = Game.new(played_on: Date.current)
     @game.judge = current_user.player.name if current_user.claimed_player?
-    @participations = 10.times.map { |i| GameParticipation.new(seat: i + 1, role_code: "peace") }
+    @participations = blank_participations
     load_form_data
   end
 
@@ -188,6 +188,9 @@ class Judge::ProtocolsController < ApplicationController
     @stages_by_competition = Competition.where(parent_id: @competitions.select(:id)).ordered.group_by(&:parent_id)
     @roles = Role.all
     @players = Player.order(:name)
+    # Without the live protocol, the form is the protocol of a game in progress, roles and results included.
+    @live_protocol = FeatureToggle.enabled?("live_protocol")
+    @journal_started = @game.journal_started?
   end
 
   # A finished game keeps its live protocol for the judge filling the scores. The texts are the
@@ -220,7 +223,7 @@ class Judge::ProtocolsController < ApplicationController
   end
 
   def participations_params
-    permitted_keys = (1..10).map { |i| [ i.to_s, [ :player_name, :role_code, :plus, :minus, :best_move, :notes, :status ] ] }
+    permitted_keys = (1..10).map { |i| [ i.to_s, [ :player_name, :role_code, :plus, :minus, :best_move, :first_shoot, :notes, :status ] ] }
     params.require(:participations).permit(permitted_keys.to_h)
   end
 
@@ -240,23 +243,22 @@ class Judge::ProtocolsController < ApplicationController
     (1..10).map { |seat| seated[seat] || GameParticipation.new(seat: seat) }
   end
 
+  def blank_participations
+    10.times.map { |i| GameParticipation.new(seat: i + 1, role_code: "peace") }
+  end
+
+  # A refused protocol shows what was posted. A field the form did not post, hidden for a game kept live or read only,
+  # shows its stored value, so switching to a result does not bring up blanks that the next submit would save.
   def build_participations_from_params
     pp = participations_params
-    10.times.map do |i|
-      seat = i + 1
-      attrs = pp[seat.to_s] || {}
-      gp = GameParticipation.new(seat: seat)
+    stored = @game.persisted? ? load_participations : blank_participations
+    stored.map do |gp|
+      attrs = pp[gp.seat.to_s] || {}
 
       player_name = attrs[:player_name].presence
-      if player_name
-        gp.player = Player.find_by(name: player_name) || Player.new(name: player_name)
-      end
+      gp.player = player_name && (Player.find_by(name: player_name) || Player.new(name: player_name))
 
-      gp.role_code = attrs[:role_code].presence
-      gp.plus = attrs[:plus].presence
-      gp.minus = attrs[:minus].presence
-      gp.best_move = attrs[:best_move].presence
-      gp.notes = attrs[:notes].presence
+      %i[role_code plus minus best_move notes first_shoot].each { |field| gp[field] = attrs[field] if attrs.key?(field) }
       gp.status = attrs[:status] if GameParticipation.statuses.key?(attrs[:status].to_s)
       gp
     end

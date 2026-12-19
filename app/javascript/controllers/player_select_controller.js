@@ -104,7 +104,18 @@ export default class extends Controller {
     return taken
   }
 
+  // Tab takes the washed player, as Enter does, and closes the menu at once: its options are buttons, which would
+  // otherwise take the focus Tab moves on. The key itself is left to move the focus.
   onKeydown(event) {
+    if (event.key === "Tab") {
+      if (this.isOpen() && this.activeIndex >= 0) {
+        this.pick(this.visibleOptions()[this.activeIndex])
+      } else {
+        this.close()
+      }
+      return
+    }
+
     if (event.key === "Escape") {
       this.close()
       return
