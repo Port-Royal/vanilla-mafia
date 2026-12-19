@@ -133,7 +133,7 @@ describe("PlayerSelectController", () => {
       await Promise.resolve()
     })
 
-    it("takes the washed player, as Enter does", () => {
+    it("takes the washed player", () => {
       expect(search().value).toEqual("Anna")
     })
 
@@ -150,34 +150,123 @@ describe("PlayerSelectController", () => {
     })
   })
 
+  // A typed prefix saved as it is would create a player named "Bo"; Tab takes the player it can only mean.
   describe("when Tab is pressed with the menu open and nothing washed", () => {
-    beforeEach(async () => {
+    let changes
+
+    const tabAfterTyping = async (value) => {
       search().dispatchEvent(new Event("focus"))
-      await type("Bo")
+      await type(value)
       await press("Tab")
+    }
+
+    beforeEach(() => {
+      changes = vi.fn()
+      search().addEventListener("change", changes)
     })
 
-    it("keeps the typed name", () => {
-      expect(search().value).toEqual("Bo")
+    describe("and the typed text matches one player", () => {
+      beforeEach(async () => tabAfterTyping("Bo"))
+
+      it("takes that player", () => {
+        expect(search().value).toEqual("Boris")
+      })
+
+      it("tells the form the seat changed", () => {
+        expect(changes).toHaveBeenCalledTimes(1)
+      })
+
+      // The options are buttons: left in the menu, they would take the focus Tab moves on.
+      it("closes the menu at once", () => {
+        expect([options(), document.querySelector("[data-player-select-target='menu']").classList.contains("hidden")]).toEqual([[], true])
+      })
     })
 
-    // The options are buttons: left in the menu, they would take the focus Tab moves on.
-    it("closes the menu at once", () => {
-      expect([options(), document.querySelector("[data-player-select-target='menu']").classList.contains("hidden")]).toEqual([[], true])
+    describe("and the typed text matches several players", () => {
+      beforeEach(async () => tabAfterTyping("a"))
+
+      it("keeps the typed text", () => {
+        expect([search().value, changes.mock.calls.length]).toEqual(["a", 0])
+      })
+
+      it("closes the menu at once", () => {
+        expect(options()).toEqual([])
+      })
+    })
+
+    describe("and the typed text is a whole name in another case", () => {
+      beforeEach(async () => {
+        const template = document.getElementById("player-options")
+        template.innerHTML += `<button type="button" data-player-select-target="option" data-player-name="Annabel">Annabel</button>`
+        await tabAfterTyping(" anna ")
+      })
+
+      it("takes the player of that name, though another name starts with it", () => {
+        expect(search().value).toEqual("Anna")
+      })
+    })
+
+    describe("and the typed text matches no player", () => {
+      beforeEach(async () => tabAfterTyping("Zed"))
+
+      it("keeps the typed text for a new player", () => {
+        expect([search().value, changes.mock.calls.length]).toEqual(["Zed", 0])
+      })
+    })
+
+    describe("and the field is empty with one player left", () => {
+      beforeEach(async () => {
+        const template = document.getElementById("player-options")
+        template.content.querySelectorAll("[data-player-name='Anna'], [data-player-name='Vera']").forEach((option) => option.remove())
+        await tabAfterTyping("")
+      })
+
+      it("leaves the seat empty", () => {
+        expect([search().value, changes.mock.calls.length]).toEqual(["", 0])
+      })
+    })
+
+    describe("and the field already holds the player's name", () => {
+      beforeEach(async () => tabAfterTyping("Boris"))
+
+      it("sends no change", () => {
+        expect([search().value, changes.mock.calls.length]).toEqual(["Boris", 0])
+      })
     })
   })
 
   describe("when Tab is pressed with the menu closed", () => {
     let changes
 
-    beforeEach(async () => {
+    beforeEach(() => {
       changes = vi.fn()
       search().addEventListener("change", changes)
-      await press("Tab")
     })
 
-    it("changes nothing", () => {
-      expect([search().value, changes.mock.calls.length]).toEqual(["", 0])
+    describe("and the field is empty", () => {
+      beforeEach(async () => press("Tab"))
+
+      it("changes nothing", () => {
+        expect([search().value, changes.mock.calls.length]).toEqual(["", 0])
+      })
+    })
+
+    // Escape closes the menu, and typing on does not open it again.
+    describe("and the typed text matches one player", () => {
+      beforeEach(async () => {
+        await press("ArrowDown")
+        await press("Escape")
+        await type("ver")
+        await press("Tab")
+      })
+
+      it("takes that player", () => {
+        expect([search().value, changes.mock.calls.length]).toEqual(["Vera", 1])
+      })
+
+      it("leaves the menu closed", () => {
+        expect(options()).toEqual([])
+      })
     })
   })
 

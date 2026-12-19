@@ -69,14 +69,29 @@ RSpec.describe "Protocol form layout" do
       end
     end
 
-    context "with a finished game" do
+    context "with a finished game while the names are entered" do
       before do
         choose draw
-        player_field(4).send_keys(:tab)
+        player_field(4).fill_in(with: "Волк")
+        player_field(4).send_keys(:escape, :tab)
       end
 
-      it "moves to the next seat's player, not to the role" do
+      it "moves to the next seat's empty player, not to the role" do
         expect(focused_name).to eq("participations[5][player_name]")
+      end
+    end
+
+    # Once the names are in, the results are entered across each row.
+    context "with a finished game whose names are entered" do
+      before do
+        choose draw
+        player_field(4).fill_in(with: "Волк")
+        player_field(5).fill_in(with: "Акула")
+        player_field(4).send_keys(:escape, :tab)
+      end
+
+      it "moves to the seat's role" do
+        expect(focused_name).to eq("participations[4][role_code]")
       end
     end
 

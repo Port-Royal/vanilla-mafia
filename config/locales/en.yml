@@ -509,6 +509,7 @@ en:
       player: "Player"
       notes: "Notes"
       competition: "Competition"
+      first_shoot_seat: "First killed — seat %{seat}"
       new_stage: "New stage..."
       judge: "Judge"
       submit_create: "Create"

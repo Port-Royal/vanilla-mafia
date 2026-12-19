@@ -111,13 +111,19 @@
           <th <%= finished_only %>><%= GameParticipation.human_attribute_name(:plus) %></th>
           <th <%= finished_only %>><%= GameParticipation.human_attribute_name(:minus) %></th>
           <th <%= finished_only %>><%= GameParticipation.human_attribute_name(:best_move) %></th>
-          <th <%= finished_only %>><%= first_shoot_abbr %></th>
+          <th <%= finished_only %>>
+            <%= first_shoot_abbr %>
+            <% if @journal_started %>
+              <span id="first-shoot-from-journal" class="sr-only"><%= t("game_protocols.first_shoot_from_journal") %></span>
+            <% end %>
+          </th>
           <th <%= finished_only %>><%= GameParticipation.human_attribute_name(:status) %></th>
           <th <%= finished_only %>><%= t("game_protocols.form.notes") %></th>
         </tr>
       </thead>
-      <%# Tab goes down the player column, seat by seat, as the judge reads the names off the table. A game has one
-          first killed at most, so marking a seat takes the mark off the others. %>
+      <%# Tab goes down the player column, seat by seat, as the judge reads the names off the table, while the rows have
+          nothing else to fill or the next seat has no player yet. A game has one first killed at most, so marking a
+          seat takes the mark off the others. %>
       <tbody data-controller="single-choice player-column">
         <%= render "shared/player_options", players: @players %>
         <% @participations.each_with_index do |participation, index| %>
@@ -160,15 +166,18 @@
             <td <%= finished_only %>>
               <input type="number" step="0.1" name="participations[<%= seat %>][best_move]" value="<%= participation.best_move %>" class="vm-input vm-input--sm w-20" <%= disabled %> />
             </td>
-            <td class="text-center" data-part="first-shoot" <%= finished_only %>>
+            <% first_shoot_label = t("game_protocols.form.first_shoot_seat", seat:) %>
+            <%# A disabled box gets no hover and is skipped by Tab, so the reason sits on the cell and in described-by text. %>
+            <td class="text-center" data-part="first-shoot" <%= finished_only %>
+                <%= tag.attributes(title: (t("game_protocols.first_shoot_from_journal") if @journal_started)) %>>
               <% if @journal_started %>
                 <%# The journal marks the first killed on a first-night kill; a box without a name is never posted. %>
                 <input type="checkbox" <%= "checked" if participation.first_shoot %> disabled class="size-4 accent-ink"
-                       title="<%= t("game_protocols.first_shoot_from_journal") %>" aria-label="<%= t("games.redesign.first_shoot_full") %>" />
+                       aria-label="<%= first_shoot_label %>" aria-describedby="first-shoot-from-journal" />
               <% else %>
                 <input type="hidden" name="participations[<%= seat %>][first_shoot]" value="0" <%= disabled %> />
                 <input type="checkbox" name="participations[<%= seat %>][first_shoot]" value="1" <%= "checked" if participation.first_shoot %>
-                       class="size-4 accent-ink" aria-label="<%= t("games.redesign.first_shoot_full") %>" <%= disabled %>
+                       class="size-4 accent-ink" aria-label="<%= first_shoot_label %>" <%= disabled %>
                        data-single-choice-target="choice" data-action="change->single-choice#pick" />
               <% end %>
             </td>

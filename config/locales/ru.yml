@@ -1487,6 +1487,7 @@ ru:
       player: "Игрок"
       notes: "Примечания"
       competition: "Турнир"
+      first_shoot_seat: "Первый убитый — место %{seat}"
       new_stage: "Новый этап..."
       judge: "Судья"
       submit_create: "Создать"

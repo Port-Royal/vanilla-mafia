@@ -89,6 +89,11 @@ RSpec.describe "Judge::Protocols layout" do
         expect(first_shoot_header.at_css("abbr")["title"]).to eq(I18n.t("games.redesign.first_shoot_full"))
       end
 
+      it "names each first killed box by its seat" do
+        expect(html.css("input[type='checkbox'][name$='[first_shoot]']").map { |box| box["aria-label"] })
+          .to eq((1..10).map { |seat| I18n.t("game_protocols.form.first_shoot_seat", seat:) })
+      end
+
       it "posts the first killed as a box, unmarked by default" do
         expect(first_row.css("[name='participations[1][first_shoot]']").map { |input| [ input["type"], input["value"], input.key?("checked") ] })
           .to eq([ [ "hidden", "0", false ], [ "checkbox", "1", false ] ])
@@ -157,8 +162,21 @@ RSpec.describe "Judge::Protocols layout" do
         expect([ box.key?("checked"), box.key?("disabled"), box["name"] ]).to eq([ true, true, nil ])
       end
 
-      it "says the journal keeps it" do
-        expect(box["title"]).to eq(I18n.t("game_protocols.first_shoot_from_journal"))
+      # A disabled control gets no hover and is skipped by Tab, so the reason sits on the cell and in described-by text.
+      it "says on the cell that the journal keeps it" do
+        expect(first_row.at_css("[data-part='first-shoot']")["title"]).to eq(I18n.t("game_protocols.first_shoot_from_journal"))
+      end
+
+      it "tells screen readers that the journal keeps it" do
+        expect(html.at_css("##{box['aria-describedby']}.sr-only").text.strip).to eq(I18n.t("game_protocols.first_shoot_from_journal"))
+      end
+
+      it "keeps no title on the disabled box" do
+        expect(box).not_to have_attribute("title")
+      end
+
+      it "names the box by its seat" do
+        expect(box["aria-label"]).to eq(I18n.t("game_protocols.form.first_shoot_seat", seat: 1))
       end
     end
   end
