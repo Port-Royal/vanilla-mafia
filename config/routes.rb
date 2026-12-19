@@ -12,6 +12,7 @@ Rails.application.routes.draw do
           delete "live/events/:action_id", to: "live_protocol_events#destroy", as: :live_event, constraints: { action_id: %r{[^/]+} }, format: false
           get "live/journal", to: "live_protocol_journals#show", as: :live_journal
           post "live/writer", to: "live_protocol_writers#create", as: :live_writer
+          get :paper, to: "paper_protocols#show"
         end
       end
 

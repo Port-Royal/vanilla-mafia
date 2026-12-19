@@ -68,7 +68,10 @@
               <td class="whitespace-nowrap tabular-nums"><%= game.played_on %></td>
               <td><%= game.judge %></td>
               <td><%= game_result_pill(game) %></td>
-              <td class="text-right">
+              <td class="whitespace-nowrap text-right">
+                <% if @paper_game_ids.include?(game.id) %>
+                  <%= link_to t("paper_protocols.link"), paper_judge_protocol_path(game), target: "_blank", rel: "noopener", class: "vm-link mr-3" %>
+                <% end %>
                 <%= link_to t("game_protocols.index.edit"), edit_judge_protocol_path(game), class: "vm-link" %>
               </td>
             </tr>

@@ -459,15 +459,20 @@ RSpec.describe "Judge::Protocols" do
         expect(response.body).not_to include("Finished Series")
       end
 
-      context "with players created out of name order" do
+      context "with players who last played on different days" do
         let_it_be(:late_player) { create(:player, name: "Яков") }
         let_it_be(:early_player) { create(:player, name: "Анна") }
         let(:player_options) { response.body.scan(/data-player-name="([^"]+)"/).flatten }
 
+        before_all do
+          create(:game_participation, player: late_player, game: create(:game, competition:, played_on: Date.new(2026, 12, 1)))
+          create(:game_participation, player: early_player, game: create(:game, competition:, played_on: Date.new(2026, 3, 1)))
+        end
+
         before { get new_judge_protocol_path }
 
-        it "offers the players by name" do
-          expect(player_options).to eq(player_options.sort)
+        it "offers the most recent players first and those who never played last" do
+          expect(player_options).to eq(%w[Яков Анна Тестовый])
         end
 
         it "offers every player" do

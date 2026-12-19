@@ -224,6 +224,25 @@ RSpec.describe "Judge::Breakdowns" do
       expect(response.body).to include("Подсказка")
     end
 
+    context "with players who last played on different days" do
+      let_it_be(:competition) { create(:competition, :series) }
+      let_it_be(:never_played) { create(:player, name: "Аркадий") }
+      let_it_be(:older) { create(:player, name: "Борис") }
+      let_it_be(:recent) { create(:player, name: "Вера") }
+      let(:player_options) { response.body.scan(/data-player-name="([^"]+)"/).flatten }
+
+      before_all do
+        create(:game_participation, player: older, game: create(:game, competition:, played_on: Date.new(2026, 3, 1)))
+        create(:game_participation, player: recent, game: create(:game, competition:, played_on: Date.new(2026, 12, 1)))
+      end
+
+      before { get edit_judge_breakdown_path(breakdown) }
+
+      it "offers the most recent players first and those who never played last" do
+        expect(player_options).to eq(%w[Вера Борис Аркадий])
+      end
+    end
+
     it "renders a row for every seat" do
       get edit_judge_breakdown_path(breakdown)
       expect(response.body.scan(/data-seat-number=/).size).to eq(10)
