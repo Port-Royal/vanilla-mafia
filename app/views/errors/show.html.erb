@@ -1,6 +1,9 @@
 <% content_for :title, page_title(t("errors.#{@code}.title")) %>
 <% content_for :head do %>
   <meta name="robots" content="noindex, nofollow">
+  <% if @refresh %>
+    <meta http-equiv="refresh" content="<%= @refresh %>">
+  <% end %>
 <% end %>
 
 <section id="error-page" aria-labelledby="error-title" class="mx-auto flex max-w-xl flex-col items-center py-16 text-center lg:py-24">

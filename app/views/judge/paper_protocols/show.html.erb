@@ -1,0 +1,129 @@
+<% content_for :title, t("paper_protocols.show.title", game: @game.full_name) %>
+<% content_for :head, render("styles") %>
+<% header = @paper.header %>
+<% best_move = @paper.best_move %>
+<% day_best_move = @paper.day_best_move %>
+<% votings = @paper.votings %>
+
+<div class="paper-toolbar">
+  <button type="button" data-controller="print" data-action="click->print#print"><%= t("paper_protocols.show.print") %></button>
+</div>
+
+<div id="paper-protocol" class="paper-sheet">
+  <div class="paper-left-block">
+    <div class="paper-top">
+      <table class="paper-header">
+        <colgroup><col class="paper-hcol-label"><col class="paper-hcol-date"><col class="paper-hcol-label"><col class="paper-hcol-number"><col class="paper-hcol-label"><col class="paper-hcol-stage"></colgroup>
+        <tr>
+          <th class="paper-faint"><%= t("paper_protocols.sheet.tournament") %></th>
+          <td colspan="3"><span class="paper-value paper-line"><%= header.tournament %></span></td>
+          <th class="paper-faint"><%= t("paper_protocols.sheet.stage") %></th>
+          <td><span class="paper-value paper-line"><%= header.stage %></span></td>
+        </tr>
+        <tr>
+          <th><%= t("paper_protocols.sheet.date") %></th>
+          <td class="paper-date">
+            <% day, month, year = paper_date_parts(header.played_on) %>
+            <span class="paper-value paper-line"><%= day %></span>/<span class="paper-value paper-line"><%= month %></span>/<span class="paper-value paper-line paper-line--wide"><%= year %></span>
+          </td>
+          <th><%= t("paper_protocols.sheet.table") %></th>
+          <td><span class="paper-value paper-line"><%= header.table_number %></span></td>
+          <th><%= t("paper_protocols.sheet.game") %></th>
+          <td><span class="paper-value paper-line"><%= header.game_number %></span></td>
+        </tr>
+      </table>
+      <table class="paper-fine">
+        <tr><th colspan="2"><%= t("paper_protocols.sheet.org_fine") %></th></tr>
+        <tr><td></td><td class="paper-fine-small"></td></tr>
+      </table>
+    </div>
+
+    <table class="paper-seats">
+      <colgroup>
+        <col class="paper-col-seat"><col class="paper-col-name"><col class="paper-col-role">
+        <% 4.times do %><col class="paper-col-foul"><% end %>
+        <% 2.times do %><col class="paper-col-tech"><% end %>
+        <col class="paper-col-score"><col class="paper-col-score"><col class="paper-col-score"><col class="paper-col-score">
+        <col class="paper-col-gap"><col class="paper-col-will">
+      </colgroup>
+      <thead>
+        <tr>
+          <th colspan="2"><%= t("paper_protocols.sheet.player") %></th>
+          <th><%= t("paper_protocols.sheet.role") %></th>
+          <th colspan="4"><%= t("paper_protocols.sheet.fouls") %></th>
+          <th colspan="2" class="paper-tiny"><%= t("paper_protocols.sheet.tech") %></th>
+          <th class="paper-small"><%= t("paper_protocols.sheet.points") %></th>
+          <th class="paper-small"><%= t("paper_protocols.sheet.plus") %></th>
+          <th class="paper-small"><%= t("paper_protocols.sheet.minus") %></th>
+          <th class="paper-tiny"><%= t("paper_protocols.sheet.notes") %></th>
+          <th class="paper-gap"></th>
+          <th><%= t("paper_protocols.sheet.will") %></th>
+        </tr>
+      </thead>
+      <tbody>
+        <% @paper.rows.each do |row| %>
+          <tr id="paper-seat-<%= row.seat %>" class="paper-row<%= " paper-row--out" if row.out %>">
+            <th class="paper-seat">
+              <%= row.seat %>
+              <% if row.out %>
+                <svg class="paper-cross" viewBox="0 0 10 10" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0L10 10M10 0L0 10"/></svg>
+              <% end %>
+            </th>
+            <td class="paper-name"><div class="paper-clip"><%= row.name %></div></td>
+            <td class="paper-role"><%= paper_role(row.role_code) %></td>
+            <% 4.times do |index| %>
+              <td class="paper-foul"><%= t("paper_protocols.sheet.foul_mark") if row.fouls.to_i > index %></td>
+            <% end %>
+            <% 2.times do |index| %>
+              <td class="paper-tech"><%= t("paper_protocols.sheet.foul_mark") if row.tech.to_i > index %></td>
+            <% end %>
+            <td class="paper-points"><%= row.points %></td>
+            <td class="paper-plus"><%= paper_number(row.plus) %></td>
+            <td class="paper-minus"><%= paper_number(row.minus) %></td>
+            <td class="paper-notes"><div class="paper-clip"><%= safe_join([ (t("paper_protocols.sheet.removed.#{row.removed_by}") if row.removed_by), row.notes ].compact, tag.br) %></div></td>
+            <td class="paper-gap"></td>
+            <td class="paper-will"><div class="paper-clip"><%= paper_will(row.will) %></div></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+
+    <div class="paper-bottom">
+      <div class="paper-bottom-row">
+        <span class="paper-bottom-label"><%= t("paper_protocols.sheet.winner") %></span>
+        <span class="paper-winner paper-line paper-line--long"><%= t("paper_protocols.sheet.winners.#{@paper.winner}") %></span>
+      </div>
+      <div class="paper-bottom-row paper-best-move">
+        <span class="paper-bottom-label"><%= t("paper_protocols.sheet.best_move") %></span>
+        <%= render "best_move", best_move: %>
+      </div>
+      <div class="paper-bottom-row paper-shots">
+        <span class="paper-bottom-label"><%= t("paper_protocols.sheet.shots") %></span>
+        <% @paper.shots.each do |cell| %>
+          <span class="paper-shot"><%= paper_shot(cell) %></span>
+        <% end %>
+      </div>
+      <div class="paper-bottom-row paper-day-best-move">
+        <span class="paper-bottom-label"><%= t("paper_protocols.sheet.day_best_move") %></span>
+        <%= render "best_move", best_move: day_best_move %>
+        <span class="paper-note"><%= t("paper_protocols.sheet.day_best_move_note") %></span>
+      </div>
+      <div class="paper-bottom-row">
+        <span class="paper-bottom-label"><%= t("paper_protocols.sheet.judge") %></span>
+        <span class="paper-judge paper-line paper-line--long"><%= header.judge %></span>
+        <span class="paper-slash">/</span>
+        <span class="paper-line paper-line--sign"></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="paper-right-block">
+    <% votings.first(4).each_with_index do |voting, index| %>
+      <%= render "voting", number: index + 1, voting:, columns: 8, labels: true %>
+    <% end %>
+    <div class="paper-votings-pair">
+      <%= render "voting", number: 5, voting: votings[4], columns: 5, labels: true %>
+      <%= render "voting", number: 6, voting: votings[5], columns: 3, labels: false %>
+    </div>
+  </div>
+</div>

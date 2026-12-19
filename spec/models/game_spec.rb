@@ -768,6 +768,59 @@ RSpec.describe Game, type: :model do
     end
   end
 
+  describe ".winning_role?" do
+    subject(:winning) { described_class.winning_role?(result, role_code) }
+
+    {
+      "peace_victory" => { "peace" => true, "sheriff" => true, "mafia" => false, "don" => false },
+      "mafia_victory" => { "peace" => false, "sheriff" => false, "mafia" => true, "don" => true },
+      "draw" => { "peace" => false, "sheriff" => false, "mafia" => false, "don" => false },
+      "in_progress" => { "peace" => false, "sheriff" => false, "mafia" => false, "don" => false }
+    }.each do |game_result, roles|
+      context "when the result is #{game_result}" do
+        let(:result) { game_result }
+
+        roles.each do |code, won|
+          context "with the #{code} role" do
+            let(:role_code) { code }
+
+            it { is_expected.to be(won) }
+          end
+        end
+
+        context "without a role" do
+          let(:role_code) { nil }
+
+          it { is_expected.to be(false) }
+        end
+
+        context "with a role outside both teams" do
+          let(:role_code) { "maniac" }
+
+          it { is_expected.to be(false) }
+        end
+      end
+    end
+  end
+
+  describe ".winning_role_codes" do
+    it "names the town's roles for a town win" do
+      expect(described_class.winning_role_codes("peace_victory")).to contain_exactly("peace", "sheriff")
+    end
+
+    it "names the mafia's roles for a mafia win" do
+      expect(described_class.winning_role_codes("mafia_victory")).to contain_exactly("mafia", "don")
+    end
+
+    it "names none for a draw" do
+      expect(described_class.winning_role_codes("draw")).to be_empty
+    end
+
+    it "names none for a game in progress" do
+      expect(described_class.winning_role_codes("in_progress")).to be_empty
+    end
+  end
+
   describe '.for_competition' do
     let_it_be(:competition) { create(:competition, :series) }
     let_it_be(:other_competition) { create(:competition, :series) }

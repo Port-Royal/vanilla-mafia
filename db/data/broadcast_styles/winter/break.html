@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Перерыв — зимний сезон</title>
+<style>
+  /* Заставка 1920×1080 для OBS Browser Source, зимний сезон в цветах клуба. Работает без интернета. */
+  :root{--ice:#eaf2ff;--frost:#9fb7d9;--gold:#f2b01e;--sun:#ffd23f;--font:"Bahnschrift","Segoe UI",Arial,sans-serif}
+  html,body{margin:0;width:1920px;height:1080px;overflow:hidden;color:var(--ice);font-family:var(--font);
+    background:radial-gradient(ellipse 1300px 900px at 50% 45%,#1f3358 0,#0e1a30 45%,#050912 100%)}
+  .halo{position:absolute;left:50%;top:50%;width:760px;height:760px;margin:-380px 0 0 -380px;border-radius:50%;
+    background:radial-gradient(closest-side,rgba(255,210,63,.22),rgba(255,210,63,0));animation:pulse 6s ease-in-out infinite}
+  @keyframes pulse{50%{transform:scale(1.06);opacity:.7}}
+  .ring{position:absolute;left:50%;top:50%;width:620px;height:620px;margin:-310px 0 0 -310px;border-radius:50%;
+    border:2px solid rgba(234,242,255,.12);border-top-color:var(--gold);animation:spin 9s linear infinite}
+  .ring.r2{width:700px;height:700px;margin:-350px 0 0 -350px;border-top-color:transparent;border-bottom-color:rgba(234,242,255,.6);
+    animation-duration:14s;animation-direction:reverse}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .mount{position:absolute;left:0;bottom:0;width:1920px;height:330px}
+  .frame{position:absolute;inset:48px;border:1px solid rgba(242,176,30,.35)}
+  .season{position:absolute;left:0;right:0;top:120px;text-align:center;font-size:26px;letter-spacing:.4em;text-transform:uppercase;color:var(--gold)}
+  .head{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center}
+  .head h1{margin:0;font-weight:700;font-size:150px;letter-spacing:.14em;text-shadow:0 0 40px rgba(160,200,255,.35)}
+  .head p{margin:18px 0 0;font-size:32px;letter-spacing:.38em;text-transform:uppercase;color:var(--frost);animation:breathe 4s ease-in-out infinite}
+  @keyframes breathe{50%{opacity:.45}}
+  .club{position:absolute;z-index:2;left:100px;bottom:100px;display:flex;align-items:center;gap:20px}
+  .club img{height:110px;filter:brightness(0) saturate(100%) invert(72%) sepia(68%) saturate(1100%) hue-rotate(358deg) brightness(102%)}
+  .club b{display:block;font-size:40px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold)}
+  .club span{display:block;margin-top:6px;font-size:22px;letter-spacing:.32em;text-transform:uppercase;color:var(--ice)}
+  .qr{position:absolute;z-index:2;right:100px;bottom:100px;text-align:center}
+  .qr .cap{font-size:20px;letter-spacing:.3em;text-transform:uppercase;color:var(--gold);margin-bottom:12px}
+  .qrcard{position:relative;width:200px;height:214px;overflow:hidden;border-radius:19px;box-shadow:0 0 0 2px var(--gold)}
+  .qrcard img{position:absolute;width:267px;left:-34px;top:-33px}
+</style>
+</head>
+<body>
+  <div class="halo"></div>
+  <div class="ring"></div><div class="ring r2"></div>
+  <svg class="mount" viewBox="0 0 1920 330" preserveAspectRatio="none">
+    <path fill="#3b5277" d="M0 120 C150 70 260 50 380 90 S600 20 740 70 S960 110 1080 50 S1320 30 1440 90 S1720 50 1920 80 V330 H0Z"/>
+    <path fill="none" stroke="#c9d9f2" stroke-opacity=".5" stroke-width="3" d="M0 120 C150 70 260 50 380 90 S600 20 740 70 S960 110 1080 50 S1320 30 1440 90 S1720 50 1920 80"/>
+    <path fill="#22324f" d="M0 190 C160 150 260 130 400 170 S640 120 780 160 S1020 200 1160 140 S1400 130 1540 180 S1780 140 1920 160 V330 H0Z"/>
+    <path fill="none" stroke="#dfe9f8" stroke-opacity=".35" stroke-width="3" d="M0 190 C160 150 260 130 400 170 S640 120 780 160 S1020 200 1160 140 S1400 130 1540 180 S1780 140 1920 160"/>
+    <path fill="#0b1220" d="M0 250 C220 220 360 240 520 228 S820 200 980 240 S1260 220 1420 245 S1700 212 1920 238 V330 H0Z"/>
+  </svg>
+  <div class="frame"></div>
+  <div class="season" data-club="season"></div>
+  <div class="head"><h1>ПЕРЕРЫВ</h1><p>Скоро вернёмся</p></div>
+  <div class="club"><img src="logo.png" alt=""><div><b data-club="name"></b><span data-club="city"></span></div></div>
+  <div class="qr"><div class="cap">Наш Telegram</div><div class="qrcard"><img src="telegram.png" alt=""></div></div>
+<script src="club.js"></script>
+<script src="snow.js" data-count="220" data-z="1"></script>
+</body>
+</html>

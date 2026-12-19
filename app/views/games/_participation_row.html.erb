@@ -6,7 +6,8 @@
 <% shown_on_desktop = participation.first_shoot || details.any? %>
 <% minus = participation.minus.to_d %>
 
-<tr data-seat="<%= participation.seat %>" class="<%= "vm-row--highlight" if participation.win %>">
+<% won = participation.won? %>
+<tr data-seat="<%= participation.seat %>" class="<%= "vm-row--highlight" if won %>">
   <td data-column="seat" class="text-ink-muted tabular-nums"><%= participation.seat %></td>
   <td data-column="player">
     <% if game.roles_public? && participation.role_code.present? %>
@@ -16,7 +17,7 @@
     <% end %>
     <%= link_to participation.player.name, player_path(participation.player),
           class: "font-semibold text-ink hover:underline" %>
-    <% if participation.win %>
+    <% if won %>
       <span data-part="winner" class="sr-only"><%= t("games.redesign.winner") %></span>
     <% end %>
     <% if shown_on_desktop || show_scores %>

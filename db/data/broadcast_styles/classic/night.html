@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>В городе ночь</title>
+<style>
+  /* Заставка 1920×1080 для OBS Browser Source. Работает без интернета. */
+  :root{--ink:#e8ecf6;--dim:#8a93b0;--font:"Bahnschrift","Segoe UI",Arial,sans-serif}
+  html,body{margin:0;width:1920px;height:1080px;overflow:hidden;color:var(--ink);font-family:var(--font);
+    background:linear-gradient(#04060f 0%,#0a1230 55%,#18204a 100%)}
+  .star{position:absolute;width:2px;height:2px;border-radius:50%;background:#fff;animation:twinkle 3s ease-in-out infinite}
+  @keyframes twinkle{50%{opacity:.15}}
+  .moon{position:absolute;right:300px;top:120px;width:150px;height:150px;border-radius:50%;
+    box-shadow:-34px 14px 0 0 #f2ead0;filter:drop-shadow(0 0 40px rgba(242,234,208,.45));animation:float 12s ease-in-out infinite}
+  @keyframes float{50%{transform:translateY(14px)}}
+  .head{position:absolute;left:0;right:0;top:330px;text-align:center}
+  .head h1{margin:0;font-weight:700;font-size:132px;letter-spacing:.12em;animation:in 3s ease-out}
+  .head p{margin:28px 0 0;font-size:30px;letter-spacing:.4em;text-transform:uppercase;color:var(--dim);animation:in 4.5s ease-out}
+  @keyframes in{from{opacity:0;transform:translateY(20px);letter-spacing:.3em}to{opacity:1;transform:none}}
+  .city{position:absolute;left:0;right:0;bottom:0;height:340px}
+  .bld{position:absolute;bottom:0;background:#05070f;display:grid;gap:9px;padding:14px 10px;box-sizing:border-box;align-content:start}
+  .win{width:100%;height:12px;background:#f6c66b;opacity:0;transition:opacity 1.2s}
+  .win.on{opacity:.85}
+  .club{position:absolute;left:100px;top:90px;display:flex;align-items:center;gap:18px;opacity:.8}
+  .club img{height:96px}
+  .club b{display:block;font-size:34px;letter-spacing:.14em;text-transform:uppercase}
+  .club span{display:block;margin-top:4px;font-size:20px;letter-spacing:.32em;text-transform:uppercase;color:var(--dim)}
+</style>
+</head>
+<body>
+  <div id="sky"></div>
+  <div class="moon"></div>
+  <div class="head"><h1>В ГОРОДЕ НОЧЬ</h1><p>Город засыпает</p></div>
+  <div class="city" id="city"></div>
+  <div class="club"><img src="logo.png" alt=""><div><b data-club="name"></b><span data-club="city"></span></div></div>
+<script src="club.js"></script>
+<script>
+  const rnd = (a,b) => a + Math.random()*(b-a);
+  const sky = document.getElementById("sky");
+  for (let i = 0; i < 220; i++) {
+    const s = document.createElement("div");
+    s.className = "star";
+    s.style.left = rnd(0,1920) + "px"; s.style.top = rnd(0,720) + "px";
+    const size = rnd(1,3); s.style.width = s.style.height = size + "px";
+    s.style.animationDelay = rnd(0,3) + "s"; s.style.animationDuration = rnd(2,5) + "s";
+    sky.appendChild(s);
+  }
+  // Силуэт города: окна постепенно гаснут, потом снова загораются
+  const city = document.getElementById("city"), wins = [];
+  for (let x = -20; x < 1940;) {
+    const w = rnd(70,150), h = rnd(120,330), cols = Math.max(2, Math.round(w/28));
+    const b = document.createElement("div");
+    b.className = "bld";
+    b.style.left = x + "px"; b.style.width = w + "px"; b.style.height = h + "px";
+    b.style.gridTemplateColumns = `repeat(${cols},1fr)`;
+    const rows = Math.floor((h-28)/21);
+    for (let i = 0; i < rows*cols; i++) {
+      const win = document.createElement("div");
+      win.className = "win";
+      if (Math.random() < .45) win.classList.add("on");
+      b.appendChild(win); wins.push(win);
+    }
+    city.appendChild(b);
+    x += w + rnd(-10,8);
+  }
+  let dimming = true;
+  setInterval(() => {
+    const lit = wins.filter(w => w.classList.contains("on"));
+    if (dimming && lit.length < wins.length*.06) dimming = false;
+    if (!dimming && lit.length > wins.length*.45) dimming = true;
+    for (let i = 0; i < 6; i++) {
+      const w = wins[Math.floor(Math.random()*wins.length)];
+      w.classList.toggle("on", !dimming);
+    }
+  }, 400);
+</script>
+</body>
+</html>

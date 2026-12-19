@@ -100,7 +100,7 @@ RSpec.describe "Game page" do
                   table_number: 2, result: "peace_victory")
   end
   let_it_be(:baron) do
-    create(:game_participation, game:, seat: 1, role: peace, win: true, plus: 1, minus: 0, best_move: 0.4,
+    create(:game_participation, game:, seat: 1, role: peace, plus: 1, minus: 0, best_move: 0.4,
                                 first_shoot: true, status: :killed_by_mafia, best_move_seats: [ 2, 5, 7 ],
                                 player: create(:player, name: "Baron"))
   end
@@ -113,7 +113,7 @@ RSpec.describe "Game page" do
                                 player: create(:player, name: "Shadow"))
   end
   let_it_be(:kira) do
-    create(:game_participation, game:, seat: 4, role: peace, win: true, plus: 1, best_move: nil,
+    create(:game_participation, game:, seat: 4, role: peace, plus: 1, best_move: nil,
                                 best_move_seats: [ 3 ], player: create(:player, name: "Kira"))
   end
 
@@ -339,6 +339,7 @@ RSpec.describe "Game page" do
     it { expect(meta.at_css(".vm-pill.vm-pill--neutral").text.strip).to eq(I18n.t("games.show.result.in_progress")) }
     it { expect(column_headers).to eq([ I18n.t("games.show.seat"), I18n.t("games.show.player") ]) }
     it { expect(row.(1).css("td").size).to eq(2) }
+    it { expect(row.(1)["class"].to_s).not_to include("vm-row--highlight") }
     it { expect(score_parts_line.(1)).to be_nil }
     it { expect(legend).to be_nil }
     it { expect(details.(1).text).to include(I18n.t("games.overlay.status.killed_by_mafia")) }
@@ -350,6 +351,28 @@ RSpec.describe "Game page" do
     it { expect(table.css("img[src*='roles/']")).to be_empty }
     it { expect(neighbours.css("a[href*='/games/']")).to be_empty }
     it { expect(neighbours.at_css("a[href='#{competition_path(slug: live_series.slug)}']")).to be_present }
+  end
+
+  describe "a game ending in a draw" do
+    let_it_be(:drawn) { create(:game, competition: series, game_number: 60, result: "draw") }
+    let_it_be(:seated) { create(:game_participation, game: drawn, seat: 1, role: peace) }
+
+    before { get game_path(drawn) }
+
+    it { expect(row.(1)["class"].to_s).not_to include("vm-row--highlight") }
+    it { expect(winner_mark.(1)).to be_nil }
+  end
+
+  describe "a game won by the mafia" do
+    let_it_be(:lost) { create(:game, competition: series, game_number: 61, result: "mafia_victory") }
+    let_it_be(:town) { create(:game_participation, game: lost, seat: 1, role: peace) }
+    let_it_be(:black) { create(:game_participation, game: lost, seat: 2, role: mafia) }
+
+    before { get game_path(lost) }
+
+    it { expect(row.(1)["class"].to_s).not_to include("vm-row--highlight") }
+    it { expect(row.(2)["class"]).to include("vm-row--highlight") }
+    it { expect(winner_mark.(2).text).to eq(I18n.t("games.redesign.winner")) }
   end
 
   describe "a game in progress with public roles" do

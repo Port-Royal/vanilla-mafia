@@ -71,6 +71,9 @@ raise "Missing feature toggle seeds: #{missing_keys.join(', ')}" if missing_keys
   end
 end
 
+# The club's broadcast scenes: the three styles of the club's local scene folder, the winter one on air.
+DefaultBroadcastStyles.call
+
 # Sample announcements
 [
   { version: "1.0.0", grant_code: nil, message_ru: "Добро пожаловать на обновлённый сайт Vanilla Mafia!", message_en: "Welcome to the updated Vanilla Mafia website!" },

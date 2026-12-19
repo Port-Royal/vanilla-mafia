@@ -279,23 +279,27 @@ RSpec.describe Player, type: :model do
     end
   end
 
+  # Every game below is a town win: a peace card won it, a mafia card lost it.
+  let_it_be(:peace) { create(:role, code: "peace") }
+  let_it_be(:mafia) { create(:role, code: "mafia") }
+
   describe '.ranked' do
     context 'when players have different stats' do
       let_it_be(:alice) { create(:player, name: 'Alice') }
       let_it_be(:bob) { create(:player, name: 'Bob') }
       let_it_be(:charlie) { create(:player, name: 'Charlie') }
       let_it_be(:competition) { create(:competition, :series) }
-      let_it_be(:game1) { create(:game, competition: competition, game_number: 1) }
-      let_it_be(:game2) { create(:game, competition: competition, game_number: 2) }
+      let_it_be(:game1) { create(:game, competition: competition, game_number: 1, result: "peace_victory") }
+      let_it_be(:game2) { create(:game, competition: competition, game_number: 2, result: "peace_victory") }
 
       before do
         # Alice: total_rating=2, wins=1, games=1
-        create(:game_participation, player: alice, game: game1, plus: 3, minus: 1, win: true)
+        create(:game_participation, player: alice, game: game1, plus: 3, minus: 1, role: peace)
         # Bob: total_rating=2, wins=1, games=2
-        create(:game_participation, player: bob, game: game1, plus: 1, minus: 0, win: true)
-        create(:game_participation, player: bob, game: game2, plus: 1, minus: 0, win: false)
+        create(:game_participation, player: bob, game: game1, plus: 1, minus: 0, role: peace)
+        create(:game_participation, player: bob, game: game2, plus: 1, minus: 0, role: mafia)
         # Charlie: total_rating=5, wins=1, games=1
-        create(:game_participation, player: charlie, game: game2, plus: 5, minus: 0, win: true)
+        create(:game_participation, player: charlie, game: game2, plus: 5, minus: 0, role: peace)
       end
 
       it 'orders by total_rating DESC, wins_count DESC, games_count DESC, name ASC' do
@@ -309,11 +313,11 @@ RSpec.describe Player, type: :model do
       let_it_be(:alice) { create(:player, name: 'Alice') }
       let_it_be(:bob) { create(:player, name: 'Bob') }
       let_it_be(:competition) { create(:competition, :series) }
-      let_it_be(:game) { create(:game, competition: competition, game_number: 1) }
+      let_it_be(:game) { create(:game, competition: competition, game_number: 1, result: "peace_victory") }
 
       before do
-        create(:game_participation, player: alice, game: game, plus: 2, minus: 0, win: true)
-        create(:game_participation, player: bob, game: game, plus: 2, minus: 0, win: true)
+        create(:game_participation, player: alice, game: game, plus: 2, minus: 0, role: peace)
+        create(:game_participation, player: bob, game: game, plus: 2, minus: 0, role: peace)
       end
 
       it 'breaks ties on name ascending' do
@@ -328,12 +332,12 @@ RSpec.describe Player, type: :model do
     context 'when player has games in the competition' do
       let_it_be(:competition) { create(:competition, :series) }
       let_it_be(:player) { create(:player) }
-      let_it_be(:game1) { create(:game, competition: competition, game_number: 1) }
-      let_it_be(:game2) { create(:game, competition: competition, game_number: 2) }
+      let_it_be(:game1) { create(:game, competition: competition, game_number: 1, result: "peace_victory") }
+      let_it_be(:game2) { create(:game, competition: competition, game_number: 2, result: "peace_victory") }
 
       before do
-        create(:game_participation, player: player, game: game1, plus: 3, minus: 1, win: true)
-        create(:game_participation, player: player, game: game2, plus: 2, minus: 0, win: false)
+        create(:game_participation, player: player, game: game1, plus: 3, minus: 1, role: peace)
+        create(:game_participation, player: player, game: game2, plus: 2, minus: 0, role: mafia)
       end
 
       it 'returns games_count, wins_count, and total_rating' do
@@ -350,12 +354,12 @@ RSpec.describe Player, type: :model do
       let_it_be(:child1) { create(:competition, :series, parent: parent) }
       let_it_be(:child2) { create(:competition, :series, parent: parent) }
       let_it_be(:player) { create(:player) }
-      let_it_be(:game_c1) { create(:game, competition: child1, game_number: 1) }
-      let_it_be(:game_c2) { create(:game, competition: child2, game_number: 1) }
+      let_it_be(:game_c1) { create(:game, competition: child1, game_number: 1, result: "peace_victory") }
+      let_it_be(:game_c2) { create(:game, competition: child2, game_number: 1, result: "peace_victory") }
 
       before do
-        create(:game_participation, player: player, game: game_c1, plus: 3, minus: 0, win: true)
-        create(:game_participation, player: player, game: game_c2, plus: 2, minus: 1, win: false)
+        create(:game_participation, player: player, game: game_c1, plus: 3, minus: 0, role: peace)
+        create(:game_participation, player: player, game: game_c2, plus: 2, minus: 1, role: mafia)
       end
 
       it 'aggregates stats across the entire subtree' do
@@ -371,12 +375,12 @@ RSpec.describe Player, type: :model do
       let_it_be(:competition) { create(:competition, :series) }
       let_it_be(:other) { create(:competition, :series) }
       let_it_be(:player) { create(:player) }
-      let_it_be(:game_in) { create(:game, competition: competition, game_number: 1) }
-      let_it_be(:game_out) { create(:game, competition: other, game_number: 1) }
+      let_it_be(:game_in) { create(:game, competition: competition, game_number: 1, result: "peace_victory") }
+      let_it_be(:game_out) { create(:game, competition: other, game_number: 1, result: "peace_victory") }
 
       before do
-        create(:game_participation, player: player, game: game_in, plus: 5, minus: 0, win: true)
-        create(:game_participation, player: player, game: game_out, plus: 10, minus: 0, win: true)
+        create(:game_participation, player: player, game: game_in, plus: 5, minus: 0, role: peace)
+        create(:game_participation, player: player, game: game_out, plus: 10, minus: 0, role: peace)
       end
 
       it 'excludes games from other competitions' do
@@ -390,10 +394,10 @@ RSpec.describe Player, type: :model do
     context 'when plus and minus are nil' do
       let_it_be(:competition) { create(:competition, :series) }
       let_it_be(:player) { create(:player) }
-      let_it_be(:game) { create(:game, competition: competition, game_number: 1) }
+      let_it_be(:game) { create(:game, competition: competition, game_number: 1, result: "peace_victory") }
 
       before do
-        create(:game_participation, player: player, game: game, plus: nil, minus: nil, win: false)
+        create(:game_participation, player: player, game: game, plus: nil, minus: nil, role: mafia)
       end
 
       it 'handles nil with COALESCE' do
@@ -406,16 +410,53 @@ RSpec.describe Player, type: :model do
     context 'when best_move is present' do
       let_it_be(:competition) { create(:competition, :series) }
       let_it_be(:player) { create(:player) }
-      let_it_be(:game) { create(:game, competition: competition, game_number: 1) }
+      let_it_be(:game) { create(:game, competition: competition, game_number: 1, result: "peace_victory") }
 
       before do
-        create(:game_participation, player: player, game: game, plus: 2, minus: 1, best_move: 0.5, win: true)
+        create(:game_participation, player: player, game: game, plus: 2, minus: 1, best_move: 0.5, role: peace)
       end
 
       it 'includes best_move in total_rating' do
         result = Player.with_stats_for_competition(competition).find(player.id)
 
         expect(result.total_rating).to eq(1.5)
+      end
+    end
+
+    context "when the player never won" do
+      let_it_be(:competition) { create(:competition, :series) }
+      let_it_be(:player) { create(:player) }
+
+      before do
+        create(:game_participation, player:, role: mafia, game: create(:game, competition:, result: "peace_victory"))
+      end
+
+      it "counts zero wins, not none" do
+        expect(Player.with_stats_for_competition(competition).find(player.id).wins_count).to eq(0)
+      end
+    end
+
+    context "when wins come from the game result and the role" do
+      let_it_be(:competition) { create(:competition, :series) }
+      let_it_be(:player) { create(:player) }
+      let_it_be(:sheriff) { create(:role, code: "sheriff") }
+      let_it_be(:don) { create(:role, code: "don") }
+
+      before do
+        create(:game_participation, player:, role: sheriff, game: create(:game, competition:, result: "peace_victory"))
+        create(:game_participation, player:, role: don, game: create(:game, competition:, result: "mafia_victory"))
+        create(:game_participation, player:, role: mafia, game: create(:game, competition:, result: "peace_victory"))
+        create(:game_participation, player:, role: peace, game: create(:game, competition:, result: "draw"))
+        create(:game_participation, player:, role: peace, game: create(:game, competition:, result: "in_progress"))
+        create(:game_participation, player:, role: nil, game: create(:game, competition:, result: "peace_victory"))
+      end
+
+      it "counts only the games the player's team won" do
+        expect(Player.with_stats_for_competition(competition).find(player.id).wins_count).to eq(2)
+      end
+
+      it "still counts every game played" do
+        expect(Player.with_stats_for_competition(competition).find(player.id).games_count).to eq(6)
       end
     end
   end

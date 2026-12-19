@@ -10,6 +10,9 @@
       <% if FeatureToggle.enabled?("live_protocol") %>
         <%= link_to t("live_protocols.live_link"), live_judge_protocol_path(@game), class: "vm-link text-sm" %>
       <% end %>
+      <% if PaperProtocol.available?(@game) %>
+        <%= link_to t("paper_protocols.link"), paper_judge_protocol_path(@game), target: "_blank", rel: "noopener", class: "vm-link text-sm" %>
+      <% end %>
       <span data-protocol-autosave-target="status" class="text-sm font-medium"></span>
       <button type="button"
               data-protocol-autosave-target="toggle"

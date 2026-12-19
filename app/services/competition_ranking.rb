@@ -28,13 +28,13 @@ class CompetitionRanking
   end
 
   def leaf_entries
-    GameParticipation.where(game: Game.where(competition: @competition)).group_by(&:player_id)
+    GameParticipation.where(game: Game.where(competition: @competition)).includes(:game).group_by(&:player_id)
       .map { |player_id, participations| leaf_entry(player_id, participations) }
       .sort_by { |entry| self.class.leaf_sort_key(entry.player_id, entry.rating) }
   end
 
   def leaf_entry(player_id, participations)
-    Entry.new(player_id: player_id, games: participations.size, wins: participations.count(&:win),
+    Entry.new(player_id: player_id, games: participations.size, wins: participations.count(&:won?),
               rating: participations.sum(&:total))
   end
 end

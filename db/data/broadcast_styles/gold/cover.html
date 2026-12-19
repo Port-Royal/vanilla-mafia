@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Обложка трансляции — цвета клуба</title>
+<style>
+  /* Обложка YouTube 1280×720 в цветах клуба. Картинку делает make_cover.bat, данные берёт из папки info. */
+  :root{--bg:#050403;--amber:#f2b01e;--amber2:#ffcf4a;--ink:#fff6e0;
+        --font:"Bahnschrift","Segoe UI",Arial,sans-serif}
+  html,body{margin:0;width:1280px;height:720px;overflow:hidden;background:var(--bg);color:var(--ink);font-family:var(--font)}
+  /* Арт клуба: нижняя часть с городом и силуэтами, без надписи-логотипа */
+  .art{position:absolute;left:180px;top:-530px;width:1260px}
+  .shade{position:absolute;inset:0;background:
+    linear-gradient(90deg,#050403 0,#050403 260px,rgba(5,4,3,.9) 470px,rgba(5,4,3,.35) 760px,rgba(5,4,3,0) 940px),
+    linear-gradient(0deg,rgba(5,4,3,.55) 0,rgba(5,4,3,0) 160px)}
+  .frame{position:absolute;inset:28px;border:2px solid rgba(242,176,30,.55)}
+  .txt{position:absolute;left:80px;top:78px;width:640px}
+  .club{display:flex;align-items:center;gap:22px}
+  /* белый logo.png перекрашиваем в янтарный */
+  .club img{height:150px;filter:brightness(0) saturate(100%) invert(72%) sepia(68%) saturate(1100%) hue-rotate(358deg) brightness(102%)
+            drop-shadow(0 0 24px rgba(242,176,30,.35))}
+  .club b{display:block;font-size:40px;letter-spacing:.12em;text-transform:uppercase;color:var(--amber)}
+  .club span{display:block;margin-top:6px;font-size:22px;letter-spacing:.34em;text-transform:uppercase;color:var(--ink);opacity:.8}
+  .sub{margin-top:30px;font-size:36px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--ink)}
+  .sub:empty{display:none}
+  .sub:not(:empty) + h1{margin-top:4px}
+  h1{margin:34px 0 0;font-size:150px;font-weight:700;line-height:1;letter-spacing:.03em;text-transform:uppercase;white-space:nowrap;
+     color:var(--ink);text-shadow:0 0 40px rgba(242,176,30,.35)}
+  .line{width:170px;height:6px;margin:26px 0 22px;background:var(--amber)}
+  .when{font-size:52px;font-weight:600;letter-spacing:.04em;color:var(--amber2)}
+  .live{display:inline-block;margin-top:30px;padding:9px 18px;background:var(--amber);color:#120c02;
+        font-size:22px;font-weight:700;letter-spacing:.24em;text-transform:uppercase}
+  .live::before{content:"";display:inline-block;width:12px;height:12px;border-radius:50%;background:#c4160f;margin-right:12px;vertical-align:2px}
+</style>
+</head>
+<body>
+  <img class="art" src="club_art.webp" alt="">
+  <div class="shade"></div>
+  <div class="frame"></div>
+  <div class="txt">
+    <div class="club"><img src="logo.png" alt=""><div><b data-club="name"></b><span data-club="city"></span></div></div>
+    <div class="sub" id="sub"></div>
+    <h1 id="type"></h1>
+    <div class="line"></div>
+    <div class="when" id="when"></div>
+    <div class="live">Прямой эфир</div>
+  </div>
+<script charset="utf-8" src="cover_data.js"></script>
+<script src="club.js"></script>
+<script>
+  // cover_data.js создаёт make_cover.bat из файлов info; без него показываем пример
+  const D = window.COVER || {type:"Фанки", title:"26.11.2026", time:"18:00"};
+  const h1 = document.getElementById("type");
+  h1.textContent = D.type || "Спортивная мафия";
+  document.getElementById("sub").textContent = D.subtitle || "";
+  let size = 150;
+  while (h1.scrollWidth > h1.parentElement.clientWidth && size > 60) { size -= 4; h1.style.fontSize = size + "px"; }
+  document.getElementById("when").textContent = [D.title, D.time].filter(Boolean).join(" · ");
+</script>
+</body>
+</html>

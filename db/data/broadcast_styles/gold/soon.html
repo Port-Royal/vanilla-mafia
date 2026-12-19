@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Игра скоро начнётся — цвета клуба</title>
+<style>
+  /* Заставка 1920×1080 для OBS Browser Source в цветах клуба. Работает без интернета.
+     Панель анонса стоит там же, где в soon.html, поэтому тексты из _Инфо подходят без перенастройки. */
+  :root{--sun:#ffd23f;--gold:#f2b01e;--amber:#d98e04;--dark:#0b0802;--ink:#fff6e0;--dimgold:#c9a24a;
+        --font:"Bahnschrift","Segoe UI",Arial,sans-serif}
+  html,body{margin:0;width:1920px;height:1080px;overflow:hidden;color:var(--ink);font-family:var(--font);
+    background:linear-gradient(180deg,#ffd84a 0%,#f7b81a 22%,#d98e04 38%,#7a4a06 48%,#2a1c05 55%,var(--dark) 60%)}
+  .sun{position:absolute;left:710px;top:330px;width:500px;height:300px;border-radius:50%;
+       background:radial-gradient(closest-side,rgba(255,246,190,.95),rgba(255,214,80,.55) 45%,rgba(255,190,40,0));
+       filter:blur(10px);animation:pulse 7s ease-in-out infinite}
+  @keyframes pulse{50%{transform:scale(1.08);opacity:.8}}
+  .cloud{position:absolute;border-radius:50%;filter:blur(40px)}
+  .c1{width:900px;height:120px;left:-300px;top:90px;background:rgba(255,244,190,.55);animation:drift 60s linear infinite}
+  .c2{width:700px;height:90px;left:600px;top:190px;background:rgba(150,85,0,.28);animation:drift 80s linear infinite reverse}
+  .c3{width:800px;height:100px;left:1200px;top:40px;background:rgba(255,236,160,.45);animation:drift 70s linear infinite}
+  .c4{width:600px;height:80px;left:200px;top:330px;background:rgba(130,70,0,.25);animation:drift 90s linear infinite reverse}
+  @keyframes drift{from{transform:translateX(-200px)}to{transform:translateX(200px)}}
+  .mount{position:absolute;left:0;top:400px;width:1920px;height:260px}
+  .frame{position:absolute;inset:48px;border:1px solid rgba(26,16,2,.35)}
+  .club{position:absolute;left:96px;top:76px;display:flex;align-items:center;gap:22px}
+  .club img{height:118px;filter:brightness(0)}
+  .club b{display:block;font-size:44px;letter-spacing:.14em;text-transform:uppercase;color:#140d02}
+  .club span{display:block;margin-top:6px;font-size:24px;letter-spacing:.32em;text-transform:uppercase;color:#5a3404}
+  .clock{position:absolute;right:96px;top:84px;font-size:26px;letter-spacing:.12em;color:#3a2404;font-variant-numeric:tabular-nums}
+  .head{position:absolute;left:0;right:0;top:250px;text-align:center}
+  .head h1{margin:0;font-weight:700;font-size:118px;letter-spacing:.08em;line-height:1.05;color:#140d02}
+  .head .line{width:0;height:4px;margin:30px auto 0;background:#140d02;animation:sweep 6s ease-in-out infinite}
+  @keyframes sweep{0%{width:0;opacity:0}30%{width:520px;opacity:1}70%{width:520px;opacity:1}100%{width:0;opacity:0}}
+  /* Панель анонса: значения подставляются текстовыми источниками OBS в колонку справа (x = 900) */
+  .panel{position:absolute;left:560px;top:600px;width:800px;height:290px;background:rgba(11,8,2,.72);
+         border:1px solid rgba(242,176,30,.6)}
+  .row{position:absolute;left:40px;height:70px;display:flex;align-items:center;font-size:28px;letter-spacing:.2em;
+       text-transform:uppercase;color:var(--dimgold)}
+  .row:nth-child(1){top:5px}.row:nth-child(2){top:75px}.row:nth-child(3){top:145px}.row:nth-child(4){top:215px}
+  .sep{position:absolute;left:300px;top:24px;bottom:24px;width:1px;background:rgba(242,176,30,.45)}
+  .qr{position:absolute;left:1440px;top:600px;text-align:center}
+  .qr .cap{font-size:22px;letter-spacing:.3em;text-transform:uppercase;color:var(--gold);margin-bottom:14px}
+  .qrcard{position:relative;width:240px;height:257px;overflow:hidden;border-radius:23px;box-shadow:0 0 0 2px var(--gold)}
+  .qrcard img{position:absolute;width:321px;left:-40px;top:-40px}
+  .foot{position:absolute;left:0;right:0;bottom:100px;text-align:center;font-size:26px;letter-spacing:.3em;color:var(--gold);
+        text-transform:uppercase;animation:breathe 4s ease-in-out infinite}
+  @keyframes breathe{50%{opacity:.4}}
+</style>
+</head>
+<body>
+  <div class="cloud c1"></div><div class="cloud c2"></div><div class="cloud c3"></div><div class="cloud c4"></div>
+  <div class="sun"></div>
+  <svg class="mount" viewBox="0 0 1920 400" preserveAspectRatio="none">
+    <path fill="#8a5a0a" opacity=".55" d="M0 250 C120 200 200 150 300 190 S480 110 600 150 S800 200 900 140 S1100 90 1220 160 S1420 200 1520 130 S1760 170 1920 140 V400 H0Z"/>
+    <path fill="#3a2706" d="M0 300 C140 260 230 230 340 270 S540 210 680 260 S900 300 1020 240 S1240 220 1360 280 S1600 230 1720 270 S1860 250 1920 260 V400 H0Z"/>
+    <path fill="#0b0802" d="M0 350 C200 320 330 340 480 330 S760 300 900 340 S1180 320 1320 345 S1600 310 1760 340 S1880 330 1920 335 V400 H0Z"/>
+  </svg>
+  <div class="frame"></div>
+  <div class="club"><img src="logo.png" alt=""><div><b data-club="name"></b><span data-club="city"></span></div></div>
+  <div class="clock" id="clock"></div>
+  <div class="head"><h1>ИГРА СКОРО НАЧНЁТСЯ</h1><div class="line"></div></div>
+  <div class="panel">
+    <div class="row">Формат</div>
+    <div class="row">Турнир</div>
+    <div class="row">Судья</div>
+    <div class="row">Начало</div>
+    <div class="sep"></div>
+  </div>
+  <div class="qr"><div class="cap">Наш Telegram</div><div class="qrcard"><img src="telegram.png" alt=""></div></div>
+  <div class="foot">Оставайтесь с нами</div>
+<script src="club.js"></script>
+<script>
+  const clock = document.getElementById("clock");
+  const tick = () => { clock.textContent = new Date().toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"}); };
+  tick(); setInterval(tick, 10000);
+</script>
+</body>
+</html>
