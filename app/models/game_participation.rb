@@ -3,12 +3,6 @@ class GameParticipation < ApplicationRecord
   belongs_to :player
   belongs_to :role, foreign_key: :role_code, primary_key: :code, optional: true
 
-  # The `win` column was written only by the old-site import and by hand in the admin, never by the protocol, so every
-  # win count read from it showed zero for new games. A win is derived from the game's result and the role (#won?,
-  # .won); the column stays in the table, unread, until its stored values are checked against the derived ones and it
-  # is dropped (https://github.com/Port-Royal/vanilla-mafia/issues/1392).
-  self.ignored_columns += [ "win" ]
-
   # The participations whose team won their game: the SQL twin of #won?, for aggregations. Needs `games` joined. An Arel
   # node, so loading the class quotes nothing and needs no database connection.
   WON = Game::WINNING_TEAMS.keys.map { |result|
