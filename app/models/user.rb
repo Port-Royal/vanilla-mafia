@@ -1,5 +1,6 @@
 class User < ApplicationRecord
   LIVE_PROTOCOL_FEATURE = "live_protocol".freeze
+  RANDOM_PASSWORD_SYMBOLS = "!@#$%^&*-_".freeze
 
   devise :database_authenticatable, :registerable, :recoverable, :rememberable, :validatable,
          :lockable, :timeoutable, :omniauthable, omniauth_providers: [ :google_oauth2 ]
@@ -30,6 +31,14 @@ class User < ApplicationRecord
   after_update :revoke_api_tokens, if: -> { saved_change_to_player_id? && player_id.nil? }
 
   scope :telegram_stubs, -> { where(stub_source: "telegram") }
+
+  # A password nobody types, for accounts created through OAuth. Devise.friendly_token draws from [A-Za-z0-9_-], so
+  # about one token in 400 has no digit and no symbol and fails the password strength rule; one character of each
+  # class appended to the token makes every result pass.
+  def self.random_password
+    classes = [ ("a".."z").to_a, ("A".."Z").to_a, ("0".."9").to_a, RANDOM_PASSWORD_SYMBOLS.chars ]
+    Devise.friendly_token(32) + classes.map { |chars| chars.sample(random: SecureRandom) }.join
+  end
 
   def self.find_or_create_telegram_stub!(player)
     telegram_stubs.find_by(player_id: player.id) || create_telegram_stub!(player)

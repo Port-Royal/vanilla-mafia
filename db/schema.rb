@@ -399,6 +399,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_130000) do
     t.datetime "telegram_thread_started_at"
     t.string "title", null: false
     t.datetime "updated_at", null: false
+    t.string "telegram_import_digest"
+    t.boolean "editors_notification_pending", default: false, null: false
     t.index ["author_id", "status", "telegram_thread_last_message_at"], name: "index_news_on_author_status_thread"
     t.index ["author_id"], name: "index_news_on_author_id"
     t.index ["competition_id"], name: "index_news_on_competition_id"
