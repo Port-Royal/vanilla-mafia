@@ -23,6 +23,9 @@ class SaveGameProtocolService
     end
   rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique, SeatLocked, StageNotSaved, FirstShootTaken => e
     Result.new(success: false, game: @game, errors: [ e.message ])
+  # A row the protocol refers to, such as a role, was removed after the validations ran.
+  rescue ActiveRecord::InvalidForeignKey
+    Result.new(success: false, game: @game, errors: [ I18n.t("game_protocols.stale_data") ])
   end
 
   private

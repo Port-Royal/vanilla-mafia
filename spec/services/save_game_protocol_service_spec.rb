@@ -401,6 +401,24 @@ RSpec.describe SaveGameProtocolService do
       end
     end
 
+    # The role may be removed between the check and the write.
+    context "when a participation's write fails on a foreign key" do
+      let(:participations_params) { ActionController::Parameters.new("1" => { player_name: "Алексей", role_code: "don" }).permit! }
+      let(:result) { described_class.call(game: game, game_params: game_params, participations_params: participations_params) }
+
+      before do
+        allow_any_instance_of(GameParticipation).to receive(:save!).and_raise(ActiveRecord::InvalidForeignKey, "FOREIGN KEY constraint failed")
+      end
+
+      it "asks the judge to reload" do
+        expect(result).to have_attributes(success: false, game: game, errors: [ I18n.t("game_protocols.stale_data") ])
+      end
+
+      it "rolls back the game" do
+        expect { result }.not_to change(Game, :count)
+      end
+    end
+
     context "when saving raises an unexpected error" do
       let(:participations_params) { ActionController::Parameters.new("1" => { player_name: "Сбой" }).permit! }
 

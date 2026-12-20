@@ -262,6 +262,27 @@ RSpec.describe AutosaveGameProtocolService do
           end
         end
 
+        # The role may be removed between the check and the write.
+        context "when the write still fails on a foreign key" do
+          let(:result) { described_class.call(game: game, scope: "participation", field: "role_code", value: "don", seat: 4) }
+
+          before do
+            allow_any_instance_of(GameParticipation).to receive(:save).and_raise(ActiveRecord::InvalidForeignKey, "FOREIGN KEY constraint failed")
+          end
+
+          it "asks the judge to reload" do
+            expect(result).to have_attributes(success: false, errors: [ I18n.t("game_protocols.stale_data") ])
+          end
+        end
+
+        context "when the write fails for another reason" do
+          before { allow_any_instance_of(GameParticipation).to receive(:save).and_raise(ArgumentError, "bug") }
+
+          it "lets the error through" do
+            expect { described_class.call(game: game, scope: "participation", field: "role_code", value: "don", seat: 4) }.to raise_error(ArgumentError, "bug")
+          end
+        end
+
         it "updates plus" do
           result = described_class.call(
             game: game, scope: "participation", field: "plus", value: "1.5", seat: 4

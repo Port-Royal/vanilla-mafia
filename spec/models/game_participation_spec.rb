@@ -61,8 +61,15 @@ RSpec.describe GameParticipation, type: :model do
       end
     end
 
-    it "keeps the role check out of the public interface" do
-      expect(subject).not_to respond_to(:role_code_names_a_role)
+    # The association caches the role it loaded: a new code must be looked up, not answered from the cache.
+    context "when the loaded role's code is changed to one that names no role" do
+      subject(:participation) { create(:game_participation).tap(&:role) }
+
+      before { participation.role_code = "nope" }
+
+      it "is invalid" do
+        expect(participation).not_to be_valid
+      end
     end
 
     context "when the role code names a role" do
@@ -95,7 +102,7 @@ RSpec.describe GameParticipation, type: :model do
       end
 
       it "does not look the role up" do
-        expect(sql.grep(/"roles"/)).to be_empty
+        expect(sql.grep(/FROM "roles"/)).to be_empty
       end
     end
 

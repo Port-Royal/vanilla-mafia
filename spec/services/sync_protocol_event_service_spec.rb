@@ -34,7 +34,8 @@ RSpec.describe SyncProtocolEventService do
       end
     end
 
-    # The event checks its codes, but an admin may remove a role in between: the journal rejects a RecordInvalid.
+    # The event checks its codes, but an admin may remove a role in between: the participation refuses the write. The
+    # journal turns this into a rejected event (protocol_journal_service_spec).
     context "when a role names no role" do
       let(:attrs) { { kind: "roles", phase: "deal", metadata: { "roles" => { "1" => "nope" } } } }
 
