@@ -44,17 +44,34 @@ class Users::OmniauthCallbacksController < Devise::OmniauthCallbacksController
 
     user = User.find_by(email: email)
     if user
-      user.update(provider: auth.provider, uid: auth.uid)
+      link_user(user)
       return user
     end
 
-    User.create(
-      provider: auth.provider,
-      uid: auth.uid,
-      email: email,
-      password: Devise.friendly_token(32)
-    )
+    create_user(email)
   rescue ActiveRecord::RecordNotUnique
     User.find_by(provider: auth.provider, uid: auth.uid)
+  end
+
+  # The verified Google email already proves the account is theirs, so a link that does not save still signs them in:
+  # the next Google sign-in finds them by email again.
+  def link_user(user)
+    return if user.update(provider: auth.provider, uid: auth.uid)
+
+    Rails.logger.warn("Google account linking failed for user #{user.id}: #{error_summary(user)}")
+  end
+
+  # An unsaved user is truthy, so it is turned into nil here: the caller would otherwise report a sign-in that never
+  # happened.
+  def create_user(email)
+    user = User.create(provider: auth.provider, uid: auth.uid, email: email, password: User.random_password)
+    return user if user.persisted?
+
+    Rails.logger.warn("Google sign-up failed for uid #{auth.uid}: #{error_summary(user)}")
+    nil
+  end
+
+  def error_summary(user)
+    user.errors.map { |error| "#{error.attribute} #{error.type}" }.join(", ")
   end
 end

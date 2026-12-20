@@ -582,6 +582,39 @@ RSpec.describe User, type: :model do
     end
   end
 
+  describe ".random_password" do
+    subject(:password) { described_class.random_password }
+
+    let(:user) { build(:user, password: password, password_confirmation: password) }
+
+    context "when the Devise token has letters only" do
+      before { allow(Devise).to receive(:friendly_token).with(32).and_return("abcdefghABCDEFGHabcdefghABCDEFGH") }
+
+      it "starts with the token" do
+        expect(password).to start_with("abcdefghABCDEFGHabcdefghABCDEFGH")
+      end
+
+      it "adds one character of each class" do
+        expect(password.delete_prefix("abcdefghABCDEFGHabcdefghABCDEFGH"))
+          .to match(/\A[a-z][A-Z]\d[#{Regexp.escape(described_class::RANDOM_PASSWORD_SYMBOLS)}]\z/o)
+      end
+
+      it "passes the password strength rule" do
+        expect(user).to be_valid
+      end
+    end
+
+    context "with the real Devise token" do
+      it "is 36 characters long" do
+        expect(password.length).to eq(36)
+      end
+
+      it "differs between calls" do
+        expect(password).not_to eq(described_class.random_password)
+      end
+    end
+  end
+
   describe ".find_or_create_telegram_stub!" do
     let(:player) { create(:player) }
 
