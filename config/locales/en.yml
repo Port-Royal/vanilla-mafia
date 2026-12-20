@@ -104,6 +104,9 @@ en:
       breakdown_phase:
         night_outcome: "Night outcome"
         killed_seat: "Killed"
+      role:
+        game_participations: "Game participations"
+        breakdown_seats: "Breakdown seats"
       user:
         role: "Role"
         roles:
@@ -120,6 +123,7 @@ en:
           round: "Round"
           group: "Group"
           fun_session: "Fun Session"
+        player_awards: "Player awards"
       game:
         table_number: "Table number"
         games_total: "Total games"
@@ -149,6 +153,11 @@ en:
           regular: "Regular"
     errors:
       models:
+        competition:
+          stages_have_dependents: "Cannot delete record because stages under it have %{records}"
+          stage_dependents:
+            games: "games"
+            player_awards: "player awards"
         broadcast_style:
           attributes:
             files:

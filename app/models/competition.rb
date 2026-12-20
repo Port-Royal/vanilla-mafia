@@ -10,6 +10,10 @@ class Competition < ApplicationRecord
   belongs_to :parent, class_name: "Competition", optional: true
   has_many :children, class_name: "Competition", foreign_key: :parent_id, dependent: :destroy
   has_many :games, dependent: :restrict_with_error
+  # An award is tied to the competition it was won in (the hall of fame ranks it by that season), so a competition with
+  # awards stays until they are moved or removed. A news article stands on its own and only loses the link.
+  has_many :player_awards, dependent: :restrict_with_error
+  has_many :news, dependent: :nullify
   has_many :videos, -> { order(:position, :id) }, class_name: "CompetitionVideo", dependent: :destroy,
                                                   inverse_of: :competition
 
@@ -27,6 +31,8 @@ class Competition < ApplicationRecord
   scope :recently_finished, -> { finished.order(ended_on: :desc, id: :desc) }
 
   before_validation :generate_slug, if: -> { slug.blank? && name.present? }
+  # Prepended so the check runs before the children: :destroy above starts destroying the stages.
+  before_destroy :refuse_if_subtree_has_records, prepend: true
 
   # The season of each given competition (see #season), by id. The competitions and all their parents come in one
   # query and are linked in memory, so #season walks them without a query per level.
@@ -94,6 +100,19 @@ class Competition < ApplicationRecord
       node = node.parent
     end
     chain
+  end
+
+  # The stages under this competition are destroyed with it, and a stage with games or awards refuses, but Rails only
+  # reports that the stage failed, not why, so the delete would be refused with no reason. The whole subtree is checked
+  # first instead, to name what blocks the delete. The competition's own games and awards are left to its restrictions.
+  def refuse_if_subtree_has_records
+    stage_ids = subtree_ids - [ id ]
+    blocking = { games: Game, player_awards: PlayerAward }.select { |_, model| model.exists?(competition_id: stage_ids) }
+    return if blocking.empty?
+
+    records = blocking.keys.map { |key| I18n.t(key, scope: "activerecord.errors.models.competition.stage_dependents") }
+    errors.add(:base, :stages_have_dependents, records: records.to_sentence)
+    throw :abort
   end
 
   # UNION (not UNION ALL) drops rows already found, so a loop in saved rows ends the recursion.

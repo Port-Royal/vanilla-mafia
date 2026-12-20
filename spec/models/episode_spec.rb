@@ -1,6 +1,38 @@
 require "rails_helper"
 
 RSpec.describe Episode, type: :model do
+  describe "associations" do
+    it { is_expected.to have_many(:playlist_episodes).dependent(:destroy) }
+    it { is_expected.to have_many(:playback_positions).dependent(:delete_all) }
+  end
+
+  describe "#destroy" do
+    let_it_be(:playlist) { create(:playlist) }
+    let_it_be(:other_episode) { create(:episode) }
+    let!(:episode) { create(:episode) }
+
+    before do
+      create(:playlist_episode, playlist:, episode:)
+      create(:playlist_episode, playlist:, episode: other_episode)
+      create(:playback_position, episode:)
+      create(:playback_position, episode: other_episode)
+    end
+
+    it "destroys the episode" do
+      expect { episode.destroy }.to change(described_class, :count).by(-1)
+    end
+
+    it "takes the episode out of its playlists" do
+      episode.destroy
+      expect(playlist.reload.episodes).to eq([ other_episode ])
+    end
+
+    it "deletes the listeners' playback positions of the episode only" do
+      episode.destroy
+      expect(PlaybackPosition.pluck(:episode_id)).to eq([ other_episode.id ])
+    end
+  end
+
   describe "validations" do
     subject { build(:episode) }
 

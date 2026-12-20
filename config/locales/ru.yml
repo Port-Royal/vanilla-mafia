@@ -89,6 +89,7 @@ ru:
           round: "Раунд"
           group: "Группа"
           fun_session: "Покатушки"
+        player_awards: "Награды игроков"
       game:
         played_on: "Дата"
         season: "Сезон"
@@ -119,6 +120,9 @@ ru:
         seat: "Место"
         notes: "Примечания"
         status: "Статус"
+      role:
+        game_participations: "Участия в играх"
+        breakdown_seats: "Места в разборах"
       user:
         role: "Роль"
         roles:
@@ -143,6 +147,11 @@ ru:
           regular: "Простая"
     errors:
       models:
+        competition:
+          stages_have_dependents: "Невозможно удалить запись, так как во вложенных этапах есть %{records}"
+          stage_dependents:
+            games: "игры"
+            player_awards: "награды игроков"
         broadcast_style:
           attributes:
             files:
