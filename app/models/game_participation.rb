@@ -28,6 +28,9 @@ class GameParticipation < ApplicationRecord
   validates :seat, numericality: { in: 1..10, only_integer: true }, allow_nil: true
   validates :seat, uniqueness: { scope: :game_id }, allow_nil: true
   validates :best_move_seats, best_move_seats: { excluding: :seat }
+  # The role code is a foreign key, so an unknown one would fail the save in the database: an admin may remove a role
+  # while a judge has the protocol open. A stored code is known, so only a changed one is looked up.
+  validate :role_code_names_a_role, if: :will_save_change_to_role_code?
 
   def total
     (plus || 0) - (minus || 0) + (best_move || 0)
@@ -42,5 +45,11 @@ class GameParticipation < ApplicationRecord
 
   def won?
     Game.winning_role?(game.result, role_code)
+  end
+
+  private
+
+  def role_code_names_a_role
+    errors.add(:role_code, :unknown_role) if role_code && role.nil?
   end
 end

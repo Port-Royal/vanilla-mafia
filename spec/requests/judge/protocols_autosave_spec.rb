@@ -231,6 +231,25 @@ RSpec.describe "Judge::Protocols#autosave" do
           expect(participation.reload.role_code).to eq("don")
         end
 
+        # An admin may remove a role while a judge has the form open.
+        context "with a role code that names no role" do
+          let!(:participation) { create(:game_participation, game: game, player: player, seat: 3, role: role_don) }
+
+          before do
+            patch autosave_judge_protocol_path(game), params: {
+              scope: "participation", seat: 3, field: "role_code", value: "nope"
+            }, as: :json
+          end
+
+          it "answers with the inline error" do
+            expect([ response.status, response.parsed_body ]).to eq([ 422, { "success" => false, "errors" => [ "Роль «nope» не найдена" ] } ])
+          end
+
+          it "keeps the stored role" do
+            expect(participation.reload.role_code).to eq("don")
+          end
+        end
+
         it "updates numeric fields" do
           participation = create(:game_participation, game: game, player: player, seat: 4)
 

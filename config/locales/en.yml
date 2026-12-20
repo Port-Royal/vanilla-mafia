@@ -72,6 +72,7 @@ en:
         published: "Published"
         body: "Text"
       game_participation:
+        role_code: "Role"
         minus: "Minus"
         best_move_seats: "Best move seats"
       game_breakdown:
@@ -156,6 +157,10 @@ en:
               content_type: "“%{name}”: the content does not match the extension"
               file_size: "“%{name}”: the file is over %{count} MB"
               duplicate: "“%{name}”: a file of this name is already there"
+        game_participation:
+          attributes:
+            role_code:
+              unknown_role: "“%{value}” does not exist"
         game_protocol_event:
           not_seated: "names an empty seat"
         game_writer:

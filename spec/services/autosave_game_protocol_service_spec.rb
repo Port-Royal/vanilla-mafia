@@ -249,6 +249,19 @@ RSpec.describe AutosaveGameProtocolService do
           expect(participation.reload.role_code).to eq("don")
         end
 
+        # An admin may remove a role while a judge has the form open.
+        context "with a role code that names no role" do
+          let(:result) { described_class.call(game: game, scope: "participation", field: "role_code", value: "nope", seat: 4) }
+
+          it "rejects it with the validation message" do
+            expect(result).to have_attributes(success: false, errors: [ "Роль «nope» не найдена" ])
+          end
+
+          it "keeps the stored role" do
+            expect { result }.not_to change { participation.reload.role_code }
+          end
+        end
+
         it "updates plus" do
           result = described_class.call(
             game: game, scope: "participation", field: "plus", value: "1.5", seat: 4

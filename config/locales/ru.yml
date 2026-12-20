@@ -151,6 +151,10 @@ ru:
               content_type: "«%{name}»: содержимое не совпадает с расширением"
               file_size: "«%{name}»: файл больше %{count} МБ"
               duplicate: "«%{name}»: файл с таким именем уже есть"
+        game_participation:
+          attributes:
+            role_code:
+              unknown_role: "«%{value}» не найдена"
         game_protocol_event:
           not_seated: "называет пустое место"
         game_writer:

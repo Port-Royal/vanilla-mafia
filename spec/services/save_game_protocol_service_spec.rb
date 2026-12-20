@@ -289,6 +289,22 @@ RSpec.describe SaveGameProtocolService do
       end
     end
 
+    # An admin may remove a role while a judge has the form open.
+    context "when a participation names a role that does not exist" do
+      let(:participations_params) do
+        ActionController::Parameters.new("1" => { player_name: "Алексей", role_code: "nope" }).permit!
+      end
+      let(:result) { described_class.call(game: game, game_params: game_params, participations_params: participations_params) }
+
+      it "rolls back the game" do
+        expect { result }.not_to change(Game, :count)
+      end
+
+      it "returns a failure with the validation message" do
+        expect(result).to have_attributes(success: false, game: game, errors: [ "Возникли ошибки: Роль «nope» не найдена" ])
+      end
+    end
+
     context "when two seats are marked first killed" do
       let(:participations_params) do
         ActionController::Parameters.new(

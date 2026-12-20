@@ -47,6 +47,58 @@ RSpec.describe GameParticipation, type: :model do
       end
     end
 
+    context "when the role code names no role" do
+      subject(:participation) { build(:game_participation, role: nil, role_code: "nope") }
+
+      before { participation.validate }
+
+      it "is invalid with the code in the message" do
+        expect(participation.errors.full_messages).to eq([ "Роль «nope» не найдена" ])
+      end
+
+      it "has an English message" do
+        expect(I18n.with_locale(:en) { participation.errors.full_messages }).to eq([ "Role “nope” does not exist" ])
+      end
+    end
+
+    it "keeps the role check out of the public interface" do
+      expect(subject).not_to respond_to(:role_code_names_a_role)
+    end
+
+    context "when the role code names a role" do
+      subject(:participation) { build(:game_participation, role: nil, role_code: create(:role).code) }
+
+      it "is valid" do
+        expect(participation).to be_valid
+      end
+    end
+
+    context "when the role code is blank" do
+      subject(:participation) { build(:game_participation, role: nil, role_code: "") }
+
+      it "is valid" do
+        expect(participation).to be_valid
+      end
+    end
+
+    context "when the stored role code is not changed" do
+      subject(:participation) { described_class.find(stored.id) }
+
+      let!(:stored) { create(:game_participation) }
+      let(:sql) { [] }
+
+      before do
+        participation
+        ActiveSupport::Notifications.subscribed(->(*, payload) { sql << payload[:sql] }, "sql.active_record") do
+          participation.update!(plus: 1)
+        end
+      end
+
+      it "does not look the role up" do
+        expect(sql.grep(/"roles"/)).to be_empty
+      end
+    end
+
     context "when seat is out of range" do
       it "is invalid with seat 0" do
         subject.seat = 0
