@@ -128,9 +128,9 @@ class Judge::ProtocolsController < ApplicationController
   # GameProtocolChannel admits anyone while the game runs, so only the fields the overlay shows go out: judge notes,
   # scores and the rest stay off it. A role goes out only while roles are public. hide_roles reaches the overlay
   # through broadcast_role_visibility_change, which knows whether roles are really public; the result reaches it as
-  # the phase, through broadcast_phase_change. AutosaveGameProtocolService has already refused any other scope.
+  # the phase, through broadcast_phase_change.
   def publicly_broadcastable?
-    params[:field].in?(OVERLAY_FIELDS.fetch(params[:scope])) && (params[:field] != "role_code" || @game.roles_public?)
+    params[:field].in?(OVERLAY_FIELDS.fetch(params[:scope], [])) && (params[:field] != "role_code" || @game.roles_public?)
   end
 
   # The overlay switches OBS scenes on the phase. Setting or clearing the result here moves it to

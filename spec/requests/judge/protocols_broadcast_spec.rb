@@ -139,6 +139,7 @@ RSpec.describe "GameProtocol broadcasting" do
       end
     end
 
+    # competition_id, stage_id and role_code are allowlisted too; the contexts above cover them.
     {
       "game_number" => "7", "games_total" => "10", "table_number" => "3", "judge" => "Другой ведущий",
       "hide_game_info" => "1", "hide_table_info" => "1", "hide_host_state" => "1"
@@ -160,19 +161,36 @@ RSpec.describe "GameProtocol broadcasting" do
       end
     end
 
-    { "plus" => "0.5", "minus" => "0.25", "best_move" => "0.5", "first_shoot" => "1" }.each do |field, value|
-      context "when autosaving a seat's #{field}" do
-        it "broadcasts nothing" do
-          expect { autosave.call("participation", field, value) }.not_to have_broadcasted_to(game).from_channel(GameProtocolChannel)
-        end
+    shared_examples "an autosave kept off the public channel" do
+      subject(:save) { autosave.call(scope, field, value) }
+
+      it "saves the field" do
+        save
+        expect(response).to have_http_status(:ok)
+      end
+
+      it "broadcasts nothing" do
+        expect { save }.not_to have_broadcasted_to(game).from_channel(GameProtocolChannel)
       end
     end
 
-    { "played_on" => "2026-12-01", "name" => "Финал вечера" }.each do |field, value|
-      context "when autosaving the game's #{field}" do
-        it "broadcasts nothing" do
-          expect { autosave.call("game", field, value) }.not_to have_broadcasted_to(game).from_channel(GameProtocolChannel)
-        end
+    { "plus" => "0.5", "minus" => "0.25", "best_move" => "0.5", "first_shoot" => "1" }.each do |seat_field, seat_value|
+      context "when autosaving a seat's #{seat_field}" do
+        let(:scope) { "participation" }
+        let(:field) { seat_field }
+        let(:value) { seat_value }
+
+        it_behaves_like "an autosave kept off the public channel"
+      end
+    end
+
+    { "played_on" => "2026-12-01", "name" => "Финал вечера" }.each do |game_field, game_value|
+      context "when autosaving the game's #{game_field}" do
+        let(:scope) { "game" }
+        let(:field) { game_field }
+        let(:value) { game_value }
+
+        it_behaves_like "an autosave kept off the public channel"
       end
     end
 
