@@ -1,6 +1,12 @@
 class Judge::ProtocolsController < ApplicationController
   include ProtocolAccess
 
+  # The autosaved fields that games/overlay.html.erb shows, by scope: game_overlay_controller.js renders each of them.
+  OVERLAY_FIELDS = {
+    "game" => %w[game_number games_total table_number judge competition_id stage_id hide_game_info hide_table_info hide_host_state],
+    "participation" => %w[player_name role_code status]
+  }.freeze
+
   before_action :set_game, only: [ :edit, :update, :autosave ]
 
   def index
@@ -119,14 +125,12 @@ class Judge::ProtocolsController < ApplicationController
     { field: "competition", value: @game.competition.name }
   end
 
-  # GameProtocolChannel admits anyone while the game runs. hide_roles reaches the overlay
-  # through broadcast_role_visibility_change, which knows whether roles are really public.
+  # GameProtocolChannel admits anyone while the game runs, so only the fields the overlay shows go out: judge notes,
+  # scores and the rest stay off it. A role goes out only while roles are public. hide_roles reaches the overlay
+  # through broadcast_role_visibility_change, which knows whether roles are really public; the result reaches it as
+  # the phase, through broadcast_phase_change. AutosaveGameProtocolService has already refused any other scope.
   def publicly_broadcastable?
-    case params[:field]
-    when "role_code" then @game.roles_public?
-    when "hide_roles" then false
-    else true
-    end
+    params[:field].in?(OVERLAY_FIELDS.fetch(params[:scope])) && (params[:field] != "role_code" || @game.roles_public?)
   end
 
   # The overlay switches OBS scenes on the phase. Setting or clearing the result here moves it to
