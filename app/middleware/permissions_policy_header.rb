@@ -1,5 +1,5 @@
 class PermissionsPolicyHeader
-  HEADER_NAME = "Permissions-Policy"
+  HEADER_NAME = "permissions-policy"
   HEADER_VALUE = [
     "camera=()",
     "microphone=()",

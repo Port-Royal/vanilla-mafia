@@ -212,6 +212,9 @@ RSpec.describe "Rack::Attack throttling", type: :request do
       end
 
       it { expect(response).to have_http_status(:too_many_requests) }
+
+      # Rack::Attack answers the request itself, below the middleware that adds the header.
+      it { expect(response.headers["permissions-policy"]).to eq(PermissionsPolicyHeader::HEADER_VALUE) }
     end
 
     context "when posts to the state address pass the global limit" do
