@@ -3,8 +3,8 @@
 This project uses ClaudeOnRails with a swarm of specialized agents for Rails development.
 
 ## Project Information
-- **Rails Version**: 8.1.2
-- **Ruby Version**: 4.0.1
+- **Rails Version**: 8.1.4.1
+- **Ruby Version**: 4.0.10
 - **Project Type**: Full-stack Rails
 - **Test Framework**: RSpec
 - **Turbo/Stimulus**: Enabled
