@@ -89,6 +89,7 @@ ru:
           round: "Раунд"
           group: "Группа"
           fun_session: "Покатушки"
+        player_awards: "Награды игроков"
       game:
         played_on: "Дата"
         season: "Сезон"
@@ -119,6 +120,9 @@ ru:
         seat: "Место"
         notes: "Примечания"
         status: "Статус"
+      role:
+        game_participations: "Участия в играх"
+        breakdown_seats: "Места в разборах"
       user:
         role: "Роль"
         roles:
@@ -143,6 +147,11 @@ ru:
           regular: "Простая"
     errors:
       models:
+        competition:
+          stages_have_dependents: "Невозможно удалить запись, так как во вложенных этапах есть %{records}"
+          stage_dependents:
+            games: "игры"
+            player_awards: "награды игроков"
         broadcast_style:
           attributes:
             files:
@@ -151,6 +160,10 @@ ru:
               content_type: "«%{name}»: содержимое не совпадает с расширением"
               file_size: "«%{name}»: файл больше %{count} МБ"
               duplicate: "«%{name}»: файл с таким именем уже есть"
+        game_participation:
+          attributes:
+            role_code:
+              unknown_role: "«%{value}» не найдена"
         game_protocol_event:
           not_seated: "называет пустое место"
         game_writer:
@@ -593,6 +606,9 @@ ru:
         already_has_player: "У вас уже есть привязанный игрок."
         player_already_claimed: "Этот игрок уже привязан к другому аккаунту."
         claim_already_exists: "Заявка на этого игрока уже существует."
+    review:
+      errors:
+        player_already_claimed: "Игрок уже привязан к другому аккаунту. Эту заявку можно только отклонить."
   player_disputes:
     new:
       title: "На самом деле игрок %{player_name} — это я"
@@ -1514,6 +1530,7 @@ ru:
     seat_locked: "Журнал уже начат: игрока на месте %{seat} менять нельзя. События ссылаются на места."
     first_shoot_taken: "ПУ — один на игру: отметьте только одного первого убитого."
     first_shoot_from_journal: "Первого убитого отмечает журнал живого протокола."
+    stale_data: "Данные изменились, пока протокол был открыт. Обновите страницу и проверьте протокол."
     stage_name_taken: "Этап с таким названием у этого соревнования уже есть. Выберите его в списке или введите другое название."
     index:
       title: "Протоколы"
@@ -1566,6 +1583,7 @@ ru:
     series: "Серия"
     game: "Игра"
     coming_soon: "Скоро! Следите за обновлениями"
+    deleted_user: "Удалённый пользователь"
   datetime_formats:
     european_24h: "ДД.ММ.ГГГГ"
     iso: "ISO"

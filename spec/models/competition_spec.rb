@@ -6,6 +6,125 @@ RSpec.describe Competition, type: :model do
     it { is_expected.to have_many(:children).class_name("Competition").with_foreign_key(:parent_id).dependent(:destroy) }
     it { is_expected.to have_many(:games).dependent(:restrict_with_error) }
     it { is_expected.to have_many(:videos).class_name("CompetitionVideo").dependent(:destroy).inverse_of(:competition) }
+    it { is_expected.to have_many(:news).dependent(:nullify) }
+    it { is_expected.to have_many(:player_awards).dependent(:restrict_with_error) }
+  end
+
+  describe '#destroy' do
+    let!(:competition) { create(:competition) }
+
+    context 'when a news article is linked to the competition' do
+      let!(:news) { create(:news, competition:) }
+
+      it 'destroys the competition' do
+        expect { competition.destroy }.to change(described_class, :count).by(-1)
+      end
+
+      it 'keeps the news article, unlinked' do
+        competition.destroy
+        expect(news.reload.competition_id).to be_nil
+      end
+    end
+
+    context 'when an award was given in the competition' do
+      let!(:player_award) { create(:player_award, competition:) }
+
+      it 'keeps the competition' do
+        expect(competition.destroy).to be(false)
+      end
+
+      it 'keeps the award' do
+        competition.destroy
+        expect(player_award.reload.competition_id).to eq(competition.id)
+      end
+
+      it 'explains why in Russian' do
+        competition.destroy
+        expect(competition.errors[:base]).to eq([ "Невозможно удалить запись, так как существуют зависимости: награды игроков" ])
+      end
+    end
+
+    context 'when the competition has stages' do
+      let!(:competition) { create(:competition, :season) }
+      let!(:stage) { create(:competition, :series, parent: competition) }
+      let!(:substage) { create(:competition, :round, parent: stage) }
+
+      context 'when nothing depends on them' do
+        it 'destroys the competition with its stages' do
+          expect { competition.destroy }.to change(described_class, :count).by(-3)
+        end
+      end
+
+      context 'when an award was given in a stage' do
+        before { create(:player_award, competition: stage) }
+
+        it 'keeps the competition' do
+          expect(competition.destroy).to be(false)
+        end
+
+        it 'keeps the stages' do
+          competition.destroy
+          expect(described_class.where(id: [ stage.id, substage.id ]).count).to eq(2)
+        end
+
+        it 'names the awards as what blocks the delete' do
+          competition.destroy
+          expect(competition.errors[:base]).to eq([ "Невозможно удалить запись, так как во вложенных этапах есть награды игроков" ])
+        end
+
+        # Without the early refusal the stages would start being destroyed, the stage of a stage first, before the
+        # stage with the award refuses and the transaction rolls it all back.
+        it 'refuses before deleting anything' do
+          statements = []
+          record_sql = ->(*, payload) { statements << payload[:sql] }
+          ActiveSupport::Notifications.subscribed(record_sql, "sql.active_record") { competition.destroy }
+          expect(statements.grep(/\ADELETE/)).to be_empty
+        end
+      end
+
+      context 'when a game was played in a stage of a stage' do
+        before { create(:game, competition: substage) }
+
+        it 'names the games as what blocks the delete' do
+          competition.destroy
+          expect(competition.errors[:base]).to eq([ "Невозможно удалить запись, так как во вложенных этапах есть игры" ])
+        end
+      end
+
+      context 'when stages have both games and awards' do
+        before do
+          create(:game, competition: stage)
+          create(:player_award, competition: substage)
+        end
+
+        it 'names both' do
+          competition.destroy
+          expect(competition.errors[:base])
+            .to eq([ "Невозможно удалить запись, так как во вложенных этапах есть игры и награды игроков" ])
+        end
+      end
+
+      context 'when the English locale is on' do
+        before { create(:player_award, competition: stage) }
+
+        it 'names the awards in English' do
+          messages = I18n.with_locale(:en) do
+            competition.destroy
+            competition.errors[:base]
+          end
+          expect(messages).to eq([ "Cannot delete record because stages under it have player awards" ])
+        end
+      end
+
+      context 'when only the competition itself has an award' do
+        before { create(:player_award, competition:) }
+
+        it 'gives the reason of its own restriction' do
+          competition.destroy
+          expect(competition.errors[:base]).to eq([ "Невозможно удалить запись, так как существуют зависимости: награды игроков" ])
+        end
+      end
+    end
   end
 
   describe '#videos' do

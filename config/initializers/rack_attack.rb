@@ -6,6 +6,10 @@ module RackAttackConfig
   # five minutes, so a few tables' scenes would use up the global limit of the streaming machine.
   BROADCAST_STATE_LIMIT = 3000
   BROADCAST_STATE_PATH = %r{\A/broadcast/tables/\d+/state\.json\z}
+  # Browsers send one report per violation, so a page that trips the policy sends a burst; twenty a minute covers that
+  # and stops one client from filling Sentry.
+  CSP_REPORTS_LIMIT = 20
+  CSP_REPORTS_PATH = "/csp_violation_reports"
 
   module_function
 
@@ -28,6 +32,10 @@ module RackAttackConfig
 
     Rack::Attack.throttle("logins/ip", limit: 5, period: 1.minute) do |req|
       client_ip(req) if req.path == "/users/sign_in" && req.post?
+    end
+
+    Rack::Attack.throttle("csp_reports/ip", limit: CSP_REPORTS_LIMIT, period: 1.minute) do |req|
+      client_ip(req) if req.path == CSP_REPORTS_PATH && req.post?
     end
 
     Rack::Attack.throttle("password_resets/email", limit: 3, period: 1.hour) do |req|

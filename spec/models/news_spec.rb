@@ -2,7 +2,30 @@ require 'rails_helper'
 
 RSpec.describe News, type: :model do
   describe 'associations' do
-    it { is_expected.to belong_to(:author).class_name("User") }
+    it { is_expected.to belong_to(:author).class_name("User").without_validating_presence }
+    it { is_expected.to validate_presence_of(:author) }
+
+    context "when the author deleted their account" do
+      subject(:record) { create(:news).tap { |created| created.author.destroy! }.reload }
+
+      it "stays editable" do
+        expect(record.update(title: "Новое название")).to be true
+      end
+    end
+
+    context "when the author is cleared on update" do
+      subject(:record) { create(:news) }
+
+      before { record.author = nil }
+
+      it { is_expected.not_to be_valid }
+    end
+
+    context "when created without an author" do
+      subject(:record) { build(:news, author: nil) }
+
+      it { is_expected.not_to be_valid }
+    end
     it { is_expected.to belong_to(:game).optional }
     it { is_expected.to belong_to(:competition).optional }
     it { is_expected.to have_many(:taggings).dependent(:destroy) }
@@ -92,6 +115,29 @@ RSpec.describe News, type: :model do
           )
         end
       end
+    end
+  end
+
+  describe "#author_player" do
+    subject { news.author_player }
+
+    context "when the author has a claimed player" do
+      let(:player) { build_stubbed(:player) }
+      let(:news) { build_stubbed(:news, author: build_stubbed(:user, player:)) }
+
+      it { is_expected.to eq(player) }
+    end
+
+    context "when the author has no player" do
+      let(:news) { build_stubbed(:news, author: build_stubbed(:user)) }
+
+      it { is_expected.to be_nil }
+    end
+
+    context "when the author deleted their account" do
+      let(:news) { build_stubbed(:news, author: nil) }
+
+      it { is_expected.to be_nil }
     end
   end
 

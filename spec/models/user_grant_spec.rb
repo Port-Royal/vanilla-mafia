@@ -61,4 +61,52 @@ RSpec.describe UserGrant, type: :model do
       end
     end
   end
+
+  describe "after_create_commit callback" do
+    let(:user) { create(:user) }
+    let(:subscriber_grant) { Grant.find_or_create_by!(code: "subscriber") }
+
+    context "when the subscriber grant is restored and the feed token is revoked" do
+      let!(:feed_token) { create(:podcast_feed_token, user: user, revoked_at: 1.day.ago) }
+      let!(:old_value) { feed_token.token }
+
+      before { create(:user_grant, user: user, grant: subscriber_grant) }
+
+      it "reactivates the feed token" do
+        expect(feed_token.reload.revoked?).to be false
+      end
+
+      it "replaces the token value" do
+        expect(feed_token.reload.token).not_to eq(old_value)
+      end
+    end
+
+    context "when the subscriber grant is created and the feed token is active" do
+      let!(:feed_token) { create(:podcast_feed_token, user: user) }
+      let!(:old_value) { feed_token.token }
+
+      before { create(:user_grant, user: user, grant: subscriber_grant) }
+
+      it "keeps the token value" do
+        expect(feed_token.reload.token).to eq(old_value)
+      end
+    end
+
+    context "when the subscriber grant is created and the user has no feed token" do
+      it "does not raise an error" do
+        expect { create(:user_grant, user: user, grant: subscriber_grant) }.not_to raise_error
+      end
+    end
+
+    context "when a non-subscriber grant is created and the feed token is revoked" do
+      let(:judge_grant) { Grant.find_or_create_by!(code: "judge") }
+      let!(:feed_token) { create(:podcast_feed_token, user: user, revoked_at: 1.day.ago) }
+
+      before { create(:user_grant, user: user, grant: judge_grant) }
+
+      it "leaves the feed token revoked" do
+        expect(feed_token.reload.revoked?).to be true
+      end
+    end
+  end
 end

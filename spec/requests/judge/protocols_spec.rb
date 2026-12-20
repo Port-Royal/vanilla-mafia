@@ -1106,6 +1106,33 @@ RSpec.describe "Judge::Protocols" do
     end
   end
 
+  # An admin may remove a role while a judge has the form open.
+  describe "PATCH /judge/protocols/:id with a role that does not exist" do
+    let(:stale_game) { create(:game) }
+    let(:stored_role) { create(:role) }
+    let!(:seated) { create(:game_participation, game: stale_game, player: create(:player, name: "На месте"), seat: 2, role: stored_role) }
+
+    before do
+      sign_in judge
+      patch judge_protocol_path(stale_game), params: {
+        game: { game_number: stale_game.game_number, competition_id: stale_game.competition_id },
+        participations: { "2" => { player_name: "На месте", role_code: "nope" } }
+      }
+    end
+
+    it "shows the reason" do
+      expect(response.parsed_body.at_css("[role='alert']").text).to include("Роль «nope» не найдена")
+    end
+
+    it "answers as a refused form" do
+      expect(response).to have_http_status(:unprocessable_content)
+    end
+
+    it "keeps the stored role" do
+      expect(seated.reload.role_code).to eq(stored_role.code)
+    end
+  end
+
   describe "GET /judge/protocols/:id/edit" do
     context "with the live protocol toggle" do
       let(:live_game) { create(:game) }

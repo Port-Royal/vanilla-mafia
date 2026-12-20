@@ -72,6 +72,7 @@ en:
         published: "Published"
         body: "Text"
       game_participation:
+        role_code: "Role"
         minus: "Minus"
         best_move_seats: "Best move seats"
       game_breakdown:
@@ -103,6 +104,9 @@ en:
       breakdown_phase:
         night_outcome: "Night outcome"
         killed_seat: "Killed"
+      role:
+        game_participations: "Game participations"
+        breakdown_seats: "Breakdown seats"
       user:
         role: "Role"
         roles:
@@ -119,6 +123,7 @@ en:
           round: "Round"
           group: "Group"
           fun_session: "Fun Session"
+        player_awards: "Player awards"
       game:
         table_number: "Table number"
         games_total: "Total games"
@@ -148,6 +153,11 @@ en:
           regular: "Regular"
     errors:
       models:
+        competition:
+          stages_have_dependents: "Cannot delete record because stages under it have %{records}"
+          stage_dependents:
+            games: "games"
+            player_awards: "player awards"
         broadcast_style:
           attributes:
             files:
@@ -156,6 +166,10 @@ en:
               content_type: "“%{name}”: the content does not match the extension"
               file_size: "“%{name}”: the file is over %{count} MB"
               duplicate: "“%{name}”: a file of this name is already there"
+        game_participation:
+          attributes:
+            role_code:
+              unknown_role: "“%{value}” does not exist"
         game_protocol_event:
           not_seated: "names an empty seat"
         game_writer:
@@ -540,6 +554,7 @@ en:
     seat_locked: "The journal has started: the player on seat %{seat} cannot change. Events refer to seats."
     first_shoot_taken: "A game has one first killed: mark only one player."
     first_shoot_from_journal: "The live protocol journal marks the first killed."
+    stale_data: "The data changed while the protocol was open. Reload the page and check the protocol."
     stage_name_taken: "This competition already has a stage with that name. Pick it from the list or enter another name."
     index:
       title: "Protocols"
@@ -592,6 +607,7 @@ en:
     series: "Series"
     game: "Game"
     coming_soon: "Coming soon! Stay tuned"
+    deleted_user: "Deleted user"
   datetime_formats:
     european_24h: "DD.MM.YYYY"
     iso: "ISO"
@@ -1340,6 +1356,9 @@ en:
         already_has_player: "You already have a claimed player."
         player_already_claimed: "This player is already linked to another account."
         claim_already_exists: "A claim for this player already exists."
+    review:
+      errors:
+        player_already_claimed: "The player is already linked to another account. This claim can only be rejected."
   dispute_mailer:
     dispute_filed:
       subject: "Dispute filed for profile %{player_name}"

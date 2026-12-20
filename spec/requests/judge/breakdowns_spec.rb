@@ -27,6 +27,15 @@ RSpec.describe "Judge::Breakdowns" do
         get judge_breakdowns_path
         expect(response.body).to include(edit_judge_breakdown_path(breakdown))
       end
+
+      context "when a breakdown's author deleted their account" do
+        before { create(:game_breakdown, title: "Сиротский разбор", author: create(:user)).author.destroy! }
+
+        it "names the author as a deleted user" do
+          get judge_breakdowns_path
+          assert_select "tr", text: /Сиротский разбор.*#{I18n.t('common.deleted_user')}/m
+        end
+      end
     end
 
     context "when user is judge" do

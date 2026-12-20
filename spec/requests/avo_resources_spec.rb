@@ -82,6 +82,56 @@ RSpec.describe "Avo admin resources" do
     end
   end
 
+  describe "DELETE /avo/resources/users/:id" do
+    let(:doomed) { create(:user) }
+    let!(:article) { create(:news, author: doomed) }
+    let!(:breakdown) { create(:game_breakdown, author: doomed) }
+    let!(:telegram_author) { create(:telegram_author, user: doomed) }
+    let!(:reviewed_claim) { create(:player_claim, status: "approved", reviewed_by: doomed, reviewed_at: Time.current) }
+    let!(:position) { create(:playback_position, user: doomed) }
+
+    before do
+      sign_in admin
+      delete "/avo/resources/users/#{doomed.id}"
+    end
+
+    it "deletes the user" do
+      expect(User.exists?(doomed.id)).to be false
+    end
+
+    it "keeps the content and records that pointed at the user, unlinked" do
+      expect([ article.reload.author_id, breakdown.reload.author_id, reviewed_claim.reload.reviewed_by_id ]).to eq([ nil ] * 3)
+    end
+
+    it "deletes the user's playback positions" do
+      expect(PlaybackPosition.exists?(position.id)).to be false
+    end
+
+    # Deleting a Telegram stub user removes the person from the allow-list too: an admin can add them back.
+    it "removes the user's Telegram author from the allow-list" do
+      expect(TelegramAuthor.exists?(telegram_author.id)).to be false
+    end
+  end
+
+  describe "a game breakdown whose author deleted their account" do
+    let(:orphan) { create(:game_breakdown, title: "Сиротский разбор", author: create(:user)) }
+
+    before do
+      orphan.author.destroy!
+      sign_in admin
+    end
+
+    it "shows on the index" do
+      get "/avo/resources/game_breakdowns"
+      expect(response.body).to include("Сиротский разбор")
+    end
+
+    it "shows its page" do
+      get "/avo/resources/game_breakdowns/#{orphan.id}"
+      expect(response).to have_http_status(:ok)
+    end
+  end
+
   describe "documents editing" do
     describe "GET /avo/resources/documents/:id/edit" do
       define_method(:make_request) { get "/avo/resources/documents/#{document.slug}/edit" }

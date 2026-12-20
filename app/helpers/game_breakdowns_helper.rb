@@ -115,8 +115,15 @@ module GameBreakdownsHelper
       [ GameBreakdown.human_attribute_name(:judge_name), breakdown.judge_name.presence || "—" ],
       [ GameBreakdown.human_attribute_name(:roles_mode), t("game_breakdowns.roles_modes.#{breakdown.roles_mode}") ],
       [ GameBreakdown.human_attribute_name(:game_id), breakdown_game_link(breakdown) ],
-      [ GameBreakdown.human_attribute_name(:author), breakdown.author.display_name ]
+      [ GameBreakdown.human_attribute_name(:author), breakdown_author_name(breakdown) ]
     ]
+  end
+
+  # A breakdown outlives its author's account: the author is then nil (#1403).
+  def breakdown_author_name(breakdown)
+    return t("common.deleted_user") unless breakdown.author
+
+    breakdown.author.display_name
   end
 
   # The video URL is free text a judge typed, so only a real web address becomes a link.

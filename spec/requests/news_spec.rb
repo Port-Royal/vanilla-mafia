@@ -280,6 +280,19 @@ RSpec.describe "News pages" do
       end
     end
 
+    context "when an article's author deleted their account" do
+      let(:orphan) { create(:news, :published, author: create(:user, player: create(:player)), published_at: 2.days.ago) }
+
+      before do
+        orphan.author.destroy!
+        get news_index_path
+      end
+
+      it "lists the article without an author" do
+        expect([ card.(orphan).at_css("h2").text.strip, part.(orphan, "author") ]).to eq([ orphan.title, nil ])
+      end
+    end
+
     context "when an article has no text" do
       let_it_be(:empty) { create(:news, :published, author:, published_at: 2.days.ago) }
 
@@ -539,6 +552,23 @@ RSpec.describe "News pages" do
 
       it "shows no related block" do
         expect(related).to be_nil
+      end
+
+      it "shows no author link" do
+        expect(page_part.("meta").at_css("[data-part='author']")).to be_nil
+      end
+    end
+
+    context "with an article whose author deleted their account" do
+      let(:orphan) { create(:news, :published, author: create(:user, player: create(:player))) }
+
+      before do
+        orphan.author.destroy!
+        get news_path(orphan)
+      end
+
+      it "shows the article" do
+        expect(article.at_css("h1").text.strip).to eq(orphan.title)
       end
 
       it "shows no author link" do

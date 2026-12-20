@@ -4,7 +4,8 @@ class News < ApplicationRecord
 
   SLUG_TITLE_LIMIT = 80
 
-  belongs_to :author, class_name: "User"
+  # Optional only for articles whose author has since deleted their account (#1403): the presence check below still covers new and re-assigned authors.
+  belongs_to :author, class_name: "User", optional: true
   belongs_to :competition, optional: true
   belongs_to :game, optional: true
 
@@ -24,6 +25,8 @@ class News < ApplicationRecord
   MAX_PHOTO_SIZE = 10.megabytes
   MAX_PHOTOS = 20
 
+  # A record left without an author by a deleted account stays editable; setting or clearing the author still checks it.
+  validates :author, presence: true, if: -> { new_record? || will_save_change_to_author_id? }
   validates :title, presence: true
   validates :status, presence: true
   validate :content_length_within_limit
@@ -46,6 +49,11 @@ class News < ApplicationRecord
     via_mention = visible.joins(:player_mentions).where(news_player_mentions: { player_id: player.id })
     visible.where(id: via_game).or(visible.where(id: via_mention)).distinct.recent
   }
+
+  # The player the byline links to: nil when the author has no claimed player or has deleted their account.
+  def author_player
+    author.player if author
+  end
 
   def visible?
     published? && published_at.present? && published_at <= Time.current

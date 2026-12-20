@@ -101,6 +101,68 @@ RSpec.describe "Rack::Attack throttling", type: :request do
     end
   end
 
+  describe "CSP violation report throttle (#{RackAttackConfig::CSP_REPORTS_LIMIT}/min per IP)" do
+    def post_report(ip)
+      post csp_violation_reports_path,
+           params: { "csp-report" => {} }.to_json,
+           headers: ip_header(ip).merge("CONTENT_TYPE" => "application/csp-report")
+    end
+
+    it { expect(RackAttackConfig::CSP_REPORTS_LIMIT).to eq(20) }
+
+    context "when an IP has sent the limit" do
+      before { RackAttackConfig::CSP_REPORTS_LIMIT.times { post_report("8.8.8.8") } }
+
+      it "still accepted the last allowed report" do
+        expect(response).to have_http_status(:no_content)
+      end
+
+      it "blocks the next report from that IP" do
+        post_report("8.8.8.8")
+
+        expect(response).to have_http_status(:too_many_requests)
+      end
+
+      it "does not block another IP" do
+        post_report("8.8.4.4")
+
+        expect(response).to have_http_status(:no_content)
+      end
+
+      it "does not block other requests from that IP" do
+        get root_path, headers: ip_header("8.8.8.8")
+
+        expect(response).not_to have_http_status(:too_many_requests)
+      end
+
+      it "does not block posts to other paths from that IP" do
+        post user_session_path, params: { user: { email: "x@example.com", password: "nope" } }, headers: ip_header("8.8.8.8")
+
+        expect(response).not_to have_http_status(:too_many_requests)
+      end
+    end
+
+    context "when the counter window has passed" do
+      before { RackAttackConfig::CSP_REPORTS_LIMIT.times { post_report("8.8.8.8") } }
+
+      it "accepts reports again" do
+        travel_to(61.seconds.from_now) { post_report("8.8.8.8") }
+
+        expect(response).to have_http_status(:no_content)
+      end
+    end
+
+    context "when the same IP sends GET requests to the report path" do
+      before { RackAttackConfig::CSP_REPORTS_LIMIT.times { get csp_violation_reports_path, headers: ip_header("8.8.8.8") } }
+
+      it "does not count them against the report limit" do
+        post_report("8.8.8.8")
+
+        expect(response).to have_http_status(:no_content)
+      end
+    end
+  end
+
   describe "global per-IP throttle (500 / 5 min)" do
     it "eventually blocks on sustained traffic from a single IP" do
       Rack::Attack.throttles.delete("req/ip")
@@ -150,6 +212,9 @@ RSpec.describe "Rack::Attack throttling", type: :request do
       end
 
       it { expect(response).to have_http_status(:too_many_requests) }
+
+      # Rack::Attack answers the request itself, below the middleware that adds the header.
+      it { expect(response.headers["permissions-policy"]).to eq(PermissionsPolicyHeader::HEADER_VALUE) }
     end
 
     context "when posts to the state address pass the global limit" do

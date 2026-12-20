@@ -7,6 +7,10 @@ class Episode < ApplicationRecord
   has_one_attached :audio
   has_one_attached :image
 
+  # A deleted episode leaves the playlists it was in and the listeners' saved positions in it.
+  has_many :playlist_episodes, dependent: :destroy
+  has_many :playback_positions, dependent: :delete_all
+
   enum :status, { draft: "draft", published: "published" }
 
   validates :title, presence: true

@@ -33,10 +33,12 @@
               <%= link_to truncate(article.title, length: 100), admin_news_path(article), class: "vm-link font-medium" %>
             </td>
             <td>
-              <% if article.author.player %>
-                <%= link_to article.author.player.name, player_path(article.author.player), class: "vm-link" %>
-              <% else %>
+              <% if article.author_player %>
+                <%= link_to article.author_player.name, player_path(article.author_player), class: "vm-link" %>
+              <% elsif article.author %>
                 <%= article.author.email %>
+              <% else %>
+                <%= t("common.deleted_user") %>
               <% end %>
             </td>
             <td>
