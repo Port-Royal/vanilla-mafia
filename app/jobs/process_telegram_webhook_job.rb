@@ -32,10 +32,10 @@ class ProcessTelegramWebhookJob < ApplicationJob
       return
     end
 
+    return if redelivered?(payload, parsed)
+
     open_thread = find_open_thread(news_author)
     if open_thread.present?
-      return if already_imported?(open_thread, parsed)
-
       append_to_thread(open_thread, parsed)
       return
     end
@@ -103,10 +103,39 @@ class ProcessTelegramWebhookJob < ApplicationJob
   # A single source message can be delivered more than once — Telegram re-sends
   # webhook updates on delivery failures and emits an +edited_message+ on every
   # edit, and the job itself may be retried. Tracking the imported message keys
-  # per draft keeps appends idempotent so the same message is never folded into
-  # an article twice.
-  def already_imported?(news, parsed)
-    news.telegram_message_keys.include?(message_key(parsed))
+  # per news keeps the import idempotent: a message that is already in any news
+  # (draft, thread or published) never makes a second draft, never re-notifies
+  # the editors and is never folded into an article twice. Concurrent deliveries
+  # of one message cannot race past this check, because +limits_concurrency+
+  # runs one job per sender at a time.
+  def redelivered?(payload, parsed)
+    news = imported_news(parsed)
+    return false if news.nil?
+
+    apply_edit(news, parsed) if payload["message"].nil?
+    true
+  end
+
+  # Drafts duplicated before this check existed share a key; the oldest one is
+  # the original import. A message without a message_id has a nil key, which
+  # matches no news (SQL NULL equals nothing), so it is always imported.
+  def imported_news(parsed)
+    News.with_telegram_message_key(message_key(parsed)).first
+  end
+
+  # An edit replaces the text of the draft it created, so editors review what
+  # the author actually means to say. Only a draft built from that one message
+  # is rewritten: a thread draft mixes several messages and cannot be spliced,
+  # and news that has ever been published is the editors' version by then.
+  def apply_edit(news, parsed)
+    return unless editable_by_telegram_edit?(news, parsed)
+
+    news.update!(title: parsed.text.truncate(MAX_TITLE_LENGTH), content: parsed.html_content)
+    AutolinkPlayersInNewsService.call(news)
+  end
+
+  def editable_by_telegram_edit?(news, parsed)
+    news.draft? && news.published_at.nil? && news.telegram_thread_started_at.nil? && parsed.text.present?
   end
 
   # Telegram message_ids are only unique within a chat, so a draft tracks the

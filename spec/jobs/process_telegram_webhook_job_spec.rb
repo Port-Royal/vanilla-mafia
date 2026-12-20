@@ -482,6 +482,242 @@ RSpec.describe ProcessTelegramWebhookJob do
       end
     end
 
+    context "when a telegram message is delivered again with the thread window off" do
+      let(:message) do
+        {
+          "message_id" => 7,
+          "text" => long_text,
+          "from" => { "id" => 12345, "username" => "reporter", "first_name" => "Alex" },
+          "chat" => { "id" => -100 },
+          "date" => 1710000000
+        }
+      end
+      let(:payload) { { "update_id" => 50, "message" => message } }
+      let(:redelivery) { { "update_id" => 51, "message" => message } }
+
+      before { described_class.new.perform(payload) }
+
+      it "does not create a second draft" do
+        expect { described_class.new.perform(redelivery) }.not_to change(News, :count)
+      end
+
+      it "does not notify editors again" do
+        allow(NotifyEditorsAboutDraftService).to receive(:call)
+        described_class.new.perform(redelivery)
+        expect(NotifyEditorsAboutDraftService).not_to have_received(:call)
+      end
+
+      it "does not re-run the autolink service" do
+        allow(AutolinkPlayersInNewsService).to receive(:call)
+        described_class.new.perform(redelivery)
+        expect(AutolinkPlayersInNewsService).not_to have_received(:call)
+      end
+
+      it "leaves the draft body as it was" do
+        described_class.new.perform(redelivery.deep_merge("message" => { "text" => "Z" * 600 }))
+        expect(News.sole.content.body.to_plain_text).to eq(long_text)
+      end
+
+      context "when it comes from another chat with the same message_id" do
+        let(:other_chat) { redelivery.deep_merge("message" => { "chat" => { "id" => -200 } }) }
+
+        it "creates a separate draft" do
+          expect { described_class.new.perform(other_chat) }.to change(News, :count).by(1)
+        end
+      end
+    end
+
+    context "when the job is retried after the draft was saved" do
+      let(:payload) do
+        {
+          "update_id" => 60,
+          "message" => {
+            "message_id" => 8,
+            "text" => long_text,
+            "from" => { "id" => 12345, "username" => "reporter", "first_name" => "Alex" },
+            "chat" => { "id" => -100 },
+            "date" => 1710000000
+          }
+        }
+      end
+
+      before do
+        allow(NotifyEditorsAboutDraftService).to receive(:call).and_invoke(->(_) { raise "SMTP down" }, ->(_) { })
+      end
+
+      it "keeps a single draft" do
+        expect {
+          expect { described_class.perform_now(payload) }.to raise_error("SMTP down")
+          described_class.perform_now(payload)
+        }.to change(News, :count).by(1)
+      end
+    end
+
+    context "when an imported message is edited with the thread window off" do
+      let(:message) do
+        {
+          "message_id" => 9,
+          "text" => long_text,
+          "from" => { "id" => 12345, "username" => "reporter", "first_name" => "Alex" },
+          "chat" => { "id" => -100 },
+          "date" => 1710000000
+        }
+      end
+      let(:edited_text) { "Fixed " + "B" * 600 }
+      let(:edit) do
+        {
+          "update_id" => 71,
+          "edited_message" => message.merge(
+            "text" => edited_text,
+            "entities" => [ { "type" => "bold", "offset" => 0, "length" => 5 } ]
+          )
+        }
+      end
+
+      before { described_class.new.perform({ "update_id" => 70, "message" => message }) }
+
+      let(:draft) { News.sole }
+
+      it "does not create a second draft" do
+        expect { described_class.new.perform(edit) }.not_to change(News, :count)
+      end
+
+      it "replaces the draft body with the edited text" do
+        described_class.new.perform(edit)
+        expect(draft.content.body.to_s).to include("<strong>Fixed</strong>")
+        expect(draft.content.body.to_plain_text).not_to include(long_text)
+      end
+
+      it "retitles the draft from the edited text" do
+        described_class.new.perform(edit)
+        expect(draft.title).to eq(edited_text.truncate(255))
+      end
+
+      it "does not notify editors again" do
+        allow(NotifyEditorsAboutDraftService).to receive(:call)
+        described_class.new.perform(edit)
+        expect(NotifyEditorsAboutDraftService).not_to have_received(:call)
+      end
+
+      it "re-runs the autolink service on the updated draft" do
+        allow(AutolinkPlayersInNewsService).to receive(:call)
+        described_class.new.perform(edit)
+        expect(AutolinkPlayersInNewsService).to have_received(:call).with(draft)
+      end
+
+      it "keeps the edited message key on the draft" do
+        described_class.new.perform(edit)
+        expect(draft.telegram_message_keys).to eq([ "-100:9" ])
+      end
+
+      context "when the edit is shorter than the import minimum" do
+        let(:edited_text) { "short fix" }
+
+        it "still updates the existing draft" do
+          described_class.new.perform(edit)
+          expect(draft.content.body.to_plain_text).to eq("short fix")
+        end
+      end
+
+      context "when the edit removes all text" do
+        let(:edit) { { "update_id" => 72, "edited_message" => message.merge("text" => " ") } }
+
+        it "leaves the draft as it was" do
+          described_class.new.perform(edit)
+          expect(draft.content.body.to_plain_text).to eq(long_text)
+        end
+      end
+
+      context "when the draft has been published" do
+        before { News.sole.publish! }
+
+        it "leaves the published news as it was" do
+          described_class.new.perform(edit)
+          expect(draft.content.body.to_plain_text).to eq(long_text)
+        end
+
+        it "does not create a new draft" do
+          expect { described_class.new.perform(edit) }.not_to change(News, :count)
+        end
+      end
+
+      context "when the draft was published and then unpublished" do
+        before do
+          News.sole.publish!
+          News.sole.unpublish!
+        end
+
+        it "leaves the draft as it was" do
+          described_class.new.perform(edit)
+          expect(draft.content.body.to_plain_text).to eq(long_text)
+        end
+      end
+
+      context "when the news is marked published without a publish date" do
+        before { News.sole.update!(status: :published) }
+
+        it "leaves the news as it was" do
+          described_class.new.perform(edit)
+          expect(draft.content.body.to_plain_text).to eq(long_text)
+        end
+      end
+
+      context "when the draft opened a thread while the window was on" do
+        before { News.sole.update!(telegram_thread_started_at: 1.hour.ago, telegram_thread_last_message_at: 1.hour.ago) }
+
+        it "leaves the thread draft as it was" do
+          described_class.new.perform(edit)
+          expect(draft.content.body.to_plain_text).to eq(long_text)
+        end
+      end
+
+      context "when an earlier duplicate draft has the same key" do
+        let!(:duplicate) do
+          News.create!(title: "dup", content: "<p>dup</p>", author: user, status: :draft,
+                       telegram_message_keys: [ "-100:9" ])
+        end
+        let(:draft) { News.where.not(id: duplicate.id).sole }
+
+        it "updates the original draft" do
+          described_class.new.perform(edit)
+          expect(draft.content.body.to_plain_text).to start_with("Fixed")
+        end
+
+        it "leaves the later duplicate as it was" do
+          described_class.new.perform(edit)
+          expect(duplicate.reload.content.body.to_plain_text).to eq("dup")
+        end
+      end
+
+      context "when the same update is delivered as a plain message again" do
+        let(:edit) { { "update_id" => 73, "message" => message.merge("text" => edited_text) } }
+
+        it "leaves the draft as it was" do
+          described_class.new.perform(edit)
+          expect(draft.content.body.to_plain_text).to eq(long_text)
+        end
+      end
+    end
+
+    context "when an edited message was never imported" do
+      let(:edit) do
+        {
+          "update_id" => 80,
+          "edited_message" => {
+            "message_id" => 10,
+            "text" => long_text,
+            "from" => { "id" => 12345, "username" => "reporter", "first_name" => "Alex" },
+            "chat" => { "id" => -100 },
+            "date" => 1710000000
+          }
+        }
+      end
+
+      it "imports it as a new draft" do
+        expect { described_class.new.perform(edit) }.to change(News, :count).by(1)
+      end
+    end
+
     context "with thread-window feature toggle enabled" do
       def enable_thread_window(strategy: "sliding", seconds: 900)
         upsert_toggle("telegram_thread_window", enabled: true, value: "")
@@ -646,6 +882,13 @@ RSpec.describe ProcessTelegramWebhookJob do
           thread_draft.reload
           expect(thread_draft.content.body.to_plain_text).to include("E" * 50)
           expect(thread_draft.telegram_message_keys).to contain_exactly("-1:777", "-1:888")
+        end
+
+        it "does not append a message already imported into another draft" do
+          News.create!(title: "older", content: "<p>older</p>", author: user, status: :draft,
+                       telegram_message_keys: [ "-1:999" ])
+          described_class.new.perform(payload_with(text: "G" * 50, update_id: 906, message_id: 999))
+          expect(thread_draft.reload.content.body.to_plain_text).to eq("First message body")
         end
 
         it "appends a message that reuses the numeric id from a different chat" do
