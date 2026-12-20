@@ -123,6 +123,35 @@ RSpec.describe ClaimPlayerService do
 
         expect(user.reload.player_id).to eq(player.id)
       end
+
+      # The immediate approval has the same guard as ReviewClaimService.approve: a player linked after the up-front
+      # check fails the claim's validation inside the locked transaction and comes back as an error, not an exception.
+      context "when another user links the player after the up-front check" do
+        let(:owner) { create(:user) }
+
+        # The first check reads the player as free, and the other user takes it right after.
+        before do
+          checked = false
+          allow(player).to receive(:claimed?).and_wrap_original do |original|
+            next original.call if checked
+
+            checked = true
+            owner.update!(player: player)
+            false
+          end
+        end
+
+        it "returns failure with :player_already_claimed error" do
+          expect(described_class.call(user: user, player: player))
+            .to have_attributes(success: false, claim: nil, error: :player_already_claimed)
+        end
+
+        it "does not link the user to the player" do
+          described_class.call(user: user, player: player)
+
+          expect(user.reload.player_id).to be_nil
+        end
+      end
     end
 
     it "returns a Result" do
