@@ -9,7 +9,6 @@ class FeatureToggle < ApplicationRecord
     news_classic_pagination
     news_infinite_scroll
     news_per_page
-    news_max_article_length
     news_score_keywords
     news_score_threshold
     news_autolink_players

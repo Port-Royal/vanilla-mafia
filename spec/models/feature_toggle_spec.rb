@@ -45,6 +45,10 @@ RSpec.describe FeatureToggle, type: :model do
       expect(described_class::KEYS).not_to include("public_redesign")
     end
 
+    it "no longer includes the news article length toggle key" do
+      expect(described_class::KEYS).not_to include("news_max_article_length")
+    end
+
     it "includes live protocol toggle key" do
       expect(described_class::KEYS).to include("live_protocol")
     end

@@ -28,22 +28,6 @@ RSpec.describe NewsController do
       expect(response.body).not_to include(draft_article.title)
     end
 
-    context "when article content exceeds max length setting" do
-      let(:long_content) { "<p>First paragraph.</p><p>Second paragraph with more text.</p><p>Third paragraph.</p>" }
-      let(:short_article) { create(:news, :published, author: author, content: long_content) }
-
-      before do
-        FeatureToggle.create!(key: "news_max_article_length", enabled: true, value: "30")
-        short_article
-      end
-
-
-      it "shows a Read more link" do
-        get news_index_path
-        assert_select "a[href='#{news_path(short_article)}']", text: I18n.t("news.index.read_more")
-      end
-    end
-
     context "when article has photos" do
       let(:article_with_photo) { create(:news, :published, :with_photo, author: author) }
 
@@ -327,17 +311,6 @@ RSpec.describe "News pages" do
 
       it "links each card to its editor" do
         expect(part.(older, "edit")["href"]).to eq(edit_admin_news_path(older))
-      end
-    end
-
-    context "when the article length toggle is set" do
-      before do
-        toggle("news_max_article_length", "30")
-        get news_index_path
-      end
-
-      it "still shows the card excerpt" do
-        expect(part.(older, "excerpt").text.strip).to eq(older.truncated_content(250).to_plain_text.strip)
       end
     end
 
