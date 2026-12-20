@@ -1566,6 +1566,7 @@ ru:
     series: "Серия"
     game: "Игра"
     coming_soon: "Скоро! Следите за обновлениями"
+    deleted_user: "Удалённый пользователь"
   datetime_formats:
     european_24h: "ДД.ММ.ГГГГ"
     iso: "ISO"

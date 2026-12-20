@@ -8,7 +8,126 @@ RSpec.describe User, type: :model do
     it { is_expected.to have_many(:grants).through(:user_grants) }
     it { is_expected.to have_many(:api_tokens).dependent(:destroy) }
     it { is_expected.to have_many(:game_writers).dependent(:delete_all) }
-    it { is_expected.to have_many(:game_breakdowns).with_foreign_key(:author_id).inverse_of(:author).dependent(:restrict_with_exception) }
+    it { is_expected.to have_many(:game_breakdowns).with_foreign_key(:author_id).inverse_of(:author).dependent(:nullify) }
+    it { is_expected.to have_many(:news).with_foreign_key(:author_id).inverse_of(:author).dependent(:nullify) }
+    it { is_expected.to have_many(:playback_positions).dependent(:delete_all) }
+    it { is_expected.to have_many(:telegram_authors).dependent(:destroy) }
+    it { is_expected.to have_many(:reviewed_player_claims).class_name("PlayerClaim").with_foreign_key(:reviewed_by_id).inverse_of(:reviewed_by).dependent(:nullify) }
+    it { is_expected.to have_many(:announcement_dismissals).dependent(:destroy) }
+    it { is_expected.to have_one(:podcast_feed_token).dependent(:destroy) }
+
+    # A new table with a foreign key to users must come with an association here, or destroying a user fails on it.
+    describe "foreign keys to users" do
+      let(:foreign_keys) do
+        connection = described_class.connection
+        connection.tables.flat_map { |table| connection.foreign_keys(table) }.select { |fk| fk.to_table == "users" }
+      end
+      let(:handled) do
+        described_class.reflect_on_all_associations.select { |reflection| reflection.options[:dependent] && !reflection.through_reflection? }
+                       .map { |reflection| [ reflection.klass.table_name, reflection.foreign_key.to_s ] }
+      end
+
+      it "finds the foreign keys" do
+        expect(foreign_keys).not_to be_empty
+      end
+
+      it "has an association with a dependent strategy for each of them" do
+        expect(foreign_keys.map { |fk| [ fk.from_table, fk.column ] } - handled).to be_empty
+      end
+    end
+  end
+
+  # Every table with a foreign key to users must be handled here, or destroying the user (account cancellation,
+  # Avo) fails on the constraint.
+  describe "#destroy" do
+    let(:user) { create(:user) }
+
+    context "when the user authored news" do
+      let!(:article) { create(:news, author: user) }
+
+      it "keeps the article without an author" do
+        user.destroy!
+
+        expect(article.reload.author_id).to be_nil
+      end
+    end
+
+    context "when the user authored a game breakdown" do
+      let!(:breakdown) { create(:game_breakdown, author: user) }
+
+      it "keeps the breakdown without an author" do
+        user.destroy!
+
+        expect(breakdown.reload.author_id).to be_nil
+      end
+    end
+
+    context "when the user has a playback position" do
+      let!(:position) { create(:playback_position, user: user) }
+
+      it "deletes the position" do
+        user.destroy!
+
+        expect(PlaybackPosition.exists?(position.id)).to be false
+      end
+    end
+
+    context "when the user is linked to a Telegram author" do
+      let(:telegram_author) { create(:telegram_author, user: user, player: create(:player)) }
+      let(:payload) do
+        { "update_id" => 1,
+          "message" => { "text" => "A" * 500, "from" => { "id" => telegram_author.telegram_user_id },
+                         "chat" => { "id" => -100_123 }, "date" => 1_710_000_000 } }
+      end
+
+      before { telegram_author }
+
+      it "removes the Telegram author from the allow-list" do
+        user.destroy!
+
+        expect(TelegramAuthor.exists?(telegram_author.id)).to be false
+      end
+
+      it "stops importing their messages without creating a stub user" do
+        user.destroy!
+
+        expect { ProcessTelegramWebhookJob.new.perform(payload) }.not_to change { [ News.count, User.count ] }
+      end
+    end
+
+    context "when the user reviewed a player claim" do
+      let!(:claim) { create(:player_claim, status: "approved", reviewed_by: user, reviewed_at: Time.current) }
+
+      it "keeps the claim without a reviewer" do
+        user.destroy!
+
+        expect(claim.reload).to have_attributes(reviewed_by_id: nil, status: "approved")
+      end
+    end
+
+    context "when the user has every kind of dependent row" do
+      let(:api_token) { create(:api_token, user: user) }
+
+      before do
+        create(:news, author: user)
+        create(:game_breakdown, author: user)
+        create(:playback_position, user: user)
+        create(:telegram_author, user: user)
+        create(:player_claim, user: user)
+        create(:player_claim, reviewed_by: user)
+        create(:user_grant, user: user, grant: Grant.find_or_create_by!(code: "editor"))
+        create(:announcement_dismissal, user: user)
+        create(:podcast_feed_token, user: user)
+        create(:game_writer, :api, user: user, api_token: api_token)
+        create(:game_host_state, api_token: api_token)
+      end
+
+      it "destroys the user" do
+        user.destroy!
+
+        expect(User.exists?(user.id)).to be false
+      end
+    end
   end
 
   describe "devise modules" do

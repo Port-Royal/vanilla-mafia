@@ -22,7 +22,7 @@
               <%= link_to breakdown.title, judge_breakdown_path(breakdown), class: "vm-link" %>
             </td>
             <td class="whitespace-nowrap tabular-nums"><%= breakdown.played_on %></td>
-            <td><%= breakdown.author.display_name %></td>
+            <td><%= breakdown_author_name(breakdown) %></td>
             <td><%= breakdown_result_label(@results[breakdown.id]) %></td>
             <td class="text-right">
               <%= link_to t("game_breakdowns.index.edit"), edit_judge_breakdown_path(breakdown), class: "vm-link" %>

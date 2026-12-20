@@ -13,8 +13,8 @@
       <span data-part="meta" class="text-xs text-ink-muted">
         <%= safe_join([
               (format_date(card.published_at) if card.published_at),
-              (link_to(card.author.player.name, player_path(card.author.player), data: { part: "author" },
-                       class: "underline decoration-gold-line underline-offset-3") if card.author.claimed_player?),
+              (link_to(card.author_player.name, player_path(card.author_player), data: { part: "author" },
+                       class: "underline decoration-gold-line underline-offset-3") if card.author_player),
               (link_to(card.competition.name, competition_path(slug: card.competition.slug), data: { part: "competition" },
                        class: "underline decoration-gold-line underline-offset-3") if card.competition)
             ].compact, " · ") %>
