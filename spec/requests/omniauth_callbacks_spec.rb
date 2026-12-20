@@ -11,6 +11,8 @@ RSpec.describe "OmniAuth Callbacks" do
     OmniAuth.config.mock_auth[:google_oauth2] = nil
   end
 
+  let(:uid_digest) { Digest::SHA256.hexdigest("123456789")[0, 12] }
+
   let(:google_auth_hash) do
     OmniAuth::AuthHash.new(
       provider: "google_oauth2",
@@ -125,7 +127,8 @@ RSpec.describe "OmniAuth Callbacks" do
 
       it "logs the validation errors" do
         get "/users/auth/google_oauth2/callback"
-        expect(Rails.logger).to have_received(:warn).with("Google sign-up failed for uid 123456789: email invalid")
+        expect(Rails.logger).to have_received(:warn)
+          .with(a_string_including("Google sign-up failed for uid #{uid_digest}: ", "email invalid"))
       end
     end
 
@@ -142,8 +145,20 @@ RSpec.describe "OmniAuth Callbacks" do
 
       it "logs every validation error" do
         get "/users/auth/google_oauth2/callback"
-        expect(Rails.logger).to have_received(:warn)
-          .with("Google sign-up failed for uid 123456789: password too_short, password insufficient_diversity")
+        expect(Rails.logger).to have_received(:warn).with(
+          a_string_including("Google sign-up failed for uid #{uid_digest}: ", "password too_short",
+                             "password insufficient_diversity")
+        )
+      end
+
+      it "logs the errors as a comma-separated list" do
+        get "/users/auth/google_oauth2/callback"
+        expect(Rails.logger).to have_received(:warn).with(/\AGoogle sign-up failed for uid \h{12}: \w+ \w+(, \w+ \w+)+\z/)
+      end
+
+      it "does not log the raw uid" do
+        get "/users/auth/google_oauth2/callback"
+        expect(Rails.logger).not_to have_received(:warn).with(a_string_including("123456789"))
       end
     end
 
@@ -151,8 +166,8 @@ RSpec.describe "OmniAuth Callbacks" do
       let(:racing_user) { build(:user, provider: "google_oauth2", uid: "123456789", email: "racer@example.com") }
 
       # Created first, so a lookup by provider or by uid alone would find them instead.
-      let!(:other_google_user) { create(:user, provider: "google_oauth2", uid: "000", email: "other@example.com") }
-      let!(:other_provider_user) { create(:user, provider: "github", uid: "123456789", email: "gh@example.com") }
+      let_it_be(:other_google_user) { create(:user, provider: "google_oauth2", uid: "000", email: "other@example.com") }
+      let_it_be(:other_provider_user) { create(:user, provider: "github", uid: "123456789", email: "gh@example.com") }
 
       before do
         allow(User).to receive(:create) do
@@ -216,11 +231,10 @@ RSpec.describe "OmniAuth Callbacks" do
 
       context "when Google does not vouch for the email" do
         # Created first, so a lookup by provider or by uid alone would find them instead.
-        let!(:other_google_user) { create(:user, provider: "google_oauth2", uid: "000", email: "other@example.com") }
-        let!(:other_provider_user) { create(:user, provider: "github", uid: "123456789", email: "gh@example.com") }
-        let!(:existing_user) do
-          create(:user, provider: "google_oauth2", uid: "123456789", email: "test@example.com")
+        let_it_be(:other_google_user) do
+          create(:user, provider: "google_oauth2", uid: "000", email: "other@example.com")
         end
+        let_it_be(:other_provider_user) { create(:user, provider: "github", uid: "123456789", email: "gh@example.com") }
 
         let(:google_auth_hash) do
           OmniAuth::AuthHash.new(
@@ -304,8 +318,187 @@ RSpec.describe "OmniAuth Callbacks" do
         it "logs the validation errors" do
           get "/users/auth/google_oauth2/callback"
           expect(Rails.logger).to have_received(:warn)
-            .with("Google account linking failed for user #{existing_user.id}: locale inclusion")
+            .with(a_string_including("Google account linking failed for user #{existing_user.id}: ", "locale inclusion"))
         end
+      end
+
+      context "when the email_verified claim is the string \"true\"" do
+        let(:google_auth_hash) do
+          OmniAuth::AuthHash.new(
+            provider: "google_oauth2",
+            uid: "123456789",
+            info: { email: "test@example.com" },
+            extra: { raw_info: { email_verified: "true" } }
+          )
+        end
+
+        it "links the account" do
+          get "/users/auth/google_oauth2/callback"
+          expect(existing_user.reload.uid).to eq("123456789")
+        end
+
+        it "signs in the existing user" do
+          get "/users/auth/google_oauth2/callback"
+          expect(request.env["warden"].user(:user)).to eq(existing_user)
+        end
+      end
+
+      context "when the email_verified claim is the string \"false\"" do
+        let(:google_auth_hash) do
+          OmniAuth::AuthHash.new(
+            provider: "google_oauth2",
+            uid: "123456789",
+            info: { email: "test@example.com" },
+            extra: { raw_info: { email_verified: "false" } }
+          )
+        end
+
+        it "does not link the account" do
+          get "/users/auth/google_oauth2/callback"
+          expect(existing_user.reload.provider).to be_nil
+        end
+
+        it "signs nobody in" do
+          get "/users/auth/google_oauth2/callback"
+          expect(request.env["warden"].user(:user)).to be_nil
+        end
+      end
+
+      context "when the email_verified claim is missing" do
+        let(:google_auth_hash) do
+          OmniAuth::AuthHash.new(
+            provider: "google_oauth2",
+            uid: "123456789",
+            info: { email: "test@example.com" },
+            extra: { raw_info: { sub: "123456789" } }
+          )
+        end
+
+        it "does not link the account" do
+          get "/users/auth/google_oauth2/callback"
+          expect(existing_user.reload.provider).to be_nil
+        end
+
+        it "signs nobody in" do
+          get "/users/auth/google_oauth2/callback"
+          expect(request.env["warden"].user(:user)).to be_nil
+        end
+
+        it "does not create a user" do
+          expect {
+            get "/users/auth/google_oauth2/callback"
+          }.not_to change(User, :count)
+        end
+      end
+
+      context "when the provider sends no raw_info" do
+        let(:google_auth_hash) do
+          OmniAuth::AuthHash.new(provider: "google_oauth2", uid: "123456789", info: { email: "test@example.com" })
+        end
+
+        it "signs nobody in" do
+          get "/users/auth/google_oauth2/callback"
+          expect(request.env["warden"].user(:user)).to be_nil
+        end
+      end
+    end
+
+    context "when the email's account is linked to another Google identity" do
+      let!(:existing_user) do
+        create(:user, provider: "google_oauth2", uid: "999999999", email: "test@example.com")
+      end
+
+      before { allow(Rails.logger).to receive(:warn).and_call_original }
+
+      it "keeps the existing link" do
+        get "/users/auth/google_oauth2/callback"
+        expect(existing_user.reload.uid).to eq("999999999")
+      end
+
+      it "signs nobody in" do
+        get "/users/auth/google_oauth2/callback"
+        expect(request.env["warden"].user(:user)).to be_nil
+      end
+
+      it "does not create a user" do
+        expect {
+          get "/users/auth/google_oauth2/callback"
+        }.not_to change(User, :count)
+      end
+
+      it "redirects to sign in" do
+        get "/users/auth/google_oauth2/callback"
+        expect(response).to redirect_to(new_user_session_path)
+      end
+
+      it "shows the failure flash" do
+        get "/users/auth/google_oauth2/callback"
+        expect(flash[:alert]).to eq(I18n.t("devise.omniauth_callbacks.failure", kind: "Google", reason: "invalid"))
+      end
+
+      it "logs the refusal" do
+        get "/users/auth/google_oauth2/callback"
+        expect(Rails.logger).to have_received(:warn).with(
+          "Google sign-in refused for user #{existing_user.id}: the account is linked to another identity " \
+          "(uid #{uid_digest})"
+        )
+      end
+    end
+
+    context "when the email's account has a blank provider" do
+      let!(:existing_user) { create(:user, provider: "", email: "test@example.com") }
+
+      it "links the account" do
+        get "/users/auth/google_oauth2/callback"
+        expect(existing_user.reload.uid).to eq("123456789")
+      end
+    end
+
+    context "when the provider sends no email" do
+      let(:google_auth_hash) do
+        OmniAuth::AuthHash.new(
+          provider: "google_oauth2",
+          uid: "123456789",
+          info: { name: "Test User" },
+          extra: { raw_info: { email_verified: true } }
+        )
+      end
+
+      it "redirects to sign in" do
+        get "/users/auth/google_oauth2/callback"
+        expect(response).to redirect_to(new_user_session_path)
+      end
+    end
+
+    context "when the email has surrounding whitespace" do
+      let!(:existing_user) { create(:user, email: "test@example.com") }
+
+      let(:google_auth_hash) do
+        OmniAuth::AuthHash.new(
+          provider: "google_oauth2",
+          uid: "123456789",
+          info: { email: " test@example.com " },
+          extra: { raw_info: { email_verified: true } }
+        )
+      end
+
+      it "links to the existing account" do
+        get "/users/auth/google_oauth2/callback"
+        expect(existing_user.reload.uid).to eq("123456789")
+      end
+    end
+
+    context "when the email's account is linked to another provider" do
+      let!(:existing_user) { create(:user, provider: "github", uid: "123", email: "test@example.com") }
+
+      it "keeps the existing link" do
+        get "/users/auth/google_oauth2/callback"
+        expect(existing_user.reload.provider).to eq("github")
+      end
+
+      it "signs nobody in" do
+        get "/users/auth/google_oauth2/callback"
+        expect(request.env["warden"].user(:user)).to be_nil
       end
     end
 

@@ -612,6 +612,19 @@ RSpec.describe User, type: :model do
       it "differs between calls" do
         expect(password).not_to eq(described_class.random_password)
       end
+
+      context "when generated many times" do
+        let(:users) do
+          Array.new(200) do
+            generated = described_class.random_password
+            build(:user, password: generated, password_confirmation: generated)
+          end
+        end
+
+        it "always gives a valid user" do
+          expect(users).to all(be_valid)
+        end
+      end
     end
   end
 
