@@ -7,9 +7,9 @@ RSpec.describe Episode, type: :model do
   end
 
   describe "#destroy" do
+    let_it_be(:playlist) { create(:playlist) }
+    let_it_be(:other_episode) { create(:episode) }
     let!(:episode) { create(:episode) }
-    let!(:playlist) { create(:playlist) }
-    let!(:other_episode) { create(:episode) }
 
     before do
       create(:playlist_episode, playlist:, episode:)

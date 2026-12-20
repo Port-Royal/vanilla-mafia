@@ -17,7 +17,7 @@ RSpec.describe Role, type: :model do
     let!(:role) { create(:role) }
 
     context 'when a game participation has the role' do
-      let!(:participation) { create(:game_participation, role:) }
+      before { create(:game_participation, role:) }
 
       it 'keeps the role' do
         expect(role.destroy).to be(false)

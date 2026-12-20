@@ -60,10 +60,8 @@ RSpec.describe "Avo destroy of records with dependents" do
         expect(Competition.where(id: [ competition.id, stage.id ]).count).to eq(2)
       end
 
-      # The stage refuses with its reason on itself, which Rails does not pass up to the season, so the alert can only
-      # say the delete failed.
-      it "tells the admin the delete failed" do
-        expect(alert).to eq(I18n.t("avo.failed"))
+      it "tells the admin what in the stages blocks the delete" do
+        expect(alert).to eq("Невозможно удалить запись, так как во вложенных этапах есть награды игроков")
       end
     end
 
@@ -109,6 +107,30 @@ RSpec.describe "Avo destroy of records with dependents" do
 
     it "tells the admin why, and only that" do
       expect(alert).to eq("Невозможно удалить запись, так как существуют зависимости: участия в играх")
+    end
+  end
+
+  # A destroy that raises, as dependent: :restrict_with_exception does, still reaches Avo's rescue. User's news was the
+  # one such association, and #1419 turns it into :nullify, so the raise is stubbed here to keep the path covered.
+  describe "DELETE of a record whose destroy raises" do
+    let!(:role) { create(:role) }
+
+    before do
+      allow_any_instance_of(Role).to receive(:destroy)
+        .and_raise(ActiveRecord::DeleteRestrictionError.new(:game_participations))
+      delete "/avo/resources/roles/#{role.code}", headers: turbo_stream
+    end
+
+    it "keeps the record" do
+      expect(Role.exists?(role.code)).to be(true)
+    end
+
+    it "answers with the flash alert, not an error page" do
+      expect(response).to have_http_status(:ok)
+    end
+
+    it "tells the admin the exception's reason" do
+      expect(alert).to eq("Cannot delete record because of dependent game_participations")
     end
   end
 end
