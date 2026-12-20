@@ -32,6 +32,7 @@ module Telegram
 
       author, fell_back = resolve_author(sender_id)
       news = build_draft(same_sender, author)
+      news.telegram_message_keys = message_keys(results, same_sender)
       return dm_too_long unless news.save
 
       AutolinkPlayersInNewsService.call(news)
@@ -47,13 +48,27 @@ module Telegram
       FeatureToggle.value_for(MAX_RANGE_TOGGLE, default: DEFAULT_MAX_RANGE).to_i
     end
 
+    def message_ids
+      @parsed_link.message_id..@parsed_link.message_id + @parsed_link.count
+    end
+
     def fetch_results
-      (@parsed_link.message_id..@parsed_link.message_id + @parsed_link.count).map do |id|
+      message_ids.map do |id|
         Telegram::ForwardMessageService.call(
           from_chat_id: @parsed_link.source_chat,
           message_id: id,
           to_chat_id: @operator_chat_id
         )
+      end
+    end
+
+    # The same "chat_id:message_id" keys the webhook import records, so a message
+    # brought in here is skipped when the webhook delivers it, and the other way
+    # round. Results line up with message_ids. A public link names its chat by
+    # @username, which the webhook never sees, so those keys only match each other.
+    def message_keys(results, imported)
+      message_ids.zip(results).filter_map do |id, result|
+        "#{@parsed_link.source_chat}:#{id}" if imported.include?(result.message)
       end
     end
 
