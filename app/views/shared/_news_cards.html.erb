@@ -22,7 +22,7 @@
         </h3>
         <span class="vm-sub">
           <%= safe_join([ (format_date(article.published_at) if article.published_at),
-                          (article.author.player.name if article.author.claimed_player?) ].compact,
+                          (article.author_player.name if article.author_player) ].compact,
                         " · ") %>
         </span>
         <% if excerpt.present? %>

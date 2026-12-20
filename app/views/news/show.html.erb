@@ -12,8 +12,8 @@
     <span data-part="meta" class="text-[12.5px] text-ink-muted">
       <%= safe_join([
             (format_date(@news.published_at) if @news.published_at),
-            (link_to(@news.author.player.name, player_path(@news.author.player), data: { part: "author" },
-                     class: link_line) if @news.author.claimed_player?)
+            (link_to(@news.author_player.name, player_path(@news.author_player), data: { part: "author" },
+                     class: link_line) if @news.author_player)
           ].compact, " · ") %>
     </span>
     <% @news.tags.each do |tag| %>

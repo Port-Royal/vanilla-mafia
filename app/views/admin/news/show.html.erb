@@ -11,7 +11,7 @@
   </div>
 
   <div class="mb-4 text-sm text-ink-muted">
-    <%= t("admin_news.show.by_author", author: @news.author.email) %>
+    <%= t("admin_news.show.by_author", author: @news.author ? @news.author.email : t("common.deleted_user")) %>
     <% if @news.competition %>
       · <%= t("admin_news.show.linked_competition", competition: @news.competition.name) %>
     <% end %>

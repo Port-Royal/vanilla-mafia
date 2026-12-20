@@ -5,9 +5,16 @@ class User < ApplicationRecord
          :lockable, :timeoutable, :omniauthable, omniauth_providers: [ :google_oauth2 ]
 
   belongs_to :player, optional: true
+  # Every table with a foreign key to users needs an association here with a `dependent:` strategy, or destroying the
+  # user (account cancellation, Avo) fails on the constraint. Rows that belong to the user alone go with them; content
+  # and other people's records stay, with the link to the user cleared.
   has_many :player_claims, dependent: :destroy
-  has_many :news, foreign_key: :author_id, inverse_of: :author, dependent: :restrict_with_exception
-  has_many :game_breakdowns, foreign_key: :author_id, inverse_of: :author, dependent: :restrict_with_exception
+  has_many :reviewed_player_claims, class_name: "PlayerClaim", foreign_key: :reviewed_by_id, inverse_of: :reviewed_by,
+                                    dependent: :nullify
+  has_many :news, foreign_key: :author_id, inverse_of: :author, dependent: :nullify
+  has_many :game_breakdowns, foreign_key: :author_id, inverse_of: :author, dependent: :nullify
+  has_many :playback_positions, dependent: :delete_all
+  has_many :telegram_authors, dependent: :nullify
   has_many :user_grants, dependent: :destroy
   has_many :grants, through: :user_grants
   has_many :announcement_dismissals, dependent: :destroy

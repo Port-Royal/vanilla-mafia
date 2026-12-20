@@ -2,7 +2,16 @@ require "rails_helper"
 
 RSpec.describe GameBreakdown, type: :model do
   describe "associations" do
-    it { is_expected.to belong_to(:author).class_name("User") }
+    it { is_expected.to belong_to(:author).class_name("User").without_validating_presence }
+    it { is_expected.to validate_presence_of(:author).on(:create) }
+
+    context "when the author deleted their account after creation" do
+      subject(:record) { create(:game_breakdown) }
+
+      before { record.author = nil }
+
+      it { is_expected.to be_valid }
+    end
     it { is_expected.to belong_to(:game).optional }
     it { is_expected.to have_many(:seats).class_name("BreakdownSeat").order(:number).dependent(:destroy) }
     it { is_expected.to have_many(:phases).class_name("BreakdownPhase").order(:position).dependent(:destroy) }

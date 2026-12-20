@@ -342,6 +342,17 @@ RSpec.describe HomeController do
       end
     end
 
+    context "when a published article's author deleted their account" do
+      before do
+        create(:news, :published, title: "Orphan Recap").author.destroy!
+        get root_path
+      end
+
+      it "renders the article without an author" do
+        assert_select "#home-news h3", text: /Orphan Recap/
+      end
+    end
+
     context "when more than 3 published news exist" do
       let_it_be(:articles) do
         (1..4).map do |i|

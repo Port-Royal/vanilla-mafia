@@ -544,6 +544,30 @@ RSpec.describe GameBreakdownsHelper do
           .to eq([ "—" ] * 4)
       end
     end
+
+    context "when the author deleted their account" do
+      let(:breakdown) { build_stubbed(:game_breakdown, author: nil) }
+
+      it "names the author as a deleted user" do
+        expect(metadata.to_h[label(:author)]).to eq(I18n.t("common.deleted_user"))
+      end
+    end
+  end
+
+  describe "#breakdown_author_name" do
+    subject(:name) { helper.breakdown_author_name(breakdown) }
+
+    context "when the author has an account" do
+      let(:breakdown) { build_stubbed(:game_breakdown, author: build_stubbed(:user, email: "judge@example.com")) }
+
+      it { is_expected.to eq("judge@example.com") }
+    end
+
+    context "when the author deleted their account" do
+      let(:breakdown) { build_stubbed(:game_breakdown, author: nil) }
+
+      it { is_expected.to eq(I18n.t("common.deleted_user")) }
+    end
   end
 
   describe "#breakdown_video_link" do

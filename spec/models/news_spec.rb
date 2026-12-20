@@ -2,7 +2,16 @@ require 'rails_helper'
 
 RSpec.describe News, type: :model do
   describe 'associations' do
-    it { is_expected.to belong_to(:author).class_name("User") }
+    it { is_expected.to belong_to(:author).class_name("User").without_validating_presence }
+    it { is_expected.to validate_presence_of(:author).on(:create) }
+
+    context "when the author deleted their account after creation" do
+      subject(:record) { create(:news) }
+
+      before { record.author = nil }
+
+      it { is_expected.to be_valid }
+    end
     it { is_expected.to belong_to(:game).optional }
     it { is_expected.to belong_to(:competition).optional }
     it { is_expected.to have_many(:taggings).dependent(:destroy) }
@@ -92,6 +101,29 @@ RSpec.describe News, type: :model do
           )
         end
       end
+    end
+  end
+
+  describe "#author_player" do
+    subject { news.author_player }
+
+    context "when the author has a claimed player" do
+      let(:player) { build_stubbed(:player) }
+      let(:news) { build_stubbed(:news, author: build_stubbed(:user, player:)) }
+
+      it { is_expected.to eq(player) }
+    end
+
+    context "when the author has no player" do
+      let(:news) { build_stubbed(:news, author: build_stubbed(:user)) }
+
+      it { is_expected.to be_nil }
+    end
+
+    context "when the author deleted their account" do
+      let(:news) { build_stubbed(:news, author: nil) }
+
+      it { is_expected.to be_nil }
     end
   end
 

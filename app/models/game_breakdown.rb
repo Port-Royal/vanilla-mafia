@@ -15,13 +15,15 @@ class GameBreakdown < ApplicationRecord
   enum :roles_mode, ROLES_MODES, default: :open, validate: true
   enum :manual_result, RESULTS, prefix: true, validate: { allow_nil: true }
 
-  belongs_to :author, class_name: "User", inverse_of: :game_breakdowns
+  # Optional only for breakdowns whose author has since deleted their account (#1403): a new breakdown needs one.
+  belongs_to :author, class_name: "User", inverse_of: :game_breakdowns, optional: true
   belongs_to :game, optional: true
   has_many :seats, -> { order(:number) }, class_name: "BreakdownSeat", inverse_of: :game_breakdown, dependent: :destroy
   has_many :phases, -> { order(:position) }, class_name: "BreakdownPhase", inverse_of: :game_breakdown, dependent: :destroy
   has_many :speeches, through: :phases
   has_many :vote_rounds, through: :phases
 
+  validates :author, presence: true, on: :create
   validates :title, presence: true
 
   scope :ordered, -> { order(played_on: :desc, created_at: :desc, id: :desc) }

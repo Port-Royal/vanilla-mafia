@@ -77,6 +77,18 @@ RSpec.describe "Admin::News" do
       end
     end
 
+    context "when the author deleted their account" do
+      before do
+        create(:news, title: "Сиротская новость").author.destroy!
+        sign_in admin
+        get admin_news_index_path
+      end
+
+      it "names the author as a deleted user" do
+        assert_select "tr", text: /Сиротская новость.*#{I18n.t('common.deleted_user')}/m
+      end
+    end
+
     context "when user is editor" do
       before do
         sign_in editor
@@ -291,6 +303,19 @@ RSpec.describe "Admin::News" do
 
       it "renders unpublish button for published articles" do
         assert_select "form[action='#{unpublish_admin_news_path(article)}'] button", text: I18n.t("admin_news.show.unpublish")
+      end
+    end
+
+    context "when the author deleted their account" do
+      let(:orphan) { create(:news, :published).tap { |news| news.author.destroy! } }
+
+      before do
+        sign_in editor
+        get admin_news_path(orphan)
+      end
+
+      it "names the author as a deleted user" do
+        expect(response.body).to include(I18n.t("admin_news.show.by_author", author: I18n.t("common.deleted_user")))
       end
     end
 

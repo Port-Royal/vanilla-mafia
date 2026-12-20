@@ -592,6 +592,7 @@ en:
     series: "Series"
     game: "Game"
     coming_soon: "Coming soon! Stay tuned"
+    deleted_user: "Deleted user"
   datetime_formats:
     european_24h: "DD.MM.YYYY"
     iso: "ISO"
