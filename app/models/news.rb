@@ -4,7 +4,7 @@ class News < ApplicationRecord
 
   SLUG_TITLE_LIMIT = 80
 
-  # Optional only for articles whose author has since deleted their account (#1403): a new article needs one.
+  # Optional only for articles whose author has since deleted their account (#1403): the presence check below still covers new and re-assigned authors.
   belongs_to :author, class_name: "User", optional: true
   belongs_to :competition, optional: true
   belongs_to :game, optional: true
@@ -25,7 +25,8 @@ class News < ApplicationRecord
   MAX_PHOTO_SIZE = 10.megabytes
   MAX_PHOTOS = 20
 
-  validates :author, presence: true, on: :create
+  # A record left without an author by a deleted account stays editable; setting or clearing the author still checks it.
+  validates :author, presence: true, if: -> { new_record? || will_save_change_to_author_id? }
   validates :title, presence: true
   validates :status, presence: true
   validate :content_length_within_limit

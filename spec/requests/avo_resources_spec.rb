@@ -100,12 +100,16 @@ RSpec.describe "Avo admin resources" do
     end
 
     it "keeps the content and records that pointed at the user, unlinked" do
-      expect([ article.reload.author_id, breakdown.reload.author_id, telegram_author.reload.user_id,
-               reviewed_claim.reload.reviewed_by_id ]).to eq([ nil ] * 4)
+      expect([ article.reload.author_id, breakdown.reload.author_id, reviewed_claim.reload.reviewed_by_id ]).to eq([ nil ] * 3)
     end
 
     it "deletes the user's playback positions" do
       expect(PlaybackPosition.exists?(position.id)).to be false
+    end
+
+    # Deleting a Telegram stub user removes the person from the allow-list too: an admin can add them back.
+    it "removes the user's Telegram author from the allow-list" do
+      expect(TelegramAuthor.exists?(telegram_author.id)).to be false
     end
   end
 

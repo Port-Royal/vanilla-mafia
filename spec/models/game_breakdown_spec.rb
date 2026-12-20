@@ -3,14 +3,28 @@ require "rails_helper"
 RSpec.describe GameBreakdown, type: :model do
   describe "associations" do
     it { is_expected.to belong_to(:author).class_name("User").without_validating_presence }
-    it { is_expected.to validate_presence_of(:author).on(:create) }
+    it { is_expected.to validate_presence_of(:author) }
 
-    context "when the author deleted their account after creation" do
+    context "when the author deleted their account" do
+      subject(:record) { create(:game_breakdown).tap { |created| created.author.destroy! }.reload }
+
+      it "stays editable" do
+        expect(record.update(title: "Новое название")).to be true
+      end
+    end
+
+    context "when the author is cleared on update" do
       subject(:record) { create(:game_breakdown) }
 
       before { record.author = nil }
 
-      it { is_expected.to be_valid }
+      it { is_expected.not_to be_valid }
+    end
+
+    context "when created without an author" do
+      subject(:record) { build(:game_breakdown, author: nil) }
+
+      it { is_expected.not_to be_valid }
     end
     it { is_expected.to belong_to(:game).optional }
     it { is_expected.to have_many(:seats).class_name("BreakdownSeat").order(:number).dependent(:destroy) }

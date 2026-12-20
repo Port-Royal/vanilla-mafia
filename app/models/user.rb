@@ -14,7 +14,9 @@ class User < ApplicationRecord
   has_many :news, foreign_key: :author_id, inverse_of: :author, dependent: :nullify
   has_many :game_breakdowns, foreign_key: :author_id, inverse_of: :author, dependent: :nullify
   has_many :playback_positions, dependent: :delete_all
-  has_many :telegram_authors, dependent: :nullify
+  # The Telegram allow-list entry goes with the user: a cancelled account must stop the import, and keeping the entry
+  # would only make a new stub user on the next message. An admin can add the person back.
+  has_many :telegram_authors, dependent: :destroy
   has_many :user_grants, dependent: :destroy
   has_many :grants, through: :user_grants
   has_many :announcement_dismissals, dependent: :destroy

@@ -11,10 +11,30 @@ RSpec.describe User, type: :model do
     it { is_expected.to have_many(:game_breakdowns).with_foreign_key(:author_id).inverse_of(:author).dependent(:nullify) }
     it { is_expected.to have_many(:news).with_foreign_key(:author_id).inverse_of(:author).dependent(:nullify) }
     it { is_expected.to have_many(:playback_positions).dependent(:delete_all) }
-    it { is_expected.to have_many(:telegram_authors).dependent(:nullify) }
+    it { is_expected.to have_many(:telegram_authors).dependent(:destroy) }
     it { is_expected.to have_many(:reviewed_player_claims).class_name("PlayerClaim").with_foreign_key(:reviewed_by_id).inverse_of(:reviewed_by).dependent(:nullify) }
     it { is_expected.to have_many(:announcement_dismissals).dependent(:destroy) }
     it { is_expected.to have_one(:podcast_feed_token).dependent(:destroy) }
+
+    # A new table with a foreign key to users must come with an association here, or destroying a user fails on it.
+    describe "foreign keys to users" do
+      let(:foreign_keys) do
+        connection = described_class.connection
+        connection.tables.flat_map { |table| connection.foreign_keys(table) }.select { |fk| fk.to_table == "users" }
+      end
+      let(:handled) do
+        described_class.reflect_on_all_associations.select { |reflection| reflection.options[:dependent] && !reflection.through_reflection? }
+                       .map { |reflection| [ reflection.klass.table_name, reflection.foreign_key.to_s ] }
+      end
+
+      it "finds the foreign keys" do
+        expect(foreign_keys).not_to be_empty
+      end
+
+      it "has an association with a dependent strategy for each of them" do
+        expect(foreign_keys.map { |fk| [ fk.from_table, fk.column ] } - handled).to be_empty
+      end
+    end
   end
 
   # Every table with a foreign key to users must be handled here, or destroying the user (account cancellation,
@@ -53,12 +73,25 @@ RSpec.describe User, type: :model do
     end
 
     context "when the user is linked to a Telegram author" do
-      let!(:telegram_author) { create(:telegram_author, user: user) }
+      let(:telegram_author) { create(:telegram_author, user: user, player: create(:player)) }
+      let(:payload) do
+        { "update_id" => 1,
+          "message" => { "text" => "A" * 500, "from" => { "id" => telegram_author.telegram_user_id },
+                         "chat" => { "id" => -100_123 }, "date" => 1_710_000_000 } }
+      end
 
-      it "unlinks the Telegram author" do
+      before { telegram_author }
+
+      it "removes the Telegram author from the allow-list" do
         user.destroy!
 
-        expect(telegram_author.reload.user_id).to be_nil
+        expect(TelegramAuthor.exists?(telegram_author.id)).to be false
+      end
+
+      it "stops importing their messages without creating a stub user" do
+        user.destroy!
+
+        expect { ProcessTelegramWebhookJob.new.perform(payload) }.not_to change { [ News.count, User.count ] }
       end
     end
 
@@ -73,6 +106,8 @@ RSpec.describe User, type: :model do
     end
 
     context "when the user has every kind of dependent row" do
+      let(:api_token) { create(:api_token, user: user) }
+
       before do
         create(:news, author: user)
         create(:game_breakdown, author: user)
@@ -83,7 +118,8 @@ RSpec.describe User, type: :model do
         create(:user_grant, user: user, grant: Grant.find_or_create_by!(code: "editor"))
         create(:announcement_dismissal, user: user)
         create(:podcast_feed_token, user: user)
-        create(:game_writer, :api, user: user)
+        create(:game_writer, :api, user: user, api_token: api_token)
+        create(:game_host_state, api_token: api_token)
       end
 
       it "destroys the user" do
