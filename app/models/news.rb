@@ -35,6 +35,12 @@ class News < ApplicationRecord
   scope :for_game, ->(game) { where(game:) }
   scope :for_competition, ->(competition) { where(competition: competition) }
   scope :by_author, ->(user) { where(author: user) }
+  # Telegram import keys ("chat_id:message_id") live in a JSON array column.
+  # json_each unnests it so a key matches a whole element, never a substring
+  # ("-100:7" must not match "-100:70").
+  scope :with_telegram_message_key, ->(key) {
+    where("EXISTS (SELECT 1 FROM json_each(#{quoted_table_name}.telegram_message_keys) WHERE json_each.value = ?)", key)
+  }
   scope :mentioning_player, ->(player) {
     via_game = visible.joins(game: :game_participations).where(game_participations: { player_id: player.id })
     via_mention = visible.joins(:player_mentions).where(news_player_mentions: { player_id: player.id })

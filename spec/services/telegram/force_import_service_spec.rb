@@ -77,6 +77,20 @@ RSpec.describe Telegram::ForceImportService do
       expect(News.last.title).to eq("A" * 50)
     end
 
+    it "records the source message key" do
+      described_class.call(parsed_link: parsed_link, operator_chat_id: operator_chat_id, operator_user: operator_user)
+      expect(News.last.telegram_message_keys).to eq([ "-1001111111111:100" ])
+    end
+
+    context "when the link points to a public chat" do
+      let(:source_chat) { "@mafia_club" }
+
+      it "records the key with the public username" do
+        described_class.call(parsed_link: parsed_link, operator_chat_id: operator_chat_id, operator_user: operator_user)
+        expect(News.last.telegram_message_keys).to eq([ "@mafia_club:100" ])
+      end
+    end
+
     context "when the message has an empty text string but a caption" do
       let(:single_message_payload) do
         {
@@ -419,6 +433,36 @@ RSpec.describe Telegram::ForceImportService do
       expect(News.last.telegram_thread_last_message_at).to eq(Time.at(1_710_000_020))
     end
 
+    it "records the source key of every imported message" do
+      described_class.call(parsed_link: parsed_link, operator_chat_id: operator_chat_id, operator_user: operator_user)
+      expect(News.last.telegram_message_keys).to eq(
+        [ "-1001111111111:100", "-1001111111111:101", "-1001111111111:102" ]
+      )
+    end
+
+    context "when the webhook later delivers one of the imported messages" do
+      let(:webhook_payload) do
+        {
+          "update_id" => 1,
+          "message" => {
+            "message_id" => 101,
+            "text" => "B" * 600,
+            "from" => { "id" => 99999, "username" => "sender", "first_name" => "S" },
+            "chat" => { "id" => source_chat },
+            "date" => 1_710_000_010
+          }
+        }
+      end
+
+      before do
+        described_class.call(parsed_link: parsed_link, operator_chat_id: operator_chat_id, operator_user: operator_user)
+      end
+
+      it "does not create a second draft" do
+        expect { ProcessTelegramWebhookJob.perform_now(webhook_payload) }.not_to change(News, :count)
+      end
+    end
+
     it "ack reports 3/3" do
       described_class.call(parsed_link: parsed_link, operator_chat_id: operator_chat_id, operator_user: operator_user)
       expect(Telegram::BotDmService).to have_received(:call).with(
@@ -461,6 +505,11 @@ RSpec.describe Telegram::ForceImportService do
         body = News.last.content.body.to_plain_text
         expect(body).to include("AAA").and include("CCC")
         expect(body).not_to include("BBB")
+      end
+
+      it "records keys only for the messages it imported" do
+        described_class.call(parsed_link: parsed_link, operator_chat_id: operator_chat_id, operator_user: operator_user)
+        expect(News.last.telegram_message_keys).to eq([ "-1001111111111:100", "-1001111111111:102" ])
       end
 
       it "ack reports 2/2 (only successful forwards count)" do
@@ -596,6 +645,11 @@ RSpec.describe Telegram::ForceImportService do
         body = News.last.content.body.to_plain_text
         expect(body).to include("AAA").and include("CCC")
         expect(body).not_to include("BBB")
+      end
+
+      it "records keys only for the same-sender messages" do
+        described_class.call(parsed_link: parsed_link, operator_chat_id: operator_chat_id, operator_user: operator_user)
+        expect(News.last.telegram_message_keys).to eq([ "-1001111111111:100", "-1001111111111:102" ])
       end
 
       it "ack reports skipped count" do

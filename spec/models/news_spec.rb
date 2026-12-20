@@ -156,6 +156,22 @@ RSpec.describe News, type: :model do
     end
   end
 
+  describe '.with_telegram_message_key' do
+    let_it_be(:single) { create(:news, telegram_message_keys: [ "-100:7" ]) }
+    let_it_be(:thread) { create(:news, telegram_message_keys: [ "-100:5", "-100:7" ]) }
+    let_it_be(:other_chat) { create(:news, telegram_message_keys: [ "-200:7" ]) }
+    let_it_be(:prefix_only) { create(:news, telegram_message_keys: [ "-100:70" ]) }
+    let_it_be(:without_keys) { create(:news) }
+
+    it 'returns every news whose keys contain the exact key' do
+      expect(described_class.with_telegram_message_key("-100:7")).to contain_exactly(single, thread)
+    end
+
+    it 'returns nothing for a key no news has' do
+      expect(described_class.with_telegram_message_key("-100:8")).to be_empty
+    end
+  end
+
   describe ".visible" do
     let_it_be(:author) { create(:user) }
     let_it_be(:published_past) { create(:news, author:, status: :published, published_at: 1.day.ago) }
