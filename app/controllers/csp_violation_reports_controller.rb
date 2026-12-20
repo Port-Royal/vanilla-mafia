@@ -19,11 +19,13 @@ class CspViolationReportsController < ActionController::API
   def parse_and_forward
     payload = JSON.parse(request.raw_post)
 
+    # Valid JSON of the wrong shape (an array, a number, null, a string where an object belongs) is as
+    # malformed as unparseable input, so it is dropped the same way: every level is type-checked before use.
     case request.media_type
     when CSP_REPORT_TYPE
-      forward_single(payload["csp-report"])
+      forward_single(payload["csp-report"]) if payload.is_a?(Hash)
     when REPORTS_API_TYPE
-      Array(payload).each { |entry| forward_reports_api(entry) }
+      payload.each { |entry| forward_reports_api(entry) } if payload.is_a?(Array)
     end
   rescue JSON::ParserError, Encoding::InvalidByteSequenceError, Encoding::UndefinedConversionError
     # Public endpoint — browsers occasionally send malformed or badly-encoded payloads; never 5xx on arbitrary input.
@@ -31,7 +33,7 @@ class CspViolationReportsController < ActionController::API
   end
 
   def forward_single(report)
-    return if report.blank?
+    return unless report.is_a?(Hash) && report.present?
     return if browser_extension_noise?(report["source-file"], report["blocked-uri"])
 
     directive = report["effective-directive"].presence || report["violated-directive"].presence || "unknown"
@@ -41,7 +43,8 @@ class CspViolationReportsController < ActionController::API
   def forward_reports_api(entry)
     return unless entry.is_a?(Hash) && entry["type"] == "csp-violation"
 
-    body = entry["body"].to_h
+    body = entry["body"]
+    return unless body.is_a?(Hash)
     return if browser_extension_noise?(body["sourceFile"], body["blockedURL"])
 
     directive = body["effectiveDirective"].presence || body["violatedDirective"].presence || "unknown"

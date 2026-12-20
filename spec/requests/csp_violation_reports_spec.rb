@@ -137,6 +137,24 @@ RSpec.describe CspViolationReportsController, type: :request do
              headers: { "CONTENT_TYPE" => "application/reports+json" }
       end
 
+      context "when the payload holds several csp-violation reports" do
+        let(:reports_api_payload) do
+          [
+            super().first.deep_merge("body" => { "effectiveDirective" => "script-src-elem" }),
+            super().first.deep_merge("body" => { "effectiveDirective" => "style-src-elem" })
+          ]
+        end
+
+        it "forwards each of them to Sentry in the order received" do
+          expect(Sentry).to receive(:capture_message).with("CSP violation: script-src-elem", anything).ordered
+          expect(Sentry).to receive(:capture_message).with("CSP violation: style-src-elem", anything).ordered
+
+          post csp_violation_reports_path,
+               params: reports_api_payload.to_json,
+               headers: { "CONTENT_TYPE" => "application/reports+json" }
+        end
+      end
+
       context "when the sourceFile is a browser extension" do
         let(:reports_api_payload) do
           [ super().first.deep_merge("body" => { "blockedURL" => "eval", "sourceFile" => "chrome-extension://xyz/inject.js" }) ]
@@ -186,6 +204,40 @@ RSpec.describe CspViolationReportsController, type: :request do
              headers: { "CONTENT_TYPE" => "application/csp-report" }
 
         expect(response).to have_http_status(:no_content)
+      end
+    end
+
+    context "with a parseable body of an unexpected shape" do
+      {
+        "a JSON array as csp-report" => [ "application/csp-report", "[]" ],
+        "a JSON number as csp-report" => [ "application/csp-report", "42" ],
+        "a JSON string as csp-report" => [ "application/csp-report", '"x"' ],
+        "JSON null as csp-report" => [ "application/csp-report", "null" ],
+        "a JSON object without a csp-report key" => [ "application/csp-report", "{}" ],
+        "an empty csp-report object" => [ "application/csp-report", '{"csp-report":{}}' ],
+        "a csp-report key holding a string" => [ "application/csp-report", '{"csp-report":"x"}' ],
+        "a csp-report key holding an array" => [ "application/csp-report", '{"csp-report":["x"]}' ],
+        "a csp-report key holding a number" => [ "application/csp-report", '{"csp-report":5}' ],
+        "a JSON object as reports+json" => [ "application/reports+json", '{"type":"csp-violation","body":{"effectiveDirective":"script-src"}}' ],
+        "a JSON number as reports+json" => [ "application/reports+json", "42" ],
+        "a JSON string as reports+json" => [ "application/reports+json", '"x"' ],
+        "JSON null as reports+json" => [ "application/reports+json", "null" ],
+        "a reports+json entry that is not an object" => [ "application/reports+json", '["x", 42, null, ["csp-violation"]]' ],
+        "a reports+json body that is a string" => [ "application/reports+json", '[{"type":"csp-violation","body":"x"}]' ],
+        "a reports+json body that is an array" => [ "application/reports+json", '[{"type":"csp-violation","body":["x"]}]' ],
+        "a reports+json entry without a body" => [ "application/reports+json", '[{"type":"csp-violation"}]' ]
+      }.each do |description, (content_type, raw_body)|
+        context "with #{description}" do
+          it "returns 204 without forwarding anything to Sentry" do
+            expect(Sentry).not_to receive(:capture_message)
+
+            post csp_violation_reports_path,
+                 params: raw_body,
+                 headers: { "CONTENT_TYPE" => content_type }
+
+            expect(response).to have_http_status(:no_content)
+          end
+        end
       end
     end
 
