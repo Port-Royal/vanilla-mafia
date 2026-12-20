@@ -32,10 +32,10 @@ class ProcessTelegramWebhookJob < ApplicationJob
       return
     end
 
+    return if redelivered?(payload, parsed)
+
     open_thread = find_open_thread(news_author)
     if open_thread.present?
-      return if already_imported?(open_thread, parsed)
-
       append_to_thread(open_thread, parsed)
       return
     end
@@ -52,6 +52,9 @@ class ProcessTelegramWebhookJob < ApplicationJob
     message = payload["message"] || payload["edited_message"]
     return false if message.nil?
     return false unless message.dig("chat", "type") == "private"
+    # Editing a link DM must not import the range a second time; an edited DM is
+    # swallowed here so it never reaches the normal import either.
+    return true if payload["message"].nil?
 
     operator_author = TelegramAuthor.find_by_telegram_user_id(parsed.from_id)
     return false if operator_author.nil?
@@ -103,10 +106,67 @@ class ProcessTelegramWebhookJob < ApplicationJob
   # A single source message can be delivered more than once — Telegram re-sends
   # webhook updates on delivery failures and emits an +edited_message+ on every
   # edit, and the job itself may be retried. Tracking the imported message keys
-  # per draft keeps appends idempotent so the same message is never folded into
-  # an article twice.
-  def already_imported?(news, parsed)
-    news.telegram_message_keys.include?(message_key(parsed))
+  # per news keeps the import idempotent: a message that is already in any news
+  # (draft, thread or published) never makes a second draft, never re-notifies
+  # the editors and is never folded into an article twice. A retry whose first
+  # attempt committed the draft but failed to notify the editors notifies them
+  # now. The check is best effort against concurrent deliveries:
+  # +limits_concurrency+ runs one job per sender at a time, but its semaphore
+  # expires after +duration+, so a job stuck longer than that can overlap the
+  # next delivery of the same message.
+  def redelivered?(payload, parsed)
+    news = imported_news(parsed)
+    return false if news.nil?
+
+    apply_edit(news, parsed) if payload["message"].nil?
+    notify_editors(news) if news.editors_notification_pending?
+    true
+  end
+
+  # Drafts duplicated before this check existed share a key; the oldest one is
+  # the original import. A message without a message_id has a nil key, which
+  # matches no news (SQL NULL equals nothing), so it is always imported.
+  def imported_news(parsed)
+    News.with_telegram_message_key(message_key(parsed)).first
+  end
+
+  # An edit replaces the text of the draft it created, so editors review what
+  # the author actually means to say. Only a draft built from that one message
+  # is rewritten: a thread draft mixes several messages and cannot be spliced,
+  # news that has ever been published is the editors' version by then, and a
+  # draft whose title or body no longer matches the import digest has been
+  # reworked by an editor (or predates the digest) and is left alone. Photos
+  # stay as imported, even when the edit swaps the photo: the gallery is not
+  # touched and photos embedded in a thread opener follow the edited text.
+  def apply_edit(news, parsed)
+    return unless editable_by_telegram_edit?(news, parsed)
+
+    News.transaction do
+      news.update!(
+        title: parsed.text.truncate(MAX_TITLE_LENGTH),
+        content: parsed.html_content + embedded_attachments_html(news)
+      )
+      AutolinkPlayersInNewsService.call(news)
+      record_import_digest(news)
+    end
+  end
+
+  def editable_by_telegram_edit?(news, parsed)
+    news.draft? && news.published_at.nil? && news.telegram_message_keys.size == 1 &&
+      parsed.text.present? && news.telegram_import_digest == import_digest(news)
+  end
+
+  def embedded_attachments_html(news)
+    news.content.body.attachments.map(&:to_html).join
+  end
+
+  # Taken after the autolink rewrite, so the digest matches the stored draft.
+  def record_import_digest(news)
+    news.update_column(:telegram_import_digest, import_digest(news))
+  end
+
+  def import_digest(news)
+    Digest::SHA256.hexdigest([ news.title, news.content.body.to_html ].join("\0"))
   end
 
   # Telegram message_ids are only unique within a chat, so a draft tracks the
@@ -121,7 +181,8 @@ class ProcessTelegramWebhookJob < ApplicationJob
 
   def append_to_thread(news, parsed)
     parts = [ news.content.body.to_html ]
-    parts << embedded_photo_html(parsed.photo_file_id) if parsed.photo_file_id.present?
+    photo = download_photo(parsed.photo_file_id)
+    parts << embedded_photo_html(photo) if photo
     parts << parsed.html_content if parsed.text.present?
 
     news.update!(
@@ -133,13 +194,25 @@ class ProcessTelegramWebhookJob < ApplicationJob
     AutolinkPlayersInNewsService.call(news)
   end
 
+  # The photo is downloaded before the transaction, so a slow Telegram API call
+  # never holds the database write lock. Everything that builds the draft then
+  # commits or rolls back as one: a failure leaves no half-built draft for the
+  # retry to find and skip. Editors hear about the draft only once it is
+  # committed; editors_notification_pending lets a retry finish that step.
   def create_new_draft(news_author, parsed)
+    photo = download_photo(parsed.photo_file_id)
+    news = News.transaction { build_draft(news_author, parsed, photo) }
+    notify_editors(news)
+  end
+
+  def build_draft(news_author, parsed, photo)
     news = News.new(
       title: parsed.text.truncate(MAX_TITLE_LENGTH),
       content: parsed.html_content,
       author: news_author,
       status: :draft,
-      telegram_message_keys: Array(message_key(parsed))
+      telegram_message_keys: Array(message_key(parsed)),
+      editors_notification_pending: true
     )
 
     if thread_window_enabled?
@@ -150,38 +223,47 @@ class ProcessTelegramWebhookJob < ApplicationJob
 
     news.save!
 
-    if parsed.photo_file_id.present?
+    if photo
       if thread_window_enabled?
-        news.update!(content: news.content.body.to_html + embedded_photo_html(parsed.photo_file_id))
+        news.update!(content: news.content.body.to_html + embedded_photo_html(photo))
       else
-        attach_photo_to_gallery(news, parsed.photo_file_id)
+        attach_photo_to_gallery(news, photo)
       end
     end
 
     AutolinkPlayersInNewsService.call(news)
-    NotifyEditorsAboutDraftService.call(news)
+    record_import_digest(news)
+    news
   end
 
-  def embedded_photo_html(file_id)
-    result = Telegram::DownloadFileService.call(file_id)
-    return "" unless result.success?
+  def notify_editors(news)
+    NotifyEditorsAboutDraftService.call(news)
+    news.update!(editors_notification_pending: false)
+  end
 
+  # Returns the successful download, or nil when there is no photo or Telegram
+  # would not serve it; a failed download imports the message without the photo.
+  def download_photo(file_id)
+    return nil if file_id.blank?
+
+    result = Telegram::DownloadFileService.call(file_id)
+    result if result.success?
+  end
+
+  def embedded_photo_html(download)
     blob = ActiveStorage::Blob.create_and_upload!(
-      io: result.io,
-      filename: result.filename,
-      content_type: result.content_type
+      io: download.io,
+      filename: download.filename,
+      content_type: download.content_type
     )
     ActionText::Attachment.from_attachable(blob).to_html
   end
 
-  def attach_photo_to_gallery(news, file_id)
-    result = Telegram::DownloadFileService.call(file_id)
-    return unless result.success?
-
+  def attach_photo_to_gallery(news, download)
     news.photos.attach(
-      io: result.io,
-      filename: result.filename,
-      content_type: result.content_type
+      io: download.io,
+      filename: download.filename,
+      content_type: download.content_type
     )
   end
 
