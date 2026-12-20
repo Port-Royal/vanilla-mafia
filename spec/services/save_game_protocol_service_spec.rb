@@ -289,6 +289,22 @@ RSpec.describe SaveGameProtocolService do
       end
     end
 
+    # An admin may remove a role while a judge has the form open.
+    context "when a participation names a role that does not exist" do
+      let(:participations_params) do
+        ActionController::Parameters.new("1" => { player_name: "Алексей", role_code: "nope" }).permit!
+      end
+      let(:result) { described_class.call(game: game, game_params: game_params, participations_params: participations_params) }
+
+      it "rolls back the game" do
+        expect { result }.not_to change(Game, :count)
+      end
+
+      it "returns a failure with the validation message" do
+        expect(result).to have_attributes(success: false, game: game, errors: [ "Возникли ошибки: Роль «nope» не найдена" ])
+      end
+    end
+
     context "when two seats are marked first killed" do
       let(:participations_params) do
         ActionController::Parameters.new(
@@ -378,6 +394,24 @@ RSpec.describe SaveGameProtocolService do
 
       it "returns a failure with the error message" do
         expect(result).to have_attributes(success: false, errors: [ "duplicate player" ])
+      end
+
+      it "rolls back the game" do
+        expect { result }.not_to change(Game, :count)
+      end
+    end
+
+    # The role may be removed between the check and the write.
+    context "when a participation's write fails on a foreign key" do
+      let(:participations_params) { ActionController::Parameters.new("1" => { player_name: "Алексей", role_code: "don" }).permit! }
+      let(:result) { described_class.call(game: game, game_params: game_params, participations_params: participations_params) }
+
+      before do
+        allow_any_instance_of(GameParticipation).to receive(:save!).and_raise(ActiveRecord::InvalidForeignKey, "FOREIGN KEY constraint failed")
+      end
+
+      it "asks the judge to reload" do
+        expect(result).to have_attributes(success: false, game: game, errors: [ I18n.t("game_protocols.stale_data") ])
       end
 
       it "rolls back the game" do

@@ -47,6 +47,65 @@ RSpec.describe GameParticipation, type: :model do
       end
     end
 
+    context "when the role code names no role" do
+      subject(:participation) { build(:game_participation, role: nil, role_code: "nope") }
+
+      before { participation.validate }
+
+      it "is invalid with the code in the message" do
+        expect(participation.errors.full_messages).to eq([ "Роль «nope» не найдена" ])
+      end
+
+      it "has an English message" do
+        expect(I18n.with_locale(:en) { participation.errors.full_messages }).to eq([ "Role “nope” does not exist" ])
+      end
+    end
+
+    # The association caches the role it loaded: a new code must be looked up, not answered from the cache.
+    context "when the loaded role's code is changed to one that names no role" do
+      subject(:participation) { create(:game_participation).tap(&:role) }
+
+      before { participation.role_code = "nope" }
+
+      it "is invalid" do
+        expect(participation).not_to be_valid
+      end
+    end
+
+    context "when the role code names a role" do
+      subject(:participation) { build(:game_participation, role: nil, role_code: create(:role).code) }
+
+      it "is valid" do
+        expect(participation).to be_valid
+      end
+    end
+
+    context "when the role code is blank" do
+      subject(:participation) { build(:game_participation, role: nil, role_code: "") }
+
+      it "is valid" do
+        expect(participation).to be_valid
+      end
+    end
+
+    context "when the stored role code is not changed" do
+      subject(:participation) { described_class.find(stored.id) }
+
+      let!(:stored) { create(:game_participation) }
+      let(:sql) { [] }
+
+      before do
+        participation
+        ActiveSupport::Notifications.subscribed(->(*, payload) { sql << payload[:sql] }, "sql.active_record") do
+          participation.update!(plus: 1)
+        end
+      end
+
+      it "does not look the role up" do
+        expect(sql.grep(/FROM "roles"/)).to be_empty
+      end
+    end
+
     context "when seat is out of range" do
       it "is invalid with seat 0" do
         subject.seat = 0

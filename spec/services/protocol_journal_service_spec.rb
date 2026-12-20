@@ -247,6 +247,30 @@ RSpec.describe ProtocolJournalService do
       end
     end
 
+    # The event checks its role codes when it is saved; an admin may remove the role before the seats are written.
+    context "when a dealt role is removed before the seats are written" do
+      let(:deal) { note.merge(kind: "roles", phase: "deal", day_number: 0, metadata: { roles: { "2" => "dropped" } }) }
+      let(:error) { capture_error { service.write([ deal ]) } }
+
+      before do
+        create(:role, code: "dropped")
+        allow(SyncProtocolEventService).to receive(:apply).and_wrap_original do |apply, event|
+          Role.where(code: "dropped").delete_all
+          apply.call(event)
+        end
+      end
+
+      it "names the event with a base refusal" do
+        expect([ error.details, error.message ]).to eq([ { client_id: "c1", index: 0, errors: { base: [ :rejected ] } }, "Возникли ошибки: Роль «dropped» не найдена" ])
+      end
+
+      it "leaves the seat without the role" do
+        error
+
+        expect(seat_two.reload.role_code).to be_nil
+      end
+    end
+
     context "when an outcome fails on a foreign key" do
       let(:error) { capture_error { service.write([ note ]) } }
 

@@ -72,6 +72,7 @@ en:
         published: "Published"
         body: "Text"
       game_participation:
+        role_code: "Role"
         minus: "Minus"
         best_move_seats: "Best move seats"
       game_breakdown:
@@ -156,6 +157,10 @@ en:
               content_type: "“%{name}”: the content does not match the extension"
               file_size: "“%{name}”: the file is over %{count} MB"
               duplicate: "“%{name}”: a file of this name is already there"
+        game_participation:
+          attributes:
+            role_code:
+              unknown_role: "“%{value}” does not exist"
         game_protocol_event:
           not_seated: "names an empty seat"
         game_writer:
@@ -540,6 +545,7 @@ en:
     seat_locked: "The journal has started: the player on seat %{seat} cannot change. Events refer to seats."
     first_shoot_taken: "A game has one first killed: mark only one player."
     first_shoot_from_journal: "The live protocol journal marks the first killed."
+    stale_data: "The data changed while the protocol was open. Reload the page and check the protocol."
     stage_name_taken: "This competition already has a stage with that name. Pick it from the list or enter another name."
     index:
       title: "Protocols"
