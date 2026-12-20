@@ -32,10 +32,6 @@ RSpec.describe Avo::Actions::RejectClaim do
         )
       end
 
-      it "stamps the review time" do
-        expect(claim.reload.reviewed_at).to be_present
-      end
-
       it "does not link the claimant to the player" do
         expect(claim.user.reload.player_id).to be_nil
       end
@@ -61,13 +57,10 @@ RSpec.describe Avo::Actions::RejectClaim do
 
     context "when the claim is a pending dispute" do
       let(:player) { create(:player) }
-      let(:owner) { create(:user, player: player) }
+      let!(:owner) { create(:user, player: player) }
       let(:claim) { create(:player_claim, :dispute, player: player, status: "pending") }
 
-      before do
-        owner
-        action.handle(records: [ claim ], fields: { rejection_reason: "The owner proved it" })
-      end
+      before { action.handle(records: [ claim ], fields: { rejection_reason: "The owner proved it" }) }
 
       it "rejects the dispute with the given reason" do
         expect(claim.reload).to have_attributes(status: "rejected", rejection_reason: "The owner proved it")

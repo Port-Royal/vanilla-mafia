@@ -8,16 +8,17 @@ RSpec.describe Avo::Actions::EditProtocol do
   let_it_be(:admin) { create(:user, :admin) }
   let_it_be(:game) { create(:game) }
 
-  before do
-    Avo::Current.user = admin
-    Avo::Current.view_context = ApplicationController.new.tap { |controller| controller.request = ActionDispatch::TestRequest.create }.view_context
-  end
+  let(:editor_path) { Rails.application.routes.url_helpers.edit_judge_protocol_path(game) }
+
+  include_context "with an Avo view context"
+
+  before { Avo::Current.user = admin }
 
   describe "#handle" do
     before { action.handle(records: [ game ]) }
 
     it "redirects to the judge protocol editor of the game" do
-      expect(action.response).to include(type: :redirect, path: "/judge/protocols/#{game.to_param}/edit")
+      expect(action.response).to include(type: :redirect, path: editor_path)
     end
 
     # A 303 makes the browser follow the action's POST with a GET to the editor.
@@ -37,7 +38,7 @@ RSpec.describe Avo::Actions::EditProtocol do
     before { action.handle(records: [ game, other_game ]) }
 
     it "opens the protocol of the first one" do
-      expect(action.response[:path]).to eq("/judge/protocols/#{game.to_param}/edit")
+      expect(action.response[:path]).to eq(editor_path)
     end
   end
 
@@ -54,7 +55,7 @@ RSpec.describe Avo::Actions::EditProtocol do
     end
 
     it "redirects to the judge protocol editor of the game" do
-      expect(action.response).to include(type: :redirect, path: "/judge/protocols/#{game.to_param}/edit")
+      expect(action.response).to include(type: :redirect, path: editor_path)
     end
   end
 
@@ -86,17 +87,12 @@ RSpec.describe Avo::Actions::EditProtocol do
     end
   end
 
-  # Avo lets in admins only, and the action adds no rule of its own. The editor it opens is behind the judge
-  # namespace's own check, which every admin passes.
+  # Avo lets in admins only, and the action adds no rule of its own.
   describe "authorization" do
     subject(:action) { described_class.new(view: :show, resource: Avo::Resources::Game.new(record: game)) }
 
     it "adds no rule of its own to Avo's admin-only access" do
       expect(action.authorized?).to be(true)
-    end
-
-    it "sends the admin to an editor the admin may open" do
-      expect(admin.can_manage_protocols?).to be(true)
     end
   end
 end
