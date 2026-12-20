@@ -3,23 +3,24 @@ require "rails_helper"
 # The exceptions app renders error pages inside the middleware that adds the Permissions-Policy header, so an error
 # page must get the header on its way out through that middleware, the same one every other page gets.
 RSpec.describe "Error pages Permissions-Policy" do
-  let(:policy) { response.headers["Permissions-Policy"] }
-  let(:policy_headers) { response.headers.keys.grep(/permissions-policy/i) }
+  let(:policy) { response.headers["permissions-policy"] }
   let(:path) { "/players/missing-player" }
-  let(:profile_error) { nil }
+  let(:stack) { Rails.application.middleware.middlewares }
 
   include_context "with production error pages"
 
-  before do
-    allow(PlayerProfileService).to receive(:call).and_raise(profile_error) if profile_error
-    get path
-  end
-
+  # The request goes in the shared examples' own group, so a context's stubs are in place before it is made. Only the
+  # value is checked: a test response keeps its headers in a Rack::Headers, which would merge a second header into
+  # one key, so the single header is the middleware spec's to check, on the plain Hash a Rack app may return.
   shared_examples "the site's policy" do |status|
+    before { get path }
+
     it { expect(response).to have_http_status(status) }
     it { expect(policy).to eq(PermissionsPolicyHeader::HEADER_VALUE) }
-    it { expect(policy_headers).to eq([ "permissions-policy" ]) }
   end
+
+  # Placed below ShowExceptions, the middleware never sees the error pages the exceptions app renders.
+  it { expect(stack.index(PermissionsPolicyHeader)).to be < stack.index(ActionDispatch::ShowExceptions) }
 
   context "with a normal page" do
     let(:path) { "/" }
@@ -39,12 +40,13 @@ RSpec.describe "Error pages Permissions-Policy" do
 
   context "with a server error" do
     let(:path) { "/players/any-player" }
-    let(:profile_error) { RuntimeError.new("boom") }
+
+    before { allow(PlayerProfileService).to receive(:call).and_raise(RuntimeError, "boom") }
 
     it_behaves_like "the site's policy", :internal_server_error
   end
 
-  # Requested directly, these are ordinary requests: the middleware adds the header once, as on any page.
+  # Requested directly, these are ordinary requests that pass through the middleware once, as any page does.
   %w[404 422 500].each do |code|
     context "with GET /#{code}" do
       let(:path) { "/#{code}" }

@@ -9,40 +9,83 @@ RSpec.describe PermissionsPolicyHeader do
   let(:middleware) { described_class.new(app) }
 
   describe "#call" do
+    let(:result) { middleware.call({}) }
+    let(:status) { result[0] }
+    let(:headers) { result[1] }
+    let(:body) { result[2] }
+    let(:policy_keys) { headers.keys.grep(/permissions-policy/i) }
+
     it "returns the downstream status unchanged" do
-      status, _, _ = middleware.call({})
       expect(status).to eq(200)
     end
 
     it "returns the downstream body unchanged" do
-      _, _, body = middleware.call({})
       expect(body).to eq([ "ok" ])
     end
 
     it "sets the Permissions-Policy header" do
-      _, headers, _ = middleware.call({})
-      expect(headers["Permissions-Policy"]).to eq(described_class::HEADER_VALUE)
+      expect(headers["permissions-policy"]).to eq(described_class::HEADER_VALUE)
     end
 
-    it "does not overwrite a pre-existing Permissions-Policy header" do
-      downstream_headers["Permissions-Policy"] = "camera=(self)"
-      _, headers, _ = middleware.call({})
-      expect(headers["Permissions-Policy"]).to eq("camera=(self)")
+    # A plain Hash keeps every key as given: a mixed-case one would sit beside the lowercase one Rack 3 requires.
+    it "adds a single lowercase key" do
+      expect(policy_keys).to eq([ "permissions-policy" ])
     end
 
-    it "passes the rack env unchanged to the downstream app" do
-      captured_env = nil
-      capturing_app = ->(env) { captured_env = env; downstream_response }
-      middleware = described_class.new(capturing_app)
+    context "when the downstream response already carries the header" do
+      let(:downstream_headers) { { "permissions-policy" => "camera=(self)" } }
 
-      input_env = { "PATH_INFO" => "/foo" }
-      middleware.call(input_env)
+      it "does not overwrite it" do
+        expect(headers["permissions-policy"]).to eq("camera=(self)")
+      end
 
-      expect(captured_env).to equal(input_env)
+      it "does not add a second one" do
+        expect(policy_keys).to eq([ "permissions-policy" ])
+      end
+    end
+
+    # Rack::Attack answers a throttled request itself, with a plain Hash of headers.
+    context "with a Rack::Attack throttled response" do
+      let(:downstream_status) { 429 }
+      let(:downstream_headers) { { "content-type" => "text/plain" } }
+      let(:downstream_body) { [ "Retry later\n" ] }
+
+      it { expect(status).to eq(429) }
+      it { expect(headers["permissions-policy"]).to eq(described_class::HEADER_VALUE) }
+      it { expect(policy_keys).to eq([ "permissions-policy" ]) }
+      it { expect(headers["content-type"]).to eq("text/plain") }
+    end
+
+    context "with a captured env" do
+      let(:input_env) { { "PATH_INFO" => "/foo" } }
+      let(:captured) { [] }
+      let(:app) do
+        lambda do |env|
+          captured << env
+          downstream_response
+        end
+      end
+
+      before { middleware.call(input_env) }
+
+      it "passes the rack env unchanged to the downstream app" do
+        expect(captured).to contain_exactly(equal(input_env))
+      end
     end
   end
 
+  describe "HEADER_NAME" do
+    it { expect(described_class::HEADER_NAME).to eq("permissions-policy") }
+  end
+
   describe "HEADER_VALUE" do
+    # Browsers read the header as a comma-separated list of features.
+    it "joins the features into one comma-separated value" do
+      expect(described_class::HEADER_VALUE).to eq(
+        "camera=(), microphone=(), geolocation=(), gyroscope=(), usb=(), payment=(), fullscreen=(self)"
+      )
+    end
+
     it "disables camera access" do
       expect(described_class::HEADER_VALUE).to include("camera=()")
     end
