@@ -7,6 +7,7 @@ class ReviewClaimService
       user = claim.user
       user.lock!
       player = claim.player
+      # On SQLite lock! only reloads the row (no FOR UPDATE); the adapter's IMMEDIATE transaction serializes approvals.
       player.lock!
 
       raise ArgumentError, "user already linked to a different player" if user.player_id.present? && user.player_id != claim.player_id

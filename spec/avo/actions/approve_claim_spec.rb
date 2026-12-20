@@ -11,11 +11,14 @@ RSpec.describe Avo::Actions::ApproveClaim do
 
   before { Avo::Current.user = admin }
 
+  after { Avo::Current.user = nil }
+
   describe "#handle" do
     context "when the claim is pending and the player is free" do
       let(:claim) { create(:player_claim, status: "pending") }
 
-      before { action.handle(records: [ claim ]) }
+      # Avo calls handle with fields, resource and query besides the records.
+      before { action.handle(records: [ claim ], fields: {}, resource: nil, query: nil) }
 
       it "approves the claim on behalf of the current user" do
         expect(claim.reload).to have_attributes(status: "approved", reviewed_by: admin)
@@ -35,16 +38,38 @@ RSpec.describe Avo::Actions::ApproveClaim do
     end
 
     context "when the claim is a pending dispute" do
-      let(:owner) { create(:user) }
-      let(:claim) { create(:player_claim, :dispute, player: owner.player, status: "pending") }
+      let(:player) { create(:player) }
+      let!(:owner) { create(:user, player: player) }
+      let(:claim) { create(:player_claim, :dispute, player: player, status: "pending") }
 
-      before do
-        owner.update!(player: create(:player))
-        action.handle(records: [ claim ])
-      end
+      before { action.handle(records: [ claim ]) }
 
       it "moves the player to the disputant" do
-        expect([ claim.user.reload.player_id, owner.reload.player_id ]).to eq([ claim.player_id, nil ])
+        expect([ claim.user.reload.player_id, owner.reload.player_id ]).to eq([ player.id, nil ])
+      end
+
+      it "approves the dispute on behalf of the current user" do
+        expect(claim.reload).to have_attributes(status: "approved", reviewed_by: admin)
+      end
+    end
+
+    context "when the dispute is no longer pending" do
+      let(:player) { create(:player) }
+      let!(:owner) { create(:user, player: player) }
+      let(:claim) { create(:player_claim, :dispute, player: player, status: "rejected") }
+
+      before { action.handle(records: [ claim ]) }
+
+      it "shows the dispute error" do
+        expect(messages).to contain_exactly(hash_including(type: :error, body: "claim must be a pending dispute"))
+      end
+
+      it "leaves the player with its owner" do
+        expect(owner.reload.player_id).to eq(player.id)
+      end
+
+      it "does not reload the page" do
+        expect(action.response[:type]).to be_nil
       end
     end
 
@@ -70,6 +95,16 @@ RSpec.describe Avo::Actions::ApproveClaim do
 
       it "does not reload the page" do
         expect(action.response[:type]).to be_nil
+      end
+    end
+
+    context "when the service fails with something other than a refusal" do
+      let(:claim) { create(:player_claim, status: "pending") }
+
+      before { allow(ReviewClaimService).to receive(:approve).and_raise(ActiveRecord::RecordNotFound) }
+
+      it "lets the error through instead of showing it as a message" do
+        expect { action.handle(records: [ claim ]) }.to raise_error(ActiveRecord::RecordNotFound)
       end
     end
 
