@@ -113,20 +113,33 @@ RSpec.describe "Podcast::Episodes" do
       end
 
       context "when the subscriber grant is removed and restored" do
-        let_it_be(:returning_subscriber) { create(:user, :subscriber) }
-
-        before do
+        let!(:returning_subscriber) { create(:user, :subscriber) }
+        let(:subscriber_grant) { Grant.find_by!(code: "subscriber") }
+        let!(:old_value) do
           sign_in returning_subscriber
           get "/podcast/episodes"
-          grant = Grant.find_by!(code: "subscriber")
-          returning_subscriber.user_grants.find_by!(grant: grant).destroy!
-          returning_subscriber.user_grants.create!(grant: grant)
+          returning_subscriber.reload.podcast_feed_token.token
+        end
+        let(:shown_value) { returning_subscriber.reload.podcast_feed_token.token }
+
+        before do
+          returning_subscriber.user_grants.find_by!(grant: subscriber_grant).destroy!
+          returning_subscriber.user_grants.create!(grant: subscriber_grant)
           get "/podcast/episodes"
-          get podcast_feed_path(format: :rss, token: returning_subscriber.podcast_feed_token.reload.token)
+        end
+
+        it "shows a feed URL with a new token" do
+          expect(response.body).to include(podcast_feed_url(format: :rss, token: shown_value))
         end
 
         it "serves the feed for the token shown on the page" do
+          get podcast_feed_path(format: :rss, token: shown_value)
           expect(response).to have_http_status(:ok)
+        end
+
+        it "rejects the old feed URL" do
+          get podcast_feed_path(format: :rss, token: old_value)
+          expect(response).to have_http_status(:unauthorized)
         end
       end
 
@@ -148,6 +161,72 @@ RSpec.describe "Podcast::Episodes" do
       it "includes link to podcast feed help page" do
         get "/podcast/episodes"
         expect(response.body).to include(help_path(slug: "podcast-feed"))
+      end
+    end
+
+    context "when signed in as a user without a grant who has a revoked token" do
+      let!(:former_subscriber) { create(:user) }
+      let!(:revoked_token) { create(:podcast_feed_token, user: former_subscriber, revoked_at: 1.day.ago) }
+      let!(:revoked_value) { revoked_token.token }
+
+      before do
+        sign_in former_subscriber
+        get "/podcast/episodes"
+      end
+
+      it "returns not found" do
+        expect(response).to have_http_status(:not_found)
+      end
+
+      it "leaves the token revoked" do
+        expect(revoked_token.reload.revoked_at).to be_present
+      end
+
+      it "leaves the token value unchanged" do
+        expect(revoked_token.reload.token).to eq(revoked_value)
+      end
+    end
+
+    context "when signed in as admin with a revoked token" do
+      let!(:revoked_token) { create(:podcast_feed_token, user: admin, revoked_at: 1.day.ago) }
+
+      before do
+        sign_in admin
+        get "/podcast/episodes"
+      end
+
+      it "reactivates the feed token" do
+        expect(revoked_token.reload.revoked_at).to be_nil
+      end
+
+      it "displays a feed URL with the reissued token" do
+        expect(response.body).to include(podcast_feed_url(format: :rss, token: revoked_token.reload.token))
+      end
+    end
+
+    context "when the first visit loses the race to create the token" do
+      let!(:racing_subscriber) { create(:user, :subscriber) }
+      let!(:existing) { create(:podcast_feed_token, user: racing_subscriber) }
+
+      before do
+        allow(PodcastFeedToken).to receive(:find_by).and_call_original
+        # The first lookup misses; the lookup after the failed insert sees the row.
+        allow(PodcastFeedToken).to receive(:find_by).with(user: racing_subscriber).and_return(nil, existing)
+        sign_in racing_subscriber
+      end
+
+      it "returns success" do
+        get "/podcast/episodes"
+        expect(response).to have_http_status(:ok)
+      end
+
+      it "displays the feed URL of the token the other request created" do
+        get "/podcast/episodes"
+        expect(response.body).to include(podcast_feed_url(format: :rss, token: existing.token))
+      end
+
+      it "does not create a second token" do
+        expect { get "/podcast/episodes" }.not_to change(PodcastFeedToken, :count)
       end
     end
 

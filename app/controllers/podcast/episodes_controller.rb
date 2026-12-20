@@ -3,9 +3,11 @@ class Podcast::EpisodesController < ApplicationController
 
   def index
     @pagy, @episodes = pagy(Episode.visible.recent)
-    @feed_token = current_user.podcast_feed_token || current_user.create_podcast_feed_token!
-    # A token revoked when the subscriber grant was removed must not come back
-    # as-is once the grant is restored: the feed endpoints reject it.
+    @feed_token = PodcastFeedToken.find_or_create_for!(current_user)
+    # Restoring the subscriber grant reissues the token (UserGrant callback).
+    # This covers the rest: admins, who reach the page without that grant, and
+    # rows revoked before the callback existed. The feed endpoints reject a
+    # revoked token, so the page must never show one.
     @feed_token.reissue! if @feed_token.revoked?
   end
 
