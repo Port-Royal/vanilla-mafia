@@ -88,6 +88,58 @@ RSpec.describe "Podcast::Episodes" do
         expect { get "/podcast/episodes" }.not_to change(PodcastFeedToken, :count)
       end
 
+      context "when the existing feed token was revoked" do
+        let!(:revoked_token) { create(:podcast_feed_token, user: subscriber, revoked_at: 1.day.ago) }
+        let!(:revoked_value) { revoked_token.token }
+
+        it "does not create a second feed token" do
+          expect { get "/podcast/episodes" }.not_to change(PodcastFeedToken, :count)
+        end
+
+        it "reactivates the feed token" do
+          get "/podcast/episodes"
+          expect(revoked_token.reload.revoked_at).to be_nil
+        end
+
+        it "replaces the revoked token value" do
+          get "/podcast/episodes"
+          expect(revoked_token.reload.token).not_to eq(revoked_value)
+        end
+
+        it "displays a feed URL with the new token" do
+          get "/podcast/episodes"
+          expect(response.body).to include(podcast_feed_url(format: :rss, token: revoked_token.reload.token))
+        end
+      end
+
+      context "when the subscriber grant is removed and restored" do
+        let_it_be(:returning_subscriber) { create(:user, :subscriber) }
+
+        before do
+          sign_in returning_subscriber
+          get "/podcast/episodes"
+          grant = Grant.find_by!(code: "subscriber")
+          returning_subscriber.user_grants.find_by!(grant: grant).destroy!
+          returning_subscriber.user_grants.create!(grant: grant)
+          get "/podcast/episodes"
+          get podcast_feed_path(format: :rss, token: returning_subscriber.podcast_feed_token.reload.token)
+        end
+
+        it "serves the feed for the token shown on the page" do
+          expect(response).to have_http_status(:ok)
+        end
+      end
+
+      context "when the existing feed token is active" do
+        let!(:active_token) { create(:podcast_feed_token, user: subscriber) }
+        let!(:active_value) { active_token.token }
+
+        it "keeps the token value" do
+          get "/podcast/episodes"
+          expect(active_token.reload.token).to eq(active_value)
+        end
+      end
+
       it "includes copy button with clipboard controller" do
         get "/podcast/episodes"
         expect(response.body).to include('data-controller="clipboard"')

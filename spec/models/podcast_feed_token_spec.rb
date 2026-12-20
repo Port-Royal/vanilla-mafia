@@ -34,6 +34,25 @@ RSpec.describe PodcastFeedToken, type: :model do
     end
   end
 
+  describe "#reissue!" do
+    let(:token) { create(:podcast_feed_token, revoked_at: 1.day.ago) }
+    let!(:old_value) { token.token }
+
+    before { token.reissue! }
+
+    it "clears revoked_at" do
+      expect(token.reload.revoked_at).to be_nil
+    end
+
+    it "replaces the token value" do
+      expect(token.reload.token).not_to eq(old_value)
+    end
+
+    it "generates a token of secure token length" do
+      expect(token.reload.token.length).to be >= 24
+    end
+  end
+
   describe "#revoked?" do
     let(:token) { create(:podcast_feed_token) }
 
