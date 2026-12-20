@@ -44,6 +44,11 @@ RSpec.describe ProcessTelegramWebhookJob do
         expect(News.last.status).to eq("draft")
       end
 
+      it "records no message key when the message has no message_id" do
+        described_class.new.perform(payload)
+        expect(News.last.telegram_message_keys).to eq([])
+      end
+
       it "does not call DownloadFileService" do
         allow(Telegram::DownloadFileService).to receive(:call)
         described_class.new.perform(payload)
@@ -102,6 +107,17 @@ RSpec.describe ProcessTelegramWebhookJob do
       it "attaches the photo with correct content type" do
         described_class.new.perform(payload)
         expect(News.last.photos.first.content_type).to eq("image/jpeg")
+      end
+
+      context "when the file name carries no extension" do
+        let(:download_result) do
+          Telegram::DownloadFileService::SuccessResult.new(io: StringIO.new("fake image"), filename: "photo", content_type: "image/png")
+        end
+
+        it "keeps the content type Telegram reported" do
+          described_class.new.perform(payload)
+          expect(News.last.photos.first.content_type).to eq("image/png")
+        end
       end
     end
 
@@ -527,29 +543,88 @@ RSpec.describe ProcessTelegramWebhookJob do
       end
     end
 
-    context "when the job is retried after the draft was saved" do
-      let(:payload) do
+    context "when the job is retried" do
+      let(:message) do
         {
-          "update_id" => 60,
-          "message" => {
-            "message_id" => 8,
-            "text" => long_text,
+          "message_id" => 8,
+          "text" => long_text,
+          "from" => { "id" => 12345, "username" => "reporter", "first_name" => "Alex" },
+          "chat" => { "id" => -100 },
+          "date" => 1710000000
+        }
+      end
+      let(:payload) { { "update_id" => 60, "message" => message } }
+
+      def perform_with_one_retry(error)
+        expect { described_class.perform_now(payload) }.to raise_error(error)
+        described_class.perform_now(payload)
+      end
+
+      context "when the editor notification failed after the draft was saved" do
+        before do
+          allow(NotifyEditorsAboutDraftService).to receive(:call).and_invoke(->(_) { raise "SMTP down" }, ->(_) { })
+        end
+
+        it "ends with a single draft" do
+          expect { perform_with_one_retry("SMTP down") }.to change(News, :count).by(1)
+        end
+
+        it "notifies the editors about the draft on the retry" do
+          perform_with_one_retry("SMTP down")
+          expect(NotifyEditorsAboutDraftService).to have_received(:call).with(News.sole).twice
+        end
+
+        it "marks the draft as notified" do
+          perform_with_one_retry("SMTP down")
+          expect(News.sole.editors_notification_pending).to be(false)
+        end
+
+        it "does not notify again on a later re-delivery" do
+          perform_with_one_retry("SMTP down")
+          described_class.perform_now(payload)
+          expect(NotifyEditorsAboutDraftService).to have_received(:call).twice
+        end
+      end
+
+      context "when the photo step failed after the draft was saved" do
+        let(:message) do
+          {
+            "message_id" => 11,
+            "caption" => long_text,
+            "photo" => [ { "file_id" => "big", "file_size" => 100, "width" => 10, "height" => 10 } ],
             "from" => { "id" => 12345, "username" => "reporter", "first_name" => "Alex" },
             "chat" => { "id" => -100 },
             "date" => 1710000000
           }
-        }
-      end
+        end
+        let(:unreadable_io) { Class.new(StringIO) { def read(*) = raise(IOError, "disk full") }.new("x") }
 
-      before do
-        allow(NotifyEditorsAboutDraftService).to receive(:call).and_invoke(->(_) { raise "SMTP down" }, ->(_) { })
-      end
+        before do
+          allow(NotifyEditorsAboutDraftService).to receive(:call)
+          allow(Telegram::DownloadFileService).to receive(:call).and_return(
+            Telegram::DownloadFileService::SuccessResult.new(io: unreadable_io, filename: "p.jpg", content_type: "image/jpeg"),
+            Telegram::DownloadFileService::SuccessResult.new(io: StringIO.new("img"), filename: "p.jpg", content_type: "image/jpeg")
+          )
+        end
 
-      it "keeps a single draft" do
-        expect {
-          expect { described_class.perform_now(payload) }.to raise_error("SMTP down")
-          described_class.perform_now(payload)
-        }.to change(News, :count).by(1)
+        it "rolls the draft back when the attempt fails" do
+          expect { described_class.perform_now(payload) }.to raise_error(IOError)
+          expect(News.count).to eq(0)
+        end
+
+        it "ends with a single draft" do
+          expect { perform_with_one_retry(IOError) }.to change(News, :count).by(1)
+        end
+
+        it "attaches the photo on the retry" do
+          perform_with_one_retry(IOError)
+          expect(News.sole.photos.count).to eq(1)
+        end
+
+        it "notifies the editors once, about the complete draft" do
+          perform_with_one_retry(IOError)
+          expect(NotifyEditorsAboutDraftService).to have_received(:call).with(News.sole).once
+        end
       end
     end
 
@@ -574,7 +649,13 @@ RSpec.describe ProcessTelegramWebhookJob do
         }
       end
 
-      before { described_class.new.perform({ "update_id" => 70, "message" => message }) }
+      # Nested contexts override this to stub Telegram before the original import.
+      def stub_telegram_downloads; end
+
+      before do
+        stub_telegram_downloads
+        described_class.new.perform({ "update_id" => 70, "message" => message })
+      end
 
       let(:draft) { News.sole }
 
@@ -603,6 +684,16 @@ RSpec.describe ProcessTelegramWebhookJob do
         allow(AutolinkPlayersInNewsService).to receive(:call)
         described_class.new.perform(edit)
         expect(AutolinkPlayersInNewsService).to have_received(:call).with(draft)
+      end
+
+      it "records a fixed-size digest of the imported draft, not its text" do
+        expect(draft.telegram_import_digest).to match(/\A\h{64}\z/)
+      end
+
+      it "rolls the edit back when a later step fails" do
+        allow(AutolinkPlayersInNewsService).to receive(:call).and_raise("autolink down")
+        expect { described_class.new.perform(edit) }.to raise_error("autolink down")
+        expect(draft.content.body.to_plain_text).to eq(long_text)
       end
 
       it "keeps the edited message key on the draft" do
@@ -662,16 +753,90 @@ RSpec.describe ProcessTelegramWebhookJob do
         end
       end
 
-      context "when the draft opened a thread while the window was on" do
-        before { News.sole.update!(telegram_thread_started_at: 1.hour.ago, telegram_thread_last_message_at: 1.hour.ago) }
+      context "when another message was folded into the draft" do
+        before { News.sole.update_column(:telegram_message_keys, [ "-100:9", "-100:10" ]) }
 
-        it "leaves the thread draft as it was" do
+        it "leaves the draft as it was" do
           described_class.new.perform(edit)
           expect(draft.content.body.to_plain_text).to eq(long_text)
         end
       end
 
-      context "when an earlier duplicate draft has the same key" do
+      context "when an editor has changed the body" do
+        before { News.sole.update!(content: "<p>Editor version</p>") }
+
+        it "keeps the editor's body" do
+          described_class.new.perform(edit)
+          expect(draft.content.body.to_plain_text).to eq("Editor version")
+        end
+
+        it "keeps the title" do
+          described_class.new.perform(edit)
+          expect(draft.title).to eq(long_text.truncate(255))
+        end
+      end
+
+      context "when an editor has changed only the title" do
+        before { News.sole.update!(title: "Editor title") }
+
+        it "keeps the editor's title" do
+          described_class.new.perform(edit)
+          expect(draft.title).to eq("Editor title")
+        end
+
+        it "keeps the body" do
+          described_class.new.perform(edit)
+          expect(draft.content.body.to_plain_text).to eq(long_text)
+        end
+      end
+
+      context "when the draft was imported before import digests existed" do
+        before { News.sole.update_column(:telegram_import_digest, nil) }
+
+        it "leaves the draft as it was" do
+          described_class.new.perform(edit)
+          expect(draft.content.body.to_plain_text).to eq(long_text)
+        end
+      end
+
+      context "when the message is edited twice" do
+        let(:second_edit) { { "update_id" => 74, "edited_message" => message.merge("text" => "Second " + "C" * 600) } }
+
+        it "applies the second edit too" do
+          described_class.new.perform(edit)
+          described_class.new.perform(second_edit)
+          expect(draft.content.body.to_plain_text).to start_with("Second")
+        end
+      end
+
+      context "when the player autolink rewrote the imported body" do
+        let_it_be(:player) { create(:player, name: "Кузнецов") }
+        let(:message) do
+          {
+            "message_id" => 9,
+            "text" => "Кузнецов " + long_text,
+            "from" => { "id" => 12345, "username" => "reporter", "first_name" => "Alex" },
+            "chat" => { "id" => -100 },
+            "date" => 1710000000
+          }
+        end
+
+        # let_it_be runs before every before hook, so the toggle is on for the import in the outer one.
+        let_it_be(:autolink_toggle) do
+          FeatureToggle.create!(key: "news_autolink_players", enabled: true, value: "", description: "autolink")
+        end
+
+        it "links the player in the imported body" do
+          expect(draft.content.body.to_html).to include("<a ")
+        end
+
+        it "still applies the edit" do
+          described_class.new.perform(edit)
+          expect(draft.content.body.to_plain_text).to start_with("Fixed")
+        end
+      end
+
+      context "when a later duplicate draft has the same key" do
         let!(:duplicate) do
           News.create!(title: "dup", content: "<p>dup</p>", author: user, status: :draft,
                        telegram_message_keys: [ "-100:9" ])
@@ -686,6 +851,54 @@ RSpec.describe ProcessTelegramWebhookJob do
         it "leaves the later duplicate as it was" do
           described_class.new.perform(edit)
           expect(duplicate.reload.content.body.to_plain_text).to eq("dup")
+        end
+      end
+
+      context "when the imported message had a photo" do
+        let(:message) do
+          {
+            "message_id" => 9,
+            "caption" => long_text,
+            "photo" => [ { "file_id" => "old_photo", "file_size" => 100, "width" => 10, "height" => 10 } ],
+            "from" => { "id" => 12345, "username" => "reporter", "first_name" => "Alex" },
+            "chat" => { "id" => -100 },
+            "date" => 1710000000
+          }
+        end
+        let(:edit) { { "update_id" => 76, "edited_message" => message.merge("caption" => edited_text) } }
+
+        def stub_telegram_downloads
+          allow(Telegram::DownloadFileService).to receive(:call) do
+            Telegram::DownloadFileService::SuccessResult.new(io: StringIO.new("img"), filename: "old.jpg", content_type: "image/jpeg")
+          end
+        end
+
+        it "rewrites the body from the edited caption" do
+          described_class.new.perform(edit)
+          expect(draft.content.body.to_plain_text).to start_with("Fixed")
+        end
+
+        it "keeps the photo in the gallery" do
+          described_class.new.perform(edit)
+          expect(draft.photos.map { |photo| photo.filename.to_s }).to eq([ "old.jpg" ])
+        end
+
+        context "when the edit replaces the photo" do
+          let(:edit) do
+            {
+              "update_id" => 77,
+              "edited_message" => message.merge(
+                "caption" => edited_text,
+                "photo" => [ { "file_id" => "new_photo", "file_size" => 100, "width" => 10, "height" => 10 } ]
+              )
+            }
+          end
+
+          it "keeps the old photo and does not download the new one" do
+            described_class.new.perform(edit)
+            expect(draft.photos.count).to eq(1)
+            expect(Telegram::DownloadFileService).not_to have_received(:call).with("new_photo")
+          end
         end
       end
 
@@ -899,6 +1112,58 @@ RSpec.describe ProcessTelegramWebhookJob do
         end
       end
 
+      context "when an imported message is edited" do
+        let(:photo) { [ { "file_id" => "big", "file_size" => 100, "width" => 10, "height" => 10 } ] }
+
+        before do
+          allow(Telegram::DownloadFileService).to receive(:call) do
+            Telegram::DownloadFileService::SuccessResult.new(io: StringIO.new("img"), filename: "p", content_type: "image/png")
+          end
+        end
+
+        context "when the thread holds only the opener" do
+          before { described_class.new.perform(payload_with(update_id: 1100, message_id: 41)) }
+
+          it "rewrites the opener from the edit" do
+            described_class.new.perform(payload_with(text: "Fixed " + "H" * 50, update_id: 1101, message_id: 41, edited: true))
+            expect(News.sole.content.body.to_plain_text).to eq("Fixed " + "H" * 50)
+          end
+        end
+
+        context "when the opener embedded a photo" do
+          before { described_class.new.perform(payload_with(update_id: 1102, message_id: 42, photo: photo)) }
+
+          it "embeds the photo after the opener's text" do
+            body = News.sole.content.body
+            expect(body.to_plain_text).to start_with(long_text)
+            expect(body.attachments.size).to eq(1)
+          end
+
+          it "stores the embedded photo under Telegram's file name and type" do
+            expect(ActiveStorage::Blob.last).to have_attributes(filename: ActiveStorage::Filename.new("p"), content_type: "image/png")
+          end
+
+          it "keeps the embedded photo next to the edited text" do
+            described_class.new.perform(payload_with(text: "Fixed " + "I" * 50, update_id: 1103, message_id: 42, photo: photo, edited: true))
+            body = News.sole.content.body
+            expect(body.to_plain_text).to start_with("Fixed")
+            expect(body.attachments.size).to eq(1)
+          end
+        end
+
+        context "when the edited message is one of several in an open thread" do
+          before do
+            described_class.new.perform(payload_with(update_id: 1104, message_id: 43))
+            described_class.new.perform(payload_with(text: "J" * 50, update_id: 1105, message_id: 44))
+          end
+
+          it "neither appends it again nor rewrites the thread" do
+            described_class.new.perform(payload_with(text: "K" * 50, update_id: 1106, message_id: 44, edited: true))
+            expect(News.sole.content.body.to_plain_text.delete("\n")).to eq(long_text + "J" * 50)
+          end
+        end
+      end
+
       context "when the most recent thread is past the sliding window" do
         let!(:stale_draft) do
           News.create!(
@@ -1069,6 +1334,31 @@ RSpec.describe ProcessTelegramWebhookJob do
         it "does not dispatch to ForceImportService" do
           described_class.new.perform(dm_payload)
           expect(Telegram::ForceImportService).not_to have_received(:call)
+        end
+      end
+
+      context "when the operator edits a link they already sent" do
+        let(:edited_dm) { { "update_id" => 5003, "edited_message" => dm_payload["message"] } }
+
+        context "when the edited DM is long enough to pass for news" do
+          let(:edited_dm) do
+            { "update_id" => 5004, "edited_message" => dm_payload["message"].merge("text" => long_text) }
+          end
+
+          it "neither imports it as news nor answers it" do
+            allow(Telegram::BotDmService).to receive(:call)
+            expect { described_class.new.perform(edited_dm) }.not_to change(News, :count)
+            expect(Telegram::BotDmService).not_to have_received(:call)
+          end
+        end
+
+        it "does not force-import again" do
+          described_class.new.perform(edited_dm)
+          expect(Telegram::ForceImportService).not_to have_received(:call)
+        end
+
+        it "does not create a draft" do
+          expect { described_class.new.perform(edited_dm) }.not_to change(News, :count)
         end
       end
 
