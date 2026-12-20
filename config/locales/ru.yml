@@ -597,6 +597,9 @@ ru:
         already_has_player: "У вас уже есть привязанный игрок."
         player_already_claimed: "Этот игрок уже привязан к другому аккаунту."
         claim_already_exists: "Заявка на этого игрока уже существует."
+    review:
+      errors:
+        player_already_claimed: "Игрок уже привязан к другому аккаунту. Эту заявку можно только отклонить."
   player_disputes:
     new:
       title: "На самом деле игрок %{player_name} — это я"

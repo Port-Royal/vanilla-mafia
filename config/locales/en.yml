@@ -1349,6 +1349,9 @@ en:
         already_has_player: "You already have a claimed player."
         player_already_claimed: "This player is already linked to another account."
         claim_already_exists: "A claim for this player already exists."
+    review:
+      errors:
+        player_already_claimed: "The player is already linked to another account. This claim can only be rejected."
   dispute_mailer:
     dispute_filed:
       subject: "Dispute filed for profile %{player_name}"
