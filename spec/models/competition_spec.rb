@@ -6,6 +6,43 @@ RSpec.describe Competition, type: :model do
     it { is_expected.to have_many(:children).class_name("Competition").with_foreign_key(:parent_id).dependent(:destroy) }
     it { is_expected.to have_many(:games).dependent(:restrict_with_error) }
     it { is_expected.to have_many(:videos).class_name("CompetitionVideo").dependent(:destroy).inverse_of(:competition) }
+    it { is_expected.to have_many(:news).dependent(:nullify) }
+    it { is_expected.to have_many(:player_awards).dependent(:restrict_with_error) }
+  end
+
+  describe '#destroy' do
+    let!(:competition) { create(:competition) }
+
+    context 'when a news article is linked to the competition' do
+      let!(:news) { create(:news, competition:) }
+
+      it 'destroys the competition' do
+        expect { competition.destroy }.to change(described_class, :count).by(-1)
+      end
+
+      it 'keeps the news article, unlinked' do
+        competition.destroy
+        expect(news.reload.competition_id).to be_nil
+      end
+    end
+
+    context 'when an award was given in the competition' do
+      let!(:player_award) { create(:player_award, competition:) }
+
+      it 'keeps the competition' do
+        expect(competition.destroy).to be(false)
+      end
+
+      it 'keeps the award' do
+        competition.destroy
+        expect(player_award.reload.competition_id).to eq(competition.id)
+      end
+
+      it 'explains why in Russian' do
+        competition.destroy
+        expect(competition.errors[:base]).to eq([ "Невозможно удалить запись, так как существуют зависимости: награды игроков" ])
+      end
+    end
   end
 
   describe '#videos' do

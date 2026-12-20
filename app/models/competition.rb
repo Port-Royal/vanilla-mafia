@@ -10,6 +10,10 @@ class Competition < ApplicationRecord
   belongs_to :parent, class_name: "Competition", optional: true
   has_many :children, class_name: "Competition", foreign_key: :parent_id, dependent: :destroy
   has_many :games, dependent: :restrict_with_error
+  # An award is tied to the competition it was won in (the hall of fame ranks it by that season), so a competition with
+  # awards stays until they are moved or removed. A news article stands on its own and only loses the link.
+  has_many :player_awards, dependent: :restrict_with_error
+  has_many :news, dependent: :nullify
   has_many :videos, -> { order(:position, :id) }, class_name: "CompetitionVideo", dependent: :destroy,
                                                   inverse_of: :competition
 

@@ -89,6 +89,7 @@ ru:
           round: "Раунд"
           group: "Группа"
           fun_session: "Покатушки"
+        player_awards: "Награды игроков"
       game:
         played_on: "Дата"
         season: "Сезон"
@@ -119,6 +120,9 @@ ru:
         seat: "Место"
         notes: "Примечания"
         status: "Статус"
+      role:
+        game_participations: "Участия в играх"
+        breakdown_seats: "Места в разборах"
       user:
         role: "Роль"
         roles:
