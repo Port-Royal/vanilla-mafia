@@ -1,3 +1,7 @@
+> **Historical document.** Kept as a record of how the project was bootstrapped from the PHP `chimafia` app in
+> early 2026. It does not describe the current code, domain model or setup: do not follow it. See the
+> [README](../../README.md) instead.
+
 # Vanilla Mafia: Ruby on Rails Rewrite — AI Agent Prompt
 
 ## Project Overview
