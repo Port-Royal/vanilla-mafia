@@ -44,8 +44,9 @@ bin/rails tailwindcss:build  # system specs check visibility through the built T
 bundle exec rspec
 ```
 
-SimpleCov runs with the suite and fails it below 85% coverage. `NO_COVERAGE=1` turns SimpleCov off, which a partial
-run needs.
+SimpleCov runs with the suite and fails it below 85% coverage (`spec/rails_helper.rb`). A partial run cannot meet
+the gate: `DISABLE_COVERAGE_GATE=1` keeps SimpleCov and its report but drops the 85% minimum, `NO_COVERAGE=1` does not
+load SimpleCov at all (needed for evilution).
 
 ### JavaScript
 
@@ -100,38 +101,51 @@ git push origin v0.1.0
 
 Pushing a `v*` tag runs CI first; if all checks pass, Kamal deploys to the production VPS.
 
-**Required GitHub Secrets:**
+**Secrets.** `.github/workflows/deploy.yml` reads 13 GitHub secrets. `SSH_PRIVATE_KEY` goes to the SSH agent; the other
+12 are passed to Kamal through `.kamal/secrets` (`REGISTRY_PASSWORD` under the name `KAMAL_REGISTRY_PASSWORD`), and
+the 10 listed under `env.secret` in `config/deploy.yml` are injected into the app container.
 
-| Secret | Description |
-|--------|-------------|
-| `SSH_PRIVATE_KEY` | Private key with access to the production VPS |
-| `DEPLOY_SERVER` | Production server IP address |
-| `RAILS_MASTER_KEY` | Contents of `config/master.key` |
-| `REGISTRY_PASSWORD` | Classic PAT with `write:packages` scope for ghcr.io |
-| `ADMIN_EMAIL` | Admin user email (used by `db:seed`) |
-| `ADMIN_PASSWORD` | Admin user password (used by `db:seed`, only on first run) |
-| `RESEND_API_KEY` | SMTP password for outgoing mail through Resend |
-| `SENTRY_DSN` | Sentry error reporting |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in through Devise |
-| `BETTER_STACK_SOURCE_TOKEN`, `BETTER_STACK_INGESTING_HOST` | Log shipping to Better Stack |
-| `APPLICATION_HOST` | Extra host name allowed by `config.hosts` |
+`.kamal/secrets` reads every one of them with `$(printenv VAR)`: a variable that is not set deploys as an empty value
+with no error. An empty `RESEND_API_KEY`, `SENTRY_DSN` or Google pair silently turns off mail, error reporting or
+Google sign-in.
 
-**Manual deploy** (from a local machine):
+| Secret | Needed | Description |
+|--------|--------|-------------|
+| `SSH_PRIVATE_KEY` | yes (CI only) | Private key with access to the production VPS |
+| `DEPLOY_SERVER` | yes | Production server IP address |
+| `RAILS_MASTER_KEY` | yes | Contents of `config/master.key` |
+| `REGISTRY_PASSWORD` | yes | Classic PAT with `write:packages` scope for ghcr.io |
+| `RESEND_API_KEY` | yes | SMTP password for outgoing mail through Resend |
+| `SENTRY_DSN` | yes | Sentry error reporting; empty disables it |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | yes | Google sign-in through Devise |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | first deploy | Admin user created by `db:seed`, which the `post-deploy` hook runs on every deploy; the seed skips the admin when either is empty, and never changes an existing admin's password |
+| `BETTER_STACK_SOURCE_TOKEN`, `BETTER_STACK_INGESTING_HOST` | no | Log shipping to Better Stack; off unless both are set (`config/initializers/logtail.rb`) |
+| `APPLICATION_HOST` | no | Extra host name allowed by `config.hosts`; skipped when empty |
+
+**Manual deploy** (from a local machine): export every required secret before `bin/kamal deploy`.
+`KAMAL_REGISTRY_PASSWORD` falls back to the `gh` CLI token (authenticated with `write:packages` scope) and
+`RAILS_MASTER_KEY` to `config/master.key`, so those two can stay unset when the fallback is available.
 
 ```bash
 export DEPLOY_SERVER=<server-ip>
+export RESEND_API_KEY=<resend-api-key>
+export SENTRY_DSN=<sentry-dsn>
+export GOOGLE_CLIENT_ID=<google-client-id>
+export GOOGLE_CLIENT_SECRET=<google-client-secret>
+# First deploy only: the admin user
 export ADMIN_EMAIL=admin@example.com
 export ADMIN_PASSWORD=<password>
+# Optional
+export BETTER_STACK_SOURCE_TOKEN=<token>
+export BETTER_STACK_INGESTING_HOST=<host>
+export APPLICATION_HOST=<host>
 bin/kamal deploy
 ```
-
-Requires `gh` CLI authenticated (with `write:packages` scope) and `config/master.key` present locally. The other
-secrets in `.kamal/secrets` are read from the environment as well; export the ones the deploy needs.
 
 Scripts that run on the production host itself, outside the containers, are described in [ops/README.md](ops/README.md).
 
 ## Historical documents
 
-`docs/archive/` keeps the documents from the project's bootstrap: the original rewrite prompt and the getting-started
-guide for the first agent swarm. They describe the old PHP app and a domain model that no longer exists; do not follow
-them.
+[`docs/archive/`](docs/archive/) keeps the documents from the project's bootstrap: the original rewrite prompt and the
+getting-started guide for the first agent swarm. They describe the old PHP app and a domain model that no longer
+exists; do not follow them.
