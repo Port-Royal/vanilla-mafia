@@ -11,20 +11,31 @@ RSpec.describe "config/ci.rb" do
     }
   end
 
+  # Env that only serves the GitHub runner: RUBOCOP_CACHE_ROOT points RuboCop's cache at the path actions/cache saves;
+  # locally RuboCop's default cache location works.
+  let(:runner_only_env) { %w[RUBOCOP_CACHE_ROOT] }
+
+  let(:workflow) { YAML.load_file(Rails.root.join(".github/workflows/ci.yml")) }
+
+  # Each run step with the env it sees on GitHub: workflow env, then job env, then step env.
   let(:workflow_steps) do
-    YAML.load_file(Rails.root.join(".github/workflows/ci.yml"))
-      .fetch("jobs").values
-      .flat_map { |job| job.fetch("steps") }
-      .select { |step| step.key?("run") }
+    workflow.fetch("jobs").values.flat_map do |job|
+      job_env = workflow.fetch("env", {}).merge(job.fetch("env", {}))
+      job.fetch("steps").select { |step| step.key?("run") }.map do |step|
+        { run: step["run"], env: job_env.merge(step.fetch("env", {})) }
+      end
+    end
   end
 
   let(:expected_commands) do
     workflow_steps.filter_map do |step|
-      command = local_forms.fetch(step["run"], step["run"])
+      command = local_forms.fetch(step[:run], step[:run])
       next unless command
 
-      env = step.fetch("env", {}).map { |name, value| "#{name}=#{value}" }
-      env.empty? ? command : "env #{env.join(" ")} #{command}"
+      # ${{ }} values exist only on GitHub (secrets, hashes); a local run cannot reproduce them.
+      env = step[:env].except(*runner_only_env).reject { |_name, value| value.to_s.include?("${{") }
+      assignments = env.map { |name, value| "#{name}=#{value}" }
+      assignments.empty? ? command : "env #{assignments.join(" ")} #{command}"
     end.uniq # jobs run on separate runners and repeat setup (db:test:prepare); one local run needs it once
   end
 
