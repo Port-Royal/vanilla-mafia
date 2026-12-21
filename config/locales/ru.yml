@@ -584,7 +584,7 @@ ru:
         alive: "Жив"
         killed_by_mafia: "Убит"
         voted_out: "Заголосован"
-        banned: "ППК"
+        banned: "Удалён"
     redesign:
       first_shoot: "ПУ"
       first_shoot_full: "первый убитый"

@@ -1212,7 +1212,7 @@ en:
         alive: "Alive"
         killed_by_mafia: "Killed"
         voted_out: "Voted out"
-        banned: "Banned"
+        banned: "Removed"
     redesign:
       first_shoot: "FK"
       first_shoot_full: "first killed"
