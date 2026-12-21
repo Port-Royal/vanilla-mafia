@@ -11,24 +11,26 @@ class AutolinkPlayersInNewsService
     @news = news
   end
 
+  # Mentions are synced even with the toggle off, so an edit still drops the
+  # mentions of players its text no longer links.
   def call
-    return unless FeatureToggle.enabled?(FEATURE_KEY)
-
-    original_html = @news.content.body.to_html
-    new_html, linked_ids = rewrite_html(original_html)
-    return if new_html == original_html
-
     ActiveRecord::Base.transaction do
-      @news.update!(content: new_html)
-      sync_mentions(linked_ids)
+      autolink if FeatureToggle.enabled?(FEATURE_KEY)
+      SyncNewsPlayerMentionsService.call(@news)
     end
   end
 
   private
 
+  def autolink
+    original_html = @news.content.body.to_html
+    new_html = rewrite_html(original_html)
+    @news.update!(content: new_html) unless new_html == original_html
+  end
+
   def rewrite_html(html)
     players = players_by_length_desc
-    return [ html, Set.new ] if players.empty?
+    return html if players.empty?
 
     fragment = Nokogiri::HTML.fragment(html)
     linked_ids = Set.new
@@ -38,16 +40,7 @@ class AutolinkPlayersInNewsService
 
       link_matches_in_node(node, players, linked_ids)
     end
-    [ fragment.to_html, linked_ids ]
-  end
-
-  def sync_mentions(player_ids)
-    player_ids.each do |player_id|
-      NewsPlayerMention.find_or_create_by!(news: @news, player_id: player_id)
-    rescue ActiveRecord::RecordInvalid
-      # A concurrent autolink run inserted this mention between our find and
-      # create. The uniqueness validation proves it exists — nothing to do.
-    end
+    fragment.to_html
   end
 
   def players_by_length_desc

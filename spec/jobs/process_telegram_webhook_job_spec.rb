@@ -834,6 +834,11 @@ RSpec.describe ProcessTelegramWebhookJob do
           described_class.new.perform(edit)
           expect(draft.content.body.to_plain_text).to start_with("Fixed")
         end
+
+        it "drops the mention of the player the edit no longer names" do
+          expect { described_class.new.perform(edit) }
+            .to change { draft.reload.mentioned_players.to_a }.from([ player ]).to([])
+        end
       end
 
       context "when a later duplicate draft has the same key" do
