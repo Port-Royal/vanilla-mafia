@@ -175,6 +175,18 @@ RSpec.describe "Judge::Protocols#autosave" do
           end
         end
 
+        # The competition may be deleted while the form is open.
+        context "when the write fails on a foreign key" do
+          before do
+            allow_any_instance_of(Game).to receive(:save).and_raise(ActiveRecord::InvalidForeignKey, "FOREIGN KEY constraint failed")
+            patch autosave_judge_protocol_path(game), params: { scope: "game", field: "competition_id", value: competition.id }, as: :json
+          end
+
+          it "answers with the inline error" do
+            expect([ response.status, response.parsed_body ]).to eq([ 422, { "success" => false, "errors" => [ I18n.t("game_protocols.stale_data") ] } ])
+          end
+        end
+
         it "rejects disallowed fields" do
           patch autosave_judge_protocol_path(game), params: {
             scope: "game", field: "id", value: "999"
@@ -229,6 +241,18 @@ RSpec.describe "Judge::Protocols#autosave" do
 
           expect(response).to have_http_status(:ok)
           expect(participation.reload.role_code).to eq("don")
+        end
+
+        # The game may be deleted while the form is open.
+        context "when seating a player fails on a foreign key" do
+          before do
+            allow_any_instance_of(GameParticipation).to receive(:save).and_raise(ActiveRecord::InvalidForeignKey, "FOREIGN KEY constraint failed")
+            patch autosave_judge_protocol_path(game), params: { scope: "participation", seat: 1, field: "player_name", value: "Тестовый" }, as: :json
+          end
+
+          it "answers with the inline error" do
+            expect([ response.status, response.parsed_body ]).to eq([ 422, { "success" => false, "errors" => [ I18n.t("game_protocols.stale_data") ] } ])
+          end
         end
 
         # An admin may remove a role while a judge has the form open.

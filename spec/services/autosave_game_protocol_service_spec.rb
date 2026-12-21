@@ -152,6 +152,27 @@ RSpec.describe AutosaveGameProtocolService do
         end
       end
 
+      # The competition may be deleted while the form is open.
+      context "when the write fails on a foreign key" do
+        let(:result) { described_class.call(game: game, scope: "game", field: "competition_id", value: competition.id) }
+
+        before do
+          allow_any_instance_of(Game).to receive(:save).and_raise(ActiveRecord::InvalidForeignKey, "FOREIGN KEY constraint failed")
+        end
+
+        it "asks the judge to reload" do
+          expect(result).to have_attributes(success: false, errors: [ I18n.t("game_protocols.stale_data") ])
+        end
+      end
+
+      context "when the write fails for another reason" do
+        before { allow_any_instance_of(Game).to receive(:save).and_raise(ArgumentError, "bug") }
+
+        it "lets the error through" do
+          expect { described_class.call(game: game, scope: "game", field: "judge", value: "Другой") }.to raise_error(ArgumentError, "bug")
+        end
+      end
+
       context "when value is invalid" do
         let(:result) { described_class.call(game: game, scope: "game", field: "result", value: "bad") }
 
@@ -234,6 +255,27 @@ RSpec.describe AutosaveGameProtocolService do
           )
 
           expect(result.success).to be true
+        end
+
+        # The game may be deleted while the form is open.
+        context "when the write fails on a foreign key" do
+          let(:result) { described_class.call(game: game, scope: "participation", field: "player_name", value: "Тестовый", seat: 1) }
+
+          before do
+            allow_any_instance_of(GameParticipation).to receive(:save).and_raise(ActiveRecord::InvalidForeignKey, "FOREIGN KEY constraint failed")
+          end
+
+          it "asks the judge to reload" do
+            expect(result).to have_attributes(success: false, errors: [ I18n.t("game_protocols.stale_data") ])
+          end
+        end
+
+        context "when the write fails for another reason" do
+          before { allow_any_instance_of(GameParticipation).to receive(:save).and_raise(ArgumentError, "bug") }
+
+          it "lets the error through" do
+            expect { described_class.call(game: game, scope: "participation", field: "player_name", value: "Тестовый", seat: 1) }.to raise_error(ArgumentError, "bug")
+          end
         end
       end
 
@@ -389,6 +431,20 @@ RSpec.describe AutosaveGameProtocolService do
 
             it "returns its errors" do
               expect([ result.success, result.errors ]).to eq([ false, [ "Минус может иметь значение большее или равное 0" ] ])
+            end
+
+            it "leaves the mark where it was" do
+              expect { result }.not_to change { other.reload.first_shoot }
+            end
+          end
+
+          context "when the write fails on a foreign key" do
+            before do
+              allow_any_instance_of(GameParticipation).to receive(:save).and_raise(ActiveRecord::InvalidForeignKey, "FOREIGN KEY constraint failed")
+            end
+
+            it "asks the judge to reload" do
+              expect(result).to have_attributes(success: false, errors: [ I18n.t("game_protocols.stale_data") ])
             end
 
             it "leaves the mark where it was" do
