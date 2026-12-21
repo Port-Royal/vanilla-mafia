@@ -82,6 +82,10 @@ npx stryker run --mutate app/javascript/path/to/file.js
 `bin/importmap audit`, RuboCop, `bin/rails seeds:validate`, the RSpec suite (system specs in a separate job, after
 the Tailwind build), `npm audit --audit-level=high` and `npm test`.
 
+`bin/ci` runs the same commands locally, one after another, and fails if any of them fails (`config/ci.rb`;
+`spec/config/ci_spec.rb` fails when the two drift apart). It needs Chrome for the system specs and the network for the
+audits, runs `npm ci --ignore-scripts` itself and only touches the test database.
+
 ## API
 
 The live judge protocol has a token-authenticated JSON API under `/api/v1` (`config/routes.rb`), used by the MafHost
