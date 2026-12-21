@@ -37,6 +37,11 @@ en:
       broadcast_style: "Broadcast style"
       competition_video: "Competition video"
       document: "Document"
+      player: "Player"
+      game: "Game"
+      game_participation: "Game participation"
+      award: "Award"
+      role: "Role"
       game_breakdown: "Game breakdown"
     attributes:
       broadcast_style:
@@ -73,8 +78,15 @@ en:
         body: "Text"
       game_participation:
         role_code: "Role"
+        plus: "Plus"
         minus: "Minus"
+        best_move: "Best move"
+        first_shoot: "First killed"
         best_move_seats: "Best move seats"
+        total: "Total"
+        seat: "Seat"
+        notes: "Notes"
+        status: "Status"
       game_breakdown:
         title: "Title"
         played_on: "Played on"
@@ -104,6 +116,10 @@ en:
       breakdown_phase:
         night_outcome: "Night outcome"
         killed_seat: "Killed"
+      player:
+        name: "Name"
+        comment: "Comment"
+        photo: "Photo"
       role:
         game_participations: "Game participations"
         breakdown_seats: "Breakdown seats"
@@ -125,6 +141,13 @@ en:
           fun_session: "Fun Session"
         player_awards: "Player awards"
       game:
+        played_on: "Date"
+        season: "Season"
+        series: "Series"
+        game_number: "Game number"
+        name: "Name"
+        result: "Result"
+        judge: "Judge"
         table_number: "Table number"
         games_total: "Total games"
         hide_roles: "Hide roles"
@@ -186,7 +209,6 @@ en:
       position_hint: "Order on the competition page. Leave blank to add the video last"
     document:
       slug_hint: "Lowercase Latin letters, digits and hyphens, e.g. league-rules. Leave blank to generate from the title"
-  hello: "Hello world"
   # The printable paper protocol. The sheet's labels are those of the club's paper blank.
   paper_protocols:
     link: "Paper protocol"
@@ -616,7 +638,10 @@ en:
     index:
       title: "News"
       empty: "No news yet."
+      edit: "Edit"
       read_more: "Read more"
+      loading: "Loading..."
+      load_error: "Failed to load. Scroll to try again."
     show:
       back: "← Back to news"
       linked_game: "Game %{game}"
@@ -648,6 +673,7 @@ en:
       title: "Edit article"
     show:
       back: "← Back to news"
+      created_at: "Created: %{date}"
       by_author: "Author: %{author}"
       linked_competition: "Competition: %{competition}"
       linked_game: "Game: %{game}"
@@ -658,8 +684,11 @@ en:
       delete: "Delete"
       delete_confirm: "Are you sure you want to delete this article?"
     form:
+      photos: "Photos"
+      add_photos: "Add photos"
       season: "Season"
       series: "Series"
+      published_at: "Publication date"
       submit_create: "Create"
       submit_update: "Save"
       submit_save_and_publish: "Save & Publish"
@@ -728,6 +757,16 @@ en:
         success: "Author updated."
       destroy:
         success: "Author removed from whitelist."
+  telegram:
+    force_import:
+      bad_link: "Could not parse the link. Example: https://t.me/c/.../123 +5"
+      disabled: "Force-import is disabled"
+      count_too_large: "The range limit is %{max}. Given: %{count}"
+      no_access: "The bot has no access to the source chat"
+      no_messages: "Could not fetch the messages"
+      no_author: "The message author is not linked to a user — the draft is created under your name, reassign it in the admin."
+      too_long: "The imported text is over the %{max}-character limit. Narrow the range."
+      success: "Draft #%{id} created (imported %{imported}/%{total}, %{skipped} skipped — another author)."
   podcast:
     episodes:
       index:

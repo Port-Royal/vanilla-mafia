@@ -85,6 +85,7 @@ token's user with the same rule as the web live protocol (`Judge::LiveProtocolBa
 
 | Method | Path | Purpose |
 |---|---|---|
+| GET | `/api/v1/me` | Check the token: the account and the device it is connected as |
 | GET | `/api/v1/games` | Games the host can lead: today and in progress, by table |
 | GET | `/api/v1/games/:slug` | Game details: seats, players, roles, status, result, writer, host state |
 | GET | `/api/v1/games/:slug/events` | The journal, ordered |
@@ -95,6 +96,32 @@ token's user with the same rule as the web live protocol (`Judge::LiveProtocolBa
 | PUT | `/api/v1/games/:slug/host_state` | Report phase and timer for the overlay |
 
 Write endpoints are the POST/DELETE on events, actions and writer, and the PUT on `host_state`.
+
+### GET /api/v1/me
+
+Who the token belongs to. MafHost calls it to connect a site and to check the connection (Port-Royal/MafHost#498,
+#499). It takes no parameters and changes nothing but the token's `last_used_at`.
+
+```json
+{
+  "user": { "name": "Mr. Wolf" },
+  "token": { "name": "Pixel 8 стол 1" }
+}
+```
+
+- `user.name`: the name of the user's claimed player, or the user's email when no player is claimed.
+- `token.name`: the name the judge gave the token (the device) in the profile.
+
+It answers with the rules of "Authentication and access", and with nothing else:
+
+- `200`: the token is valid and its user has access.
+- `401 unauthenticated` with `WWW-Authenticate: Bearer`: no `Authorization` header, a malformed one, an unknown or a
+  revoked token. A signed-in web session without a token is a 401 too. The client says "token rejected".
+- `404 not_found`: a valid token whose user lost the grant, or the `live_protocol` toggle is off. `last_used_at` is
+  still recorded. The client says "no access".
+
+Errors use the envelope, e.g. `{"error": {"code": "unauthenticated", "message": "Missing or invalid API token",
+"details": {}}}`; `details` is always empty here. Every answer is `Cache-Control: private, no-store`.
 
 ### GET /api/v1/games
 
@@ -659,7 +686,7 @@ Only the payloads they consume are fixed here: the `writer` object, the `host_st
 
 | Issue | What, per this spec |
 |---|---|
-| gh-1274 | Tokens, `Authorization: Bearer`, the 401/404 table, `last_used_at`. |
+| gh-1274 | Tokens, `Authorization: Bearer`, the 401/404 table, `last_used_at`, `GET /me`. |
 | gh-1275 | `GET /games`, `GET /games/:slug`, `GET /games/:slug/events` (with `rules_version`, `ETag`). |
 | gh-1276 | `POST /events`, `DELETE /actions/:id`, finishing through `game_finished`, `rules_version` checks, logic shared with the web controller, the deleted client id tombstones, the "Server prerequisites" validations and the 64-character limit. |
 | gh-1277 | Writer claim (implicit and explicit, released claims on record), take over, release, `writer_conflict` on every write endpoint that exists by then, the web writer id in `localStorage`, the judge-only channel, the read-only web page. |

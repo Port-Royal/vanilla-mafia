@@ -103,6 +103,11 @@ class User < ApplicationRecord
     has_grant?("subscriber")
   end
 
+  # Episodes pages and the private feed: subscriber or admin grant.
+  def podcast_access?
+    subscriber? || admin?
+  end
+
   def can_manage_protocols?
     admin? || judge?
   end
