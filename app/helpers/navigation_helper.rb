@@ -14,7 +14,7 @@ module NavigationHelper
   # Role-gated links for the signed-in menus, each shown only to the roles that may open it.
   def role_nav_items(user)
     items = []
-    items << nav_item(:podcast, podcast_episodes_path) if user.subscriber? || user.admin?
+    items << nav_item(:podcast, podcast_episodes_path) if user.podcast_access?
     items << nav_item(:protocols, judge_protocols_path) if user.can_manage_protocols?
     items << nav_item(:breakdowns, judge_breakdowns_path) if user.can_manage_protocols? && FeatureToggle.enabled?("game_breakdown")
     items << nav_item(:help, help_index_path) if user.can_view_help?
