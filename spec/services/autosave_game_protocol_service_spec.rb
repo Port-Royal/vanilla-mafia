@@ -438,6 +438,20 @@ RSpec.describe AutosaveGameProtocolService do
             end
           end
 
+          context "when the write fails on a foreign key" do
+            before do
+              allow_any_instance_of(GameParticipation).to receive(:save).and_raise(ActiveRecord::InvalidForeignKey, "FOREIGN KEY constraint failed")
+            end
+
+            it "asks the judge to reload" do
+              expect(result).to have_attributes(success: false, errors: [ I18n.t("game_protocols.stale_data") ])
+            end
+
+            it "leaves the mark where it was" do
+              expect { result }.not_to change { other.reload.first_shoot }
+            end
+          end
+
           context "when the seat is unmarked" do
             let(:value) { "0" }
 

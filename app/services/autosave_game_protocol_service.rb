@@ -122,10 +122,13 @@ class AutosaveGameProtocolService
     return Result.new(success: false, errors: [ I18n.t("game_protocols.first_shoot_from_journal") ]) if @game.journal_started?
 
     # A seat that fails to save rolls the other seats' marks back too.
+    result = nil
     ActiveRecord::Base.transaction do
       @game.game_participations.where.not(id: participation).update_all(first_shoot: false) if first_shoot?
-      save_participation(participation).tap { |result| raise ActiveRecord::Rollback unless result.success }
-    end || Result.new(success: false, errors: participation.errors.full_messages)
+      result = save_participation(participation)
+      raise ActiveRecord::Rollback unless result.success
+    end
+    result
   end
 
   def first_shoot?
