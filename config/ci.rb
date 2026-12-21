@@ -1,24 +1,21 @@
-# Run using bin/ci
+# Run using bin/ci. Mirrors .github/workflows/ci.yml, one step per workflow command; spec/config/ci_spec.rb keeps
+# the two in sync. Runner setup (apt-get libvips) is left to the local machine, the SARIF upload to GitHub.
+# The audits need the network: bundler-audit and npm audit fetch their advisory databases.
 
 CI.run do
-  step "Setup", "bin/setup --skip-server"
-
   step "Style: Ruby", "bin/rubocop"
+  step "Seeds: FeatureToggle keys", "bin/rails seeds:validate"
 
+  step "Security: Brakeman code analysis", "bin/brakeman --no-pager"
   step "Security: Gem audit", "bin/bundler-audit"
   step "Security: Importmap vulnerability audit", "bin/importmap audit"
-  step "Security: Brakeman code analysis", "bin/brakeman --quiet --no-pager --exit-on-warn --exit-on-error"
-  step "Tests: Rails", "bin/rails test"
-  step "Tests: Seeds", "env RAILS_ENV=test bin/rails db:seed:replant"
 
-  # Optional: Run system tests
-  # step "Tests: System", "bin/rails test:system"
+  step "JS: Install development dependencies", "npm ci --ignore-scripts"
+  step "JS: Dependency audit", "npm audit --audit-level=high"
+  step "JS: Tests", "npm test"
 
-  # Optional: set a green GitHub commit status to unblock PR merge.
-  # Requires the `gh` CLI and `gh extension install basecamp/gh-signoff`.
-  # if success?
-  #   step "Signoff: All systems go. Ready for merge and deploy.", "gh signoff"
-  # else
-  #   failure "Signoff: CI failed. Do not merge or deploy.", "Fix the issues and try again."
-  # end
+  step "Tests: Prepare database", "env RAILS_ENV=test bin/rails db:test:prepare"
+  step "Tests: RSpec", %(env RAILS_ENV=test bundle exec rspec --exclude-pattern "spec/system/**/*_spec.rb")
+  step "Tests: Build Tailwind CSS", "env RAILS_ENV=test bin/rails tailwindcss:build"
+  step "Tests: System", "env RAILS_ENV=test NO_COVERAGE=1 bundle exec rspec spec/system"
 end
