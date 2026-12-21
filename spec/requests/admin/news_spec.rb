@@ -241,6 +241,16 @@ RSpec.describe "Admin::News" do
         end
       end
 
+      context "when the body links a player" do
+        let_it_be(:linked) { create(:player, name: "Linked") }
+
+        it "mentions the linked player" do
+          post admin_news_index_path,
+               params: { news: { title: "Linked", content: %(<div><a href="/players/#{linked.slug}">Linked</a></div>) } }
+          expect(News.last.mentioned_players).to contain_exactly(linked)
+        end
+      end
+
       context "with a season competition (no stage selected)" do
         let_it_be(:season) { create(:competition, :season) }
         let_it_be(:stage) { create(:competition, :series, parent: season) }
@@ -600,6 +610,19 @@ RSpec.describe "Admin::News" do
           article.update!(published_at: 1.day.ago)
           patch admin_news_path(article), params: { news: { published_at: "" } }
           expect(article.reload.published_at).to be_nil
+        end
+      end
+
+      context "when the edit changes which players the body links" do
+        let_it_be(:dropped) { create(:player, name: "Dropped") }
+        let_it_be(:added) { create(:player, name: "Added") }
+
+        before { article.player_mentions.create!(player: dropped) }
+
+        it "mentions exactly the players the new body links" do
+          patch admin_news_path(article),
+                params: { news: { content: %(<div>Dropped left, <a href="/players/#{added.slug}">Added</a> stayed</div>) } }
+          expect(article.reload.mentioned_players).to contain_exactly(added)
         end
       end
 

@@ -30,6 +30,7 @@ class Admin::NewsController < ApplicationController
     authorize @news
 
     if @news.save
+      SyncNewsPlayerMentionsService.call(@news)
       redirect_to admin_news_index_path, notice: t("admin_news.create.success")
     else
       load_form_data
@@ -46,6 +47,7 @@ class Admin::NewsController < ApplicationController
     authorize @news
 
     if @news.update(news_params)
+      SyncNewsPlayerMentionsService.call(@news)
       @news.publish! if params[:publish].present? && @news.draft?
       redirect_to admin_news_path(@news), notice: t("admin_news.update.success")
     else

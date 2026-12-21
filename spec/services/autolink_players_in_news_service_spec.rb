@@ -241,13 +241,6 @@ RSpec.describe AutolinkPlayersInNewsService do
         expect(news.reload.player_mentions.where(player: alex).count).to eq(1)
       end
 
-      it "tolerates a RecordInvalid from a concurrent mention insert" do
-        news = build_news("<div>Alex scored a goal</div>")
-        allow(NewsPlayerMention).to receive(:find_or_create_by!)
-          .and_raise(ActiveRecord::RecordInvalid.new(NewsPlayerMention.new))
-        expect { described_class.call(news) }.not_to raise_error
-      end
-
       it "records only one mention per player even when the name appears multiple times" do
         news = build_news("<div>Alex passed to Alex again</div>")
         described_class.call(news)
@@ -264,6 +257,63 @@ RSpec.describe AutolinkPlayersInNewsService do
         FeatureToggle.find_by!(key: "news_autolink_players").update!(enabled: false)
         news = build_news("<div>Alex scored a goal</div>")
         expect { described_class.call(news) }.not_to change(NewsPlayerMention, :count)
+      end
+
+      it "rolls the rewrite back when the mentions cannot be synced" do
+        news = build_news("<div>Alex scored a goal</div>")
+        allow(SyncNewsPlayerMentionsService).to receive(:call).and_raise(ActiveRecord::RecordNotSaved)
+        expect { described_class.call(news) }.to raise_error(ActiveRecord::RecordNotSaved)
+        expect(news.reload.content.body.to_html).not_to include("<a ")
+      end
+
+      it "raises when the rewritten news cannot be saved" do
+        news = build_news("<div>Alex scored a goal</div>")
+        news.update_column(:title, "")
+        expect { described_class.call(news) }.to raise_error(ActiveRecord::RecordInvalid)
+      end
+
+      it "keeps the mention of a player linked before the run" do
+        news = build_news(%(<div><a href="/players/#{alex.slug}">Alex</a> passed to Иван</div>))
+        described_class.call(news)
+        expect(news.reload.mentioned_players).to contain_exactly(alex, ivan)
+      end
+
+      context "when the text is edited after a run" do
+        let(:news) { build_news("<div>Alex passed to Иван</div>") }
+
+        before do
+          described_class.call(news)
+          news.update!(content: edited_html)
+        end
+
+        context "when the edit drops one of the names" do
+          let(:edited_html) { "<div>Иван scored alone</div>" }
+
+          it "removes the mention of the player no longer named" do
+            described_class.call(news)
+            expect(news.reload.mentioned_players).to contain_exactly(ivan)
+          end
+        end
+
+        context "when the edit names no player" do
+          let(:edited_html) { "<div>Nobody relevant here</div>" }
+
+          it "removes every mention" do
+            described_class.call(news)
+            expect(news.reload.mentioned_players).to be_empty
+          end
+        end
+
+        context "when the feature toggle has been disabled since" do
+          let(:edited_html) { "<div>Иван scored alone</div>" }
+
+          before { FeatureToggle.find_by!(key: "news_autolink_players").update!(enabled: false) }
+
+          it "removes the mentions the text no longer links" do
+            described_class.call(news)
+            expect(news.reload.mentioned_players).to be_empty
+          end
+        end
       end
     end
   end
