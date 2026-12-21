@@ -77,6 +77,10 @@ The feature is for judges, as the rest of the MafHost API:
 - Token creation (`ApiTokensController#require_token_creation_access!`, `ProfilesController`) today needs
   `live_protocol_access?`. It becomes `live_protocol_access? || music_sync_access?`, so music can be turned on without
   the live protocol. A token is still one token: it reaches each API only while the user has that API's access.
+- **Background work follows the same rule.** Every music job (sync, removal and its sweeper, notifications, reminder)
+  skips a user without `music_sync_access?`: turning `music_sync` off pauses all calls to the services and all
+  FCM / Telegram messages, and a user who loses the grant stops costing quota. Their data stays; pending removals keep
+  their `next_attempt_at` and run when access returns. Job specs cover the skip.
 
 Everything is scoped to the token's user: a user sees only their own sources, playlists, tracks, changes and removals.
 Another user's data is `404`, the same as nothing.
@@ -165,6 +169,7 @@ tracks instead of announcing them all as new.
 | `last_synced_at` | datetime | last successful read and diff |
 | `last_read_failed_at` | datetime | |
 | `last_read_error` | string | error code of the last failed read |
+| `stale_notified_at` | datetime | when the user was told that sync keeps failing; cleared by the next successful read (gh-1443) |
 | `created_at`, `updated_at` | datetime | |
 
 Indexes: unique `[music_source_id, external_id]`; unique partial `[music_source_id] WHERE unfollowed_at IS NULL` (one
@@ -182,8 +187,8 @@ The stored copy of a playlist, one row per key, including the tracks that left i
 | `item_ids` | json, not null, default `[]` | the service's playlist item ids for this key (YouTube needs them to delete; several when duplicated); empty when gone |
 | `artist` | string, not null | see "Connectors" for how YouTube fills it |
 | `title` | string, not null | |
-| `duration_ms` | integer | `null` until known |
-| `isrc` | string(12) | |
+| `duration_ms` | integer | `null` until known; never overwritten by `null` |
+| `isrc` | string(12) | never overwritten by `null` |
 | `state` | string, not null | `present`, `unavailable`, `gone` (see "States") |
 | `state_changed_at` | datetime, not null | |
 | `first_seen_at` | datetime, not null | |
@@ -197,7 +202,7 @@ The change log and the clients' cursor. Append-only.
 
 | Column | Type | Notes |
 |---|---|---|
-| `id` | integer primary key | **the cursor**; `AUTOINCREMENT` (Rails' SQLite default), so never reused |
+| `id` | integer primary key | **the cursor**; `AUTOINCREMENT` (Rails' SQLite default), so never reused, and the highest id ever issued stays in `sqlite_sequence` after rows are deleted |
 | `user_id` | integer, not null | FK `users`, on delete cascade; denormalized so the cursor query reads one index |
 | `music_playlist_id` | integer, not null | FK `music_playlists`, on delete cascade |
 | `music_track_id` | integer, not null | FK `music_tracks`, on delete cascade |
@@ -219,7 +224,7 @@ A request of the app to take a track out of the playlist.
 | `client_id` | string(64), not null | the app's idempotency key |
 | `status` | string, not null, default `pending` | `pending`, `done`, `failed` |
 | `outcome` | string | for `done`: `removed`, `already_gone`; for `failed`: the error code |
-| `attempts` | integer, not null, default 0 | connector calls made |
+| `attempts` | integer, not null, default 0 | failed attempts that count towards the retry limit: `Transient` errors only (see "Execution") |
 | `next_attempt_at` | datetime | when `pending`; `null` while waiting for a reconnect |
 | `requested_at` | datetime | the app's time of the deletion, as sent; information only |
 | `completed_at` | datetime | |
@@ -270,7 +275,10 @@ Active Record encryption is not configured in the app yet. gh-1439 sets it up:
   (`config.active_record.encryption.*`), so specs run without the master key.
 - `MusicSource` declares `encrypts :access_token, :refresh_token` and `self.filter_attributes += [...]`, so the tokens
   never show in `inspect`, logs or Avo. Avo does not expose music tables in this epic.
-- The filter parameter list already masks `token`, so `fcm_token` and OAuth callback parameters are filtered in logs.
+- The filter parameter list already masks `token` (partial match), so `fcm_token` is filtered in logs. The OAuth
+  callback's `code` and `state` match no pattern today: gh-1439 adds an exact-name filter for them (a regex such as
+  `/\A(code|state)\z/`, so that `role_code` and the like stay readable). The code is short-lived and useless without
+  the client secret, but it is still a credential.
 
 ## States
 
@@ -288,7 +296,8 @@ needs_reconnect ──(the judge connects the same service again)──> active
   questions").
 - **Disconnect** revokes the refresh token at the service and deletes the source with its playlists, tracks, changes
   and removals (cascade). MafHost is not told: its library stays as it is, and its cursor simply sees no more changes
-  (ids are never reused).
+  (ids are never reused). A removal still queued in the app after the disconnect is answered `422 unknown_track`, even
+  when its `client_id` was sent before: the record is gone, and `unknown_track` ends the queue item all the same.
 
 ### Track
 
@@ -302,16 +311,25 @@ needs_reconnect ──(the judge connects the same service again)──> active
 | `unavailable` | key missing from a read | `gone` | `gone` / `playlist` |
 | `gone` | key in a read again, playable (re-add) | `present` | `added` / `playlist` |
 | `present`, `unavailable` | removal done (deleted at the service, or found already gone) | `gone` | `gone` / `removal` |
+| `present`, `unavailable` with a `pending` removal | key missing from a read | `gone` | `gone` / `removal`; the removal ends `done` / `removed` |
 
 Metadata (artist, title, duration, ISRC, `item_ids`) is refreshed on each read of a playable item without a change
-record. A not-playable item never overwrites known metadata (YouTube names it "Private video").
+record. A `null` duration or ISRC in a read never overwrites a stored value (the YouTube connector does not fetch
+durations it was told are known, see "Connectors"). A not-playable item never overwrites known metadata (YouTube names
+it "Private video").
+
+The row with a pending removal covers a removal that succeeded at the service but whose job died before its
+transaction committed: the next diff finds the key missing, and without that row the host would be asked "remove or
+keep" about their own removal.
 
 ### Removal
 
 ```
 pending ──(connector removed it, or it was already gone)──> done
 pending ──(permanent error, or retries exhausted)──> failed
-pending ──(transient error, rate limit, quota)──> pending (attempts + 1, next_attempt_at later)
+pending ──(transient error)──> pending (attempts + 1, next_attempt_at later)
+pending ──(rate limit, quota)──> pending (next_attempt_at later, attempts unchanged)
+pending ──(the diff finds the key gone)──> done (removed)
 pending ──(source needs_reconnect)──> pending (next_attempt_at null; resumes on reconnect)
 ```
 
@@ -320,25 +338,37 @@ pending ──(source needs_reconnect)──> pending (next_attempt_at null; res
 ## Diff
 
 `Music::SyncPlaylistsJob` runs every 20 minutes from `config/recurring.yml` (production) and enqueues
-`Music::SyncPlaylistJob` per followed playlist of an `active` source. One playlist is synced at a time, and never
-together with a removal of the same playlist: both jobs use `limits_concurrency to: 1, key: "music_playlist/<id>"`.
+`Music::SyncPlaylistJob` per followed playlist of an `active` source of a user with `music_sync_access?`. One
+playlist is synced at a time, and never together with a removal of the same playlist: both jobs declare
+`limits_concurrency to: 1, group: "MusicPlaylist", key: ->(…) { <the playlist> }`. The shared `group:` is required:
+Solid Queue builds the semaphore from group and key, and the group defaults to the job class name, so the same key
+alone would give each class its own semaphore. The `duration:` (default 3 minutes) must stay above the longest run of
+either job. A job spec proves the two block each other.
 
 `Music::PlaylistDiffService.call(playlist)`:
 
-1. Ask the connector for the whole playlist: `connector.read_playlist(playlist.external_id)` returns a `Snapshot` or
-   raises a `Music::Connector` error.
+1. Ask the connector for the whole playlist: `connector.read_playlist(playlist.external_id, known_durations:)`
+   returns a `Snapshot` or raises a `Music::Connector` error. `known_durations` is the set of `external_id`s whose
+   `duration_ms` is stored, so the connector never reads the database.
 2. **A failed read records nothing.** Any error: set `last_read_failed_at` and `last_read_error`, keep every track as
    it is, return. Then by error class:
    - `Revoked`: the source goes `needs_reconnect`.
    - `PlaylistNotFound`: the playlist goes `missing`; the next read that succeeds puts it back to `ok`.
    - `QuotaExceeded`, `RateLimited`, `Transient`: nothing more; the next scheduled run tries again.
-3. **An incomplete read is a failed read.** The connector raises `Transient` (code `incomplete_read`) when the items
-   it collected do not match the count the service announced, or a page token loops. An empty playlist that the
-   service reports as empty is a real, complete read.
+   - **Failing for long.** When reads have failed for 24 hours since `last_synced_at` (any error but `Revoked`, which
+     has its own notice) and `stale_notified_at` is empty, the user is told once (gh-1443) and `stale_notified_at` is
+     set; the next successful read clears it. `playlists` shows `last_read_error` and `last_read_failed_at` all the
+     time.
+3. **An incomplete read is a failed read.** A read is complete when the connector has followed the page tokens to the
+   end. A page token seen twice, or a page that fails, raises `Transient` (code `incomplete_read`). A count that
+   differs from the total the service announces is logged, never a failure: YouTube's `pageInfo.totalResults` counts
+   entries it does not list (gh-1440 checks this against real playlists). An empty playlist read to the end is a real,
+   complete read.
 4. In one transaction, apply the table under "States" to every key of the snapshot and to every stored `present` or
    `unavailable` track missing from it, and insert the `music_changes` rows. Within one run, `added` rows come in
-   playlist order, then `gone` rows in stored order.
-5. Set `title`, `last_synced_at`, clear `last_read_error`, set `state: ok`.
+   playlist order, then `gone` rows in stored order. A track missing from the read that has a `pending` removal is
+   recorded `gone` / `removal` and its removal is finished `done` / `removed` in the same transaction.
+5. Set `title`, `last_synced_at`, clear `last_read_error` and `stale_notified_at`, set `state: ok`.
 6. After commit, when the run recorded at least one change: enqueue the change notification (gh-1443).
 
 **First read of a followed playlist.** A playlist followed for the first time has no tracks, so its first read records
@@ -358,8 +388,11 @@ not a change (the key is still there).
 - On the wire it is an opaque decimal string (`"1842"`). Clients store and send it back, never compute with it.
 - **Retention.** Changes are kept for as long as their playlist exists. The volume is a few rows a week. The contract
   still reserves `410 cursor_expired` so a pruning job can be added later without a new API version.
-- `410 cursor_expired` is also the answer to a cursor greater than the user's highest change id ever issued (a
-  database restored from a backup, or a cursor of another user). The client then reads the snapshot again.
+- `410 cursor_expired` is also the answer to a cursor greater than the highest change id ever issued in the table,
+  read from `sqlite_sequence` (not `MAX(id)`, which drops when a disconnect deletes the newest rows). That catches a
+  database restored from a backup older than the client's cursor. The check is table-wide because ids are: a cursor
+  of another user, or one kept across a disconnect, is not detected and simply reads the user's later changes. The
+  client then reads the snapshot again.
 - Paging: `limit` 1..500, default 200, ordered by id. `next_cursor` is the id of the last change returned, or the
   `since` sent when there is none; `has_more` says whether to ask again right away.
 
@@ -388,7 +421,7 @@ module Music
     class Forbidden        < Error; end # the account may read but not edit the playlist (permanent for removals)
     class QuotaExceeded    < Error; attr_reader :retry_at; end    # daily quota used up; retry_at = next reset
     class RateLimited      < Error; attr_reader :retry_after; end # short-term limit, seconds
-    class Transient        < Error; end # network error, timeout, 5xx, incomplete read
+    class Transient        < Error; end # network error, timeout, 5xx, incomplete read (page token loop, failed page)
     class Unsupported      < Error; end # the service cannot do this (see capabilities)
 
     class Base
@@ -398,7 +431,9 @@ module Music
       def initialize(source) # a MusicSource; the connector refreshes and saves its access token itself
 
       def list_playlists                          # => [PlaylistRef], the account's own playlists, for the pick screen
-      def read_playlist(external_id)              # => Snapshot, or raises
+      # known_durations: external ids whose duration the site already has; the connector may skip fetching them
+      # and return duration_ms nil for them (the diff keeps the stored value)
+      def read_playlist(external_id, known_durations: Set.new) # => Snapshot, or raises
       def remove(playlist_external_id, track)     # track: MusicTrack (key, item_ids) => RemoveResult, or raises
     end
   end
@@ -407,15 +442,18 @@ end
 
 Contract every connector meets (shared examples in its spec, gh-1440):
 
-- `read_playlist` returns every item or raises; it never returns a partial list.
+- `read_playlist` returns every item or raises; it never returns a partial list. Complete means every page was read
+  to the end of the page tokens; a count announced by the service is not the test.
+- The connector never reads or writes music tables other than its source's token columns. What it needs from the
+  stored playlist comes in as arguments (`known_durations`, the track's `key` and `item_ids`).
 - Items are grouped by key; `item_ids` keeps every service item id of that key.
 - `remove` removes every occurrence of the key. An item that is already gone at the service is not an error: the result
   is `:already_gone` when nothing was removed, `:removed` when at least one item was.
 - `remove` on a service whose `capabilities.remove` is false raises `Unsupported`; callers check the capability first.
 - Token refresh happens inside the connector before a call when `access_token_expires_at` is within a minute, and once
   more after a `401`. A refused refresh (`invalid_grant`) raises `Revoked`.
-- HTTP goes through `Net::HTTP` with explicit open and read timeouts (5 s and 15 s), as the Telegram services do, so
-  WebMock covers every request in specs. No service SDK gem.
+- HTTP goes through `Net::HTTP` with explicit open and read timeouts (5 s and 15 s; `lib/scraper/base.rb` sets its
+  own the same way), so WebMock covers every request in specs. No service SDK gem.
 
 Capability flags:
 
@@ -429,8 +467,9 @@ Capability flags:
 
 - `list_playlists`: `playlists.list` with `mine=true`, 1 unit per page of 50.
 - `read_playlist`: `playlistItems.list` with `part=snippet,contentDetails,status`, `maxResults=50`, 1 unit per page;
-  compare the collected count with `pageInfo.totalResults`. Then `videos.list` (`part=contentDetails`, 50 ids per call,
-  1 unit) only for videos whose duration is not stored yet; ISO 8601 durations become milliseconds.
+  follow `nextPageToken` to the end; a mismatch with `pageInfo.totalResults` is only logged. Then `videos.list`
+  (`part=contentDetails`, 50 ids per call, 1 unit) only for videos not in `known_durations`; ISO 8601 durations
+  become milliseconds.
 - Key `youtube:<contentDetails.videoId>`; `item_ids` are the `playlistItem` ids.
 - Artist: `snippet.videoOwnerChannelTitle` with a trailing ` - Topic` dropped (the YouTube Music auto-generated
   channels); title: `snippet.title`. When the title has the form `Artist - Title` and the channel is not a Topic
@@ -502,6 +541,8 @@ The snapshot: what MafHost reads on first connection and after `410 cursor_expir
       "source": { "account_name": "Mr. Wolf", "state": "active", "can_remove": true },
       "state": "ok",
       "last_synced_at": "2026-12-21T17:40:02.118Z",
+      "last_read_error": null,
+      "last_read_failed_at": null,
       "tracks": [ { "key": "youtube:dQw4w9WgXcQ", "…": "track object" } ]
     }
   ]
@@ -509,8 +550,11 @@ The snapshot: what MafHost reads on first connection and after `410 cursor_expir
 ```
 
 - Followed playlists of the user's sources, any source state. A source with no followed playlist is absent.
-- `tracks`: `present` and `unavailable` tracks, in the order they were first seen. No paging: a playlist is hundreds
-  of tracks.
+- `tracks`: `present` and `unavailable` tracks, ordered by `first_seen_at, id` (tracks added in one run share
+  `first_seen_at`; they are inserted in playlist order, so `id` keeps it). No paging: a playlist is hundreds of
+  tracks.
+- `last_read_error` / `last_read_failed_at`: the last failed read, `null` once a read succeeds. With `last_synced_at`
+  they tell MafHost that the copy is getting old (see "Failing for long" under "Diff").
 - `cursor` and `tracks` are read in one transaction, so reading changes from `cursor` misses nothing and repeats
   nothing. `cursor` is `"0"` when the user has no changes.
 - `source.state: needs_reconnect` is what MafHost shows as "reconnect on the site"; the tracks are as of
@@ -573,7 +617,8 @@ Response `200`:
 - `keys`: an array of strings, at most 20,000 (`422 inventory_too_large`, `{limit: 20000}`). Every element must be a
   well-formed key (`422 inventory_invalid`, `{index, key}`, for the first bad one); nothing is stored then.
   Duplicates are dropped. Keys of services the user has not connected are stored as they are.
-- `missing`: `present` tracks of the followed playlists whose key is not in the set, in first-seen order. This is
+- `missing`: `present` tracks of the followed playlists whose key is not in the set, ordered by
+  `first_seen_at, id`. This is
   what the host still has to download. `unavailable` tracks are never missing (there is nothing to download).
 - The device row is created on the first call; `inventory_reported_at` is set on every call.
 - When to send: after an import, after a deletion in the library, and on start. A retry is harmless (same set, same
@@ -613,35 +658,44 @@ One removal per request: the app's outbound queue (T16.1.4) sends items one by o
 ```
 
 - **Idempotency.** `client_id` is unique per user. A known `client_id` is answered from the record before every check
-  but authentication and access (as `POST events` does in the MafHost API spec), so a retry after the source was disconnected, the track went
-  away or the feature was configured differently still gets `200`. The same `client_id` with another key is a client
+  but authentication and access (as `POST events` does in the MafHost API spec), so a retry after the track went
+  away or the playlist was unfollowed still gets `200`. A disconnect deletes the removals with the source, so a retry
+  after it is judged as new (`422 unknown_track`, see "States"). The same `client_id` with another key is a client
   bug; the server does not compare.
+- Two requests with the same `client_id` can race (a retry while the first is still running): both miss the lookup and
+  the second insert hits the unique index. The insert rescues `ActiveRecord::RecordNotUnique` and answers `200` with
+  the stored record, never 500.
 - A track of an unfollowed playlist is `unknown_track`: the site no longer follows it.
-- A track whose source is `needs_reconnect` is accepted (`202`) and waits; the removal shows `pending` with the source state
-  visible in `playlists`.
+- A track whose source is `needs_reconnect` is accepted (`202`) and waits; the removal shows `pending` with the
+  source state visible in `playlists`.
 - Two `client_id`s for the same key are two removals; the second one finds the track gone and ends
   `done` / `already_gone`.
 - Client guidance: a 2xx ends the queue item. `422 unknown_track` and `409 removal_not_supported` also end it: the app
   tells the host to remove the track by hand at the service. The app deletes the file from OneDrive itself, without
   waiting for the removal.
 
-**Execution.** `Music::RemoveTrackJob` (same `limits_concurrency` key as the sync of that playlist):
+**Execution.** `Music::RemoveTrackJob` (same `limits_concurrency` group and key as the sync of that playlist, see
+"Diff"):
 
-1. Load the removal; stop unless `pending` and `next_attempt_at` is due.
+1. Load the removal; stop unless `pending`, `next_attempt_at` is due and the user has `music_sync_access?`.
 2. Source `needs_reconnect`: set `next_attempt_at: null`, stop.
 3. Track already `gone`: `done` / `already_gone`.
-4. `connector.remove(playlist.external_id, track)`, `attempts + 1`.
+4. `connector.remove(playlist.external_id, track)`. `attempts` grows only on `Transient`; the other errors set
+   `next_attempt_at` without counting.
    - `RemoveResult`: in one transaction the track goes `gone` (`item_ids: []`), a `gone` / `removal` change is
      recorded, the removal goes `done` with the result's outcome.
    - `Revoked`: source `needs_reconnect`, removal stays `pending` with `next_attempt_at: null`.
-   - `QuotaExceeded`: `next_attempt_at = retry_at`; the attempt does not count towards the limit.
+   - `QuotaExceeded`: `next_attempt_at = retry_at`.
    - `RateLimited`: `next_attempt_at = now + retry_after`.
-   - `Transient`: backoff 1 min, 5 min, 30 min, 2 h, 6 h; after the 6th failed attempt `failed` / the error code.
+   - `Transient`: `attempts + 1`; backoff 1 min, 5 min, 30 min, 2 h, 6 h; at `attempts` 6 the removal is `failed` /
+     the error code.
+   - A removal that succeeded at the service but whose transaction never committed is finished by the next diff (see
+     "States").
    - `PlaylistNotFound`, `Forbidden`, `Unsupported`: `failed` / the error code at once.
 5. A `failed` removal sends the user a Telegram DM naming the track (gh-1443): it has to be removed by hand.
 
 `Music::RetryRemovalsJob` runs every 5 minutes from `config/recurring.yml` and enqueues `RemoveTrackJob` for pending
-removals whose `next_attempt_at` is due, so a lost job or a restart never strands a removal. Reconnecting a source sets
+removals whose `next_attempt_at` is due (users with `music_sync_access?` only), so a lost job or a restart never strands a removal. Reconnecting a source sets
 `next_attempt_at: now` on its waiting removals.
 
 The removal does not re-read the playlist before deleting: it uses the `item_ids` of the last diff (at most 20 minutes
@@ -701,8 +755,16 @@ Source needs reconnect:
   "android": { "priority": "normal", "collapse_key": "music_source", "ttl": "604800s" } } }
 ```
 
+Sync failing for 24 hours (see "Failing for long" under "Diff"):
+
+```json
+{ "message": { "token": "<fcm_token>", "data": { "type": "music_sync_failing", "service": "youtube", "error": "incomplete_read" },
+  "android": { "priority": "normal", "collapse_key": "music_sync_failing", "ttl": "604800s" } } }
+```
+
 The push is only a nudge: it carries counts, never track names, and the app reads `changes` / `playlists` itself.
-`added` / `gone` count the changes since the cursor of the last push to that device.
+`added` / `gone` count the changes of the diff run that sent the push, and `cursor` is the last change of that run.
+Pushes of earlier runs a device missed are not summed: the app reads everything from its own cursor anyway.
 
 **Answers from FCM.** `404 UNREGISTERED` or `400 INVALID_ARGUMENT` naming the token: drop the device's token, count the
 device as not reached. `429`, `5xx`, timeouts: retried by the job (1 min, 5 min), then not reached. `401` / `403`
@@ -716,6 +778,8 @@ device as not reached. `429`, `5xx`, timeouts: retried by the job (1 min, 5 min)
   `config/recurring.yml`; a device with a reported inventory and at least one missing track gets one push, and
   `last_reminded_at` stops a second one within 20 hours (a job retried or run twice).
 - **Reconnect**: once per transition to `needs_reconnect`.
+- **Sync failing**: once per failing episode (`music_playlists.stale_notified_at`).
+- Every notification job skips users without `music_sync_access?` (see "Access").
 
 ### Telegram fallback
 
@@ -728,9 +792,13 @@ be reached by FCM for that notification (no device, no token, or every send fail
   false. The help text for the feature says so.
 - Texts are Russian, from `ru.yml` (`music.notifications.*`): "В плейлисте «…»: 2 новых трека, 1 удалён", "Ждут
   загрузки: 3 трека", "YouTube отключился: переподключите на сайте", "Не удалось убрать из плейлиста «Artist — Title»:
-  удалите вручную".
-- Throttle: change DMs at most once per 6 hours per user, summing the changes since the last DM; reminder DMs once a
-  day as above; reconnect and failed-removal DMs once per event.
+  удалите вручную", "Плейлист «…» не обновляется сутки".
+- Frequency: a change DM per diff run with changes, counting that run's changes (as the push); reminder DMs once a day
+  as above; reconnect, sync-failing and failed-removal DMs once per event. No extra time throttle: changes come only
+  when the host edits the playlist, so at most three DMs an hour while they do, and none is ever held back and lost.
+- `BotDmService` uses `Net::HTTP.post_form` without explicit timeouts, so a hanging Telegram call waits for the
+  `Net::HTTP` defaults (60 s). That runs inside a background job, which is acceptable; gh-1443 may give the service
+  explicit timeouts, which would apply to the existing Telegram callers too.
 
 ## Setup runbook
 
@@ -797,11 +865,11 @@ The profile's API token block becomes visible to users with music access (see "A
 | Issue | What, per this spec |
 |---|---|
 | gh-1438 | This spec. |
-| gh-1439 | `music_sync` toggle and `User#music_sync_access?`; token creation open to music access; Active Record encryption setup; `music_sources`, `music_playlists`; Google OAuth connect (code flow, `access_type=offline`, `prompt=consent`, `state` checked against the session), token refresh, disconnect with revoke; `Music::Connector` base, registry, value objects, errors, and the YouTube `list_playlists` for the picker; the profile UI after mockup approval. |
+| gh-1439 | `music_sync` toggle and `User#music_sync_access?`; token creation open to music access; Active Record encryption setup; `music_sources`, `music_playlists`; Google OAuth connect (code flow, `access_type=offline`, `prompt=consent`, `state` checked against the session), the exact-name log filter for the callback's `code` and `state`, token refresh, disconnect with revoke; `Music::Connector` base, registry, value objects, errors, and the YouTube `list_playlists` for the picker; the profile UI after mockup approval. |
 | gh-1440 | `Music::Connector::Youtube#read_playlist` and `#remove`, YouTube error mapping, the shared connector examples, WebMock-recorded responses. |
-| gh-1441 | `music_tracks`, `music_changes`; `Music::PlaylistDiffService`; `Music::SyncPlaylistsJob` / `SyncPlaylistJob` every 20 minutes in `config/recurring.yml`; source `needs_reconnect` and playlist `missing` transitions. |
-| gh-1442 | `Api::V1::Music::BaseController`; `GET playlists`, `GET changes`, `PUT inventory`, `POST removals`, `GET removals/:client_id`; `music_removals`, `music_devices` (inventory columns), `music_library_entries`; `Music::RemoveTrackJob`, `Music::RetryRemovalsJob`. |
-| gh-1443 | `PUT` / `DELETE device`, the push columns of `music_devices`; the FCM sender (service account JWT, HTTP v1), payloads, token drop on `UNREGISTERED`; throttling; `Music::RemindMissingJob`; the Telegram fallback and the reconnect and failed-removal DMs. |
+| gh-1441 | `music_tracks`, `music_changes`; `Music::PlaylistDiffService` (keeps stored duration / ISRC, finishes pending removals of keys found gone); `Music::SyncPlaylistsJob` / `SyncPlaylistJob` every 20 minutes in `config/recurring.yml`, with the shared `MusicPlaylist` concurrency group and the access skip; source `needs_reconnect` and playlist `missing` transitions; `stale_notified_at` column. |
+| gh-1442 | `Api::V1::Music::BaseController`; `GET playlists`, `GET changes`, `PUT inventory`, `POST removals`, `GET removals/:client_id`; `music_removals`, `music_devices` (inventory columns), `music_library_entries`; `Music::RemoveTrackJob` (joining the `MusicPlaylist` concurrency group), `Music::RetryRemovalsJob`. |
+| gh-1443 | `PUT` / `DELETE device`, the push columns of `music_devices`; the FCM sender (service account JWT, HTTP v1), payloads, token drop on `UNREGISTERED`; throttling; `Music::RemindMissingJob`; the sync-failing notice; the Telegram fallback and the reconnect, sync-failing and failed-removal DMs. |
 | gh-1444 | `Music::Connector::Spotify` (later, only if the host moves to Spotify). |
 
 ## Testing
@@ -810,18 +878,24 @@ The profile's API token block becomes visible to users with music access (see "A
   encryption (the stored column is not the token), cascade and nullify on delete.
 - Connector: the shared examples (complete read or error, grouping duplicates, `already_gone`, `Unsupported` when the
   capability is off, refresh then `Revoked`) run against every connector; YouTube with recorded responses for paging,
-  a count mismatch, private and deleted videos, each error mapping and the quota reset time.
+  a count mismatch with `totalResults` (logged, read still complete), a page token loop (`incomplete_read`), private
+  and deleted videos, `known_durations` skipping `videos.list`, each error mapping and the quota reset time.
 - Diff: add, gone, re-add, unchanged playlist (no change rows), unavailable and back, duplicates, first read of a new
-  playlist, re-follow, failed read (nothing recorded, error stored), incomplete read, revoked source.
+  playlist, re-follow, failed read (nothing recorded, error stored), incomplete read, revoked source, a read without
+  duration keeps the stored one, a key gone while its removal is pending (`gone` / `removal`, removal `done`), the
+  24-hour failing notice sent once and cleared by a successful read, ordering by `first_seen_at, id`.
 - API, request specs: each row of the access rules (no token, revoked token, no grant, toggle off, another user's
-  data); cursor paging (`limit`, `has_more`, `next_cursor` echo), `410` for a cursor above the highest; snapshot and
-  cursor consistency; inventory replace, `missing`, limits and invalid keys; removal: new, retry with the same
-  `client_id` (also after a disconnect), already gone, unknown track, unfollowed playlist, not supported, invalid
-  `client_id`; device register, move between tokens, delete.
+  data); cursor paging (`limit`, `has_more`, `next_cursor` echo), `410` for a cursor above the highest id ever
+  issued, also after the newest rows were deleted; snapshot and cursor consistency; inventory replace, `missing`,
+  limits and invalid keys; removal: new, retry with the same `client_id`, the same `client_id` racing
+  (`RecordNotUnique` → `200`), `unknown_track` after a disconnect, already gone, unknown track, unfollowed playlist,
+  not supported, invalid `client_id`; device register, move between tokens, delete.
 - Jobs: removal success records the `gone` / `removal` change; each error path of the removal and its retry schedule;
-  quota does not count an attempt; reconnect resumes waiting removals; the sweeper picks only due removals.
-- Notifications: payloads, token drop, throttles, fallback when no device is reachable, no fallback without a
-  `TelegramAuthor`.
+  quota and rate limits do not count an attempt; reconnect resumes waiting removals; the sweeper picks only due
+  removals; a sync and a removal of the same playlist block each other; every job skips users without
+  `music_sync_access?`.
+- Notifications: payloads (counts of the run), token drop, throttles, fallback when no device is reachable (one DM
+  per run with changes), no fallback without a `TelegramAuthor`.
 - Evilution per project rules on the new models, services, jobs and controllers (`--spec` to the request specs for
   controllers).
 
@@ -839,12 +913,20 @@ The profile's API token block becomes visible to users with music access (see "A
   still good; asking "gone: remove or keep" for it would be noise. New items that are not playable are not recorded at
   all.
 - **A failed or incomplete read records nothing.** A transient error must never look like a mass deletion.
+  Completeness is "page tokens followed to the end", not a match with the announced total, which YouTube does not
+  keep. Rejected: failing on a count mismatch (a playlist with hidden entries would never sync again).
+- **One concurrency group for sync and removal of a playlist** (`group: "MusicPlaylist"`, key the playlist). Solid
+  Queue's semaphore is per group and key, and the group defaults to the class name. Rejected: per-class limits (a
+  removal could commit inside a diff and the diff would undo it).
 - **A removal records its own `gone` change** (`cause: removal`), so the app gets a confirmation through the same
-  cursor and the next diff has nothing to add.
+  cursor and the next diff has nothing to add. When the job dies after the service call, the next diff records the
+  same `gone` / `removal` because the removal is still pending.
 - **Snapshot endpoint `GET playlists`** besides `changes`, so a new install starts from the current state instead of
   replaying history, and so `410 cursor_expired` has a recovery.
 - **Cursor = `music_changes.id`**, opaque string on the wire, kept forever for now; `410` reserved for pruning and
-  restored databases.
+  restored databases, judged against the table-wide highest id ever issued (`sqlite_sequence`). Rejected: a per-user
+  high-water mark (a column to keep in step for a case, a cursor of another user, that cannot happen with one token
+  per user).
 - **Inventory per device (API token), full replacement.** The library lives on the phone; replacing the whole set
   avoids drift between add/remove deltas, and a few thousand keys are small. Rejected: per user (two devices would
   overwrite each other), deltas (a lost request leaves the sets apart forever).
@@ -860,7 +942,11 @@ The profile's API token block becomes visible to users with music access (see "A
   the existing `google_oauth2` strategy, and refresh and revoke need hand-written calls anyway.
 - **Secrets in Rails credentials**, not Kamal secrets.
 - **Data-only FCM messages with counts**, never track names: the app decides when to show them (games) and reads the
-  details through the API.
+  details through the API. Counts are those of the run that sends the push; no per-device cursor.
+- **Telegram fallback without a time throttle**: one DM per diff run with changes. Rejected: a 6-hour window (needs
+  stored state and a deferred flush job, else a batch inside the window is silently dropped).
+- **Jobs honour `music_sync_access?`.** The toggle is the kill switch for service calls and messages, not only for the
+  API.
 
 ## Open questions
 
@@ -879,7 +965,8 @@ The profile's API token block becomes visible to users with music access (see "A
    or should MafHost rely only on its own tags?
 6. **Reminder time.** One reminder a day at 12:00: confirm the hour, and whether it should skip days with a game
    (MafHost defers it anyway).
-7. **Telegram fallback throttle.** Six hours for change DMs: confirm.
+7. **Telegram fallback frequency.** One DM per diff run with changes (at most three an hour while the host edits the
+   playlist): confirm, or ask for a summarised window (needs a stored last-DM mark and a flush job).
 8. **Help page.** The epic has no help-page issue. Should the setup for the host (connect YouTube, start the bot for
    the fallback, the PC download step) get one, as gh-1279 did for the live protocol?
 9. **Another database.** The cursor relies on SQLite's single writer. If the app ever moves to a database with
