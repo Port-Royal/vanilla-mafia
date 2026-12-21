@@ -40,6 +40,8 @@ class AutosaveGameProtocolService
     else
       Result.new(success: false, errors: @game.errors.full_messages)
     end
+  rescue ActiveRecord::InvalidForeignKey
+    stale_data
   end
 
   # The stage select names the game's competition, as on a full protocol submit: the stage itself, or the parent
@@ -99,6 +101,8 @@ class AutosaveGameProtocolService
     else
       Result.new(success: false, errors: participation.errors.full_messages)
     end
+  rescue ActiveRecord::InvalidForeignKey
+    stale_data
   end
 
   def update_existing_participation
@@ -128,7 +132,6 @@ class AutosaveGameProtocolService
     ActiveModel::Type::Boolean.new.cast(@value)
   end
 
-  # The role check runs before the write, so a role removed in between still fails the foreign key.
   def save_participation(participation)
     participation.assign_attributes(@field => @value)
     if participation.save
@@ -137,6 +140,11 @@ class AutosaveGameProtocolService
       Result.new(success: false, errors: participation.errors.full_messages)
     end
   rescue ActiveRecord::InvalidForeignKey
+    stale_data
+  end
+
+  # Validations look the referenced rows up before the write, so a row deleted in between still fails the foreign key.
+  def stale_data
     Result.new(success: false, errors: [ I18n.t("game_protocols.stale_data") ])
   end
 end
