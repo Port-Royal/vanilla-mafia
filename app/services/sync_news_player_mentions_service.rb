@@ -16,7 +16,7 @@ class SyncNewsPlayerMentionsService
   def call
     player_ids = Player.where(slug: linked_slugs).ids
     NewsPlayerMention.where(news: @news).where.not(player_id: player_ids).delete_all
-    player_ids.each { |player_id| record_mention(player_id) }
+    record_mentions(player_ids)
   end
 
   private
@@ -28,10 +28,11 @@ class SyncNewsPlayerMentionsService
     Nokogiri::HTML.fragment(body.to_html).css("a[href]").filter_map { |anchor| anchor["href"][PLAYER_HREF, 1] }
   end
 
-  def record_mention(player_id)
-    NewsPlayerMention.find_or_create_by!(news: @news, player_id: player_id)
-  rescue ActiveRecord::RecordInvalid
-    # A concurrent run inserted this mention between our find and create. The
-    # uniqueness validation proves it exists — nothing to do.
+  # One statement for every linked player: insert_all skips the rows the
+  # (news_id, player_id) unique index already holds, whether an earlier sync
+  # or a concurrent run wrote them.
+  def record_mentions(player_ids)
+    rows = player_ids.map { |player_id| { news_id: @news.id, player_id: player_id } }
+    NewsPlayerMention.insert_all(rows)
   end
 end

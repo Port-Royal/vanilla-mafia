@@ -74,10 +74,13 @@ RSpec.describe SyncNewsPlayerMentionsService do
         expect(mentioned).to contain_exactly(ivan)
       end
 
-      it "keeps the row of a player still linked" do
-        kept = news.player_mentions.find_by!(player: ivan)
-        described_class.call(news)
-        expect(news.player_mentions.sole).to eq(kept)
+      context "when the row of a player still linked exists" do
+        let!(:kept) { news.player_mentions.find_by!(player: ivan) }
+
+        it "keeps that row" do
+          described_class.call(news)
+          expect(news.player_mentions.sole).to eq(kept)
+        end
       end
     end
 
@@ -113,26 +116,55 @@ RSpec.describe SyncNewsPlayerMentionsService do
       end
     end
 
-    context "when a concurrent run inserted the mention first" do
+    context "when a concurrent run inserts the mention just before this run does" do
       let(:html) { "<div>#{link(alex)}</div>" }
+      let(:concurrent_insert) do
+        inserted = false
+        lambda do |_name, _id, payload|
+          next if inserted || !payload[:sql].match?(/\AINSERT INTO "news_player_mentions"/i)
 
-      before do
-        allow(NewsPlayerMention).to receive(:find_or_create_by!)
-          .and_raise(ActiveRecord::RecordInvalid.new(NewsPlayerMention.new))
+          inserted = true
+          NewsPlayerMention.connection.execute(<<~SQL.squish)
+            INSERT INTO news_player_mentions (news_id, player_id, created_at, updated_at)
+            VALUES (#{news.id}, #{alex.id}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+          SQL
+        end
       end
 
-      it "does not raise" do
+      # Runs the insert when our INSERT starts, before the database sees it.
+      let(:start_hook) do
+        Struct.new(:callback) do
+          def start(name, id, payload) = callback.call(name, id, payload)
+          def finish(*) = nil
+        end.new(concurrent_insert)
+      end
+
+      before { news }
+
+      around do |example|
+        subscriber = ActiveSupport::Notifications.subscribe("sql.active_record", start_hook)
+        example.run
+      ensure
+        ActiveSupport::Notifications.unsubscribe(subscriber)
+      end
+
+      it "keeps the one mention without raising" do
         expect { described_class.call(news) }.not_to raise_error
+        expect(mentioned).to contain_exactly(alex)
       end
     end
 
-    context "when recording a mention fails for another reason" do
-      let(:html) { "<div>#{link(alex)}</div>" }
+    context "when several players are newly linked" do
+      include SqlQueries
 
-      before { allow(NewsPlayerMention).to receive(:find_or_create_by!).and_raise(ActiveRecord::RecordNotSaved) }
+      let_it_be(:boris) { create(:player, name: "Boris") }
 
-      it "lets the error through" do
-        expect { described_class.call(news) }.to raise_error(ActiveRecord::RecordNotSaved)
+      let(:html) { "<div>#{link(alex)} #{link(ivan)} #{link(boris)}</div>" }
+      let(:single_link) { create(:news, content: "<div>#{link(alex)}</div>") }
+      let(:queries_for) { ->(item) { queries_during { described_class.call(item) }.size } }
+
+      it "runs as many queries as for a single player" do
+        expect(queries_for.call(news)).to eq(queries_for.call(single_link))
       end
     end
   end
