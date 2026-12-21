@@ -90,6 +90,36 @@ describe("TableOverlayController", () => {
     })
   })
 
+  describe("subscription marker", () => {
+    beforeEach(async () => { await mount("7") })
+
+    it("is absent until the subscription is confirmed", () => {
+      expect(document.getElementById("table-overlay").hasAttribute("data-subscribed")).toBe(false)
+    })
+
+    it("is set once the subscription is confirmed", () => {
+      cable.callbacks.connected()
+
+      expect(document.getElementById("table-overlay").dataset.subscribed).toBe("true")
+    })
+
+    it("is cleared when the connection drops", () => {
+      cable.callbacks.connected()
+      cable.callbacks.disconnected()
+
+      expect(document.getElementById("table-overlay").hasAttribute("data-subscribed")).toBe(false)
+    })
+
+    it("is cleared when the controller disconnects", async () => {
+      const element = document.getElementById("table-overlay")
+      cable.callbacks.connected()
+      element.removeAttribute("data-controller")
+      await Promise.resolve()
+
+      expect(element.hasAttribute("data-subscribed")).toBe(false)
+    })
+  })
+
   describe("when the subscription is restored after a lost connection", () => {
     beforeEach(async () => { await mount("7") })
 
