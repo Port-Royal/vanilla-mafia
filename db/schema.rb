@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_20_130000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_21_100100) do
   create_table "action_text_rich_texts", force: :cascade do |t|
     t.text "body"
     t.datetime "created_at", null: false
@@ -447,6 +447,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_130000) do
   create_table "player_claims", force: :cascade do |t|
     t.datetime "created_at", null: false
     t.boolean "dispute", default: false, null: false
+    t.integer "disputed_user_id"
     t.text "evidence"
     t.integer "player_id", null: false
     t.text "rejection_reason"
@@ -455,6 +456,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_130000) do
     t.string "status", default: "pending", null: false
     t.datetime "updated_at", null: false
     t.integer "user_id", null: false
+    t.index ["disputed_user_id"], name: "index_player_claims_on_disputed_user_id"
     t.index ["player_id"], name: "index_player_claims_on_player_id"
     t.index ["reviewed_by_id"], name: "index_player_claims_on_reviewed_by_id"
     t.index ["status"], name: "index_player_claims_on_status"
@@ -629,6 +631,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_130000) do
   add_foreign_key "player_awards", "players"
   add_foreign_key "player_claims", "players"
   add_foreign_key "player_claims", "users"
+  add_foreign_key "player_claims", "users", column: "disputed_user_id"
   add_foreign_key "player_claims", "users", column: "reviewed_by_id"
   add_foreign_key "playlist_episodes", "episodes"
   add_foreign_key "playlist_episodes", "playlists"

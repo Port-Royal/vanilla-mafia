@@ -1359,6 +1359,7 @@ en:
     review:
       errors:
         player_already_claimed: "The player is already linked to another account. This claim can only be rejected."
+        holder_changed: "The player has moved to another account since the dispute was filed. This dispute can only be rejected."
   dispute_mailer:
     dispute_filed:
       subject: "Dispute filed for profile %{player_name}"

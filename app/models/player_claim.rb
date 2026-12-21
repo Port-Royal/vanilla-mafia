@@ -4,6 +4,8 @@ class PlayerClaim < ApplicationRecord
   belongs_to :user
   belongs_to :player
   belongs_to :reviewed_by, class_name: "User", optional: true
+  # The user who held the player when the dispute was filed; approval may take the player from them only.
+  belongs_to :disputed_user, class_name: "User", optional: true
 
   SELFIE_CONTENT_TYPES = %w[image/jpeg image/png image/webp].freeze
   DOCUMENT_CONTENT_TYPES = %w[image/jpeg image/png image/webp application/pdf].freeze

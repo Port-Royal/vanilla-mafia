@@ -7,6 +7,7 @@ FactoryBot.define do
     trait :dispute do
       dispute { true }
       evidence { "This is my profile." }
+      disputed_user { player.user }
     end
   end
 end

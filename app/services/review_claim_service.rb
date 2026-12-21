@@ -32,16 +32,24 @@ class ReviewClaimService
 
       user = claim.user
       user.lock!
+      current_owner = User.find_by(player_id: claim.player_id)
+      current_owner.lock! if current_owner
       player = claim.player
       player.lock!
 
       raise ArgumentError, "user already linked to a different player" if user.player_id.present? && user.player_id != claim.player_id
 
-      current_owner = User.find_by(player_id: player.id)
+      # A dispute is evidence against the user who held the player when it was filed. If the player has moved on since
+      # (another dispute was approved first, or it changed hands), approving would take it from someone the dispute
+      # never named. Like a stale plain claim, the dispute stays pending for the admin to reject with a reason.
+      if current_owner && current_owner.id != claim.disputed_user_id
+        raise ArgumentError, I18n.t("player_claims.review.errors.holder_changed")
+      end
+
       if current_owner
         current_owner.update!(player: nil)
 
-        original_claim = PlayerClaim.find_by(user: current_owner, player: player, status: "approved", dispute: false)
+        original_claim = PlayerClaim.find_by(user: current_owner, player: player, status: "approved")
         original_claim&.update!(status: "rejected", reviewed_by: admin, reviewed_at: Time.current, rejection_reason: "Superseded by approved dispute")
       end
 

@@ -13,6 +13,7 @@ RSpec.describe User, type: :model do
     it { is_expected.to have_many(:playback_positions).dependent(:delete_all) }
     it { is_expected.to have_many(:telegram_authors).dependent(:destroy) }
     it { is_expected.to have_many(:reviewed_player_claims).class_name("PlayerClaim").with_foreign_key(:reviewed_by_id).inverse_of(:reviewed_by).dependent(:nullify) }
+    it { is_expected.to have_many(:disputed_player_claims).class_name("PlayerClaim").with_foreign_key(:disputed_user_id).inverse_of(:disputed_user).dependent(:nullify) }
     it { is_expected.to have_many(:announcement_dismissals).dependent(:destroy) }
     it { is_expected.to have_one(:podcast_feed_token).dependent(:destroy) }
 

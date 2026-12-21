@@ -50,6 +50,7 @@ class DisputePlayerService
         player: @player,
         status: "pending",
         dispute: true,
+        disputed_user: @player.user,
         evidence: @evidence
       )
     end
