@@ -366,6 +366,32 @@ RSpec.describe User, type: :model do
     end
   end
 
+  describe "#podcast_access?" do
+    context "when user has subscriber grant" do
+      let(:user) { create(:user, :subscriber) }
+
+      it "returns true" do
+        expect(user.podcast_access?).to be true
+      end
+    end
+
+    context "when user has admin grant" do
+      let(:user) { create(:user, :admin) }
+
+      it "returns true" do
+        expect(user.podcast_access?).to be true
+      end
+    end
+
+    context "when user has neither subscriber nor admin grant" do
+      let(:user) { create(:user, :judge) }
+
+      it "returns false" do
+        expect(user.podcast_access?).to be false
+      end
+    end
+  end
+
   describe "#can_manage_protocols?" do
     let(:user) { create(:user) }
 

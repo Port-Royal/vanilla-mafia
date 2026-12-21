@@ -37,11 +37,66 @@ RSpec.describe "Podcast::Feed" do
     end
 
     context "when token is revoked" do
-      let(:revoked_token) { create(:podcast_feed_token, revoked_at: 1.day.ago) }
+      let(:revoked_token) { create(:podcast_feed_token, user: create(:user, :subscriber), revoked_at: 1.day.ago) }
 
       it "returns unauthorized" do
         get "/podcast/feed.rss?token=#{revoked_token.token}"
         expect(response).to have_http_status(:unauthorized)
+      end
+    end
+
+    context "when the token owner is an admin without a subscriber grant" do
+      let_it_be(:admin) { create(:user, :admin) }
+      let_it_be(:admin_token) { create(:podcast_feed_token, user: admin) }
+
+      it "returns ok" do
+        get "/podcast/feed.rss?token=#{admin_token.token}"
+        expect(response).to have_http_status(:ok)
+      end
+    end
+
+    context "when the token owner has neither a subscriber nor an admin grant" do
+      let(:owner) { create(:user, :subscriber) }
+      let(:owner_token) { create(:podcast_feed_token, user: owner) }
+      let(:subscriber_grant) { Grant.find_by!(code: "subscriber") }
+      let(:judge_grant) { Grant.find_or_create_by!(code: "judge") }
+
+      context "when an admin changed the subscriber grant to another grant" do
+        before { UserGrant.find_by!(user: owner, grant: subscriber_grant).update!(grant: judge_grant) }
+
+        it "returns unauthorized" do
+          get "/podcast/feed.rss?token=#{owner_token.token}"
+          expect(response).to have_http_status(:unauthorized)
+        end
+      end
+
+      context "when the grants were reassigned without callbacks" do
+        before { owner_token.user.grants = [ judge_grant ] }
+
+        it "returns unauthorized" do
+          get "/podcast/feed.rss?token=#{owner_token.token}"
+          expect(response).to have_http_status(:unauthorized)
+        end
+      end
+
+      context "when the subscriber grant was deleted from the association" do
+        before { owner_token.user.grants.delete(subscriber_grant) }
+
+        it "returns unauthorized" do
+          get "/podcast/feed.rss?token=#{owner_token.token}"
+          expect(response).to have_http_status(:unauthorized)
+        end
+      end
+
+      context "when an admin without a subscriber grant lost the admin grant" do
+        let(:owner) { create(:user, :admin) }
+
+        before { owner_token.user.grants.delete(Grant.find_by!(code: "admin")) }
+
+        it "returns unauthorized" do
+          get "/podcast/feed.rss?token=#{owner_token.token}"
+          expect(response).to have_http_status(:unauthorized)
+        end
       end
     end
 

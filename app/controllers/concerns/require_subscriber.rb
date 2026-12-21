@@ -9,6 +9,6 @@ module RequireSubscriber
   private
 
   def require_subscriber_grant
-    head :not_found unless current_user.subscriber? || current_user.admin?
+    head :not_found unless current_user.podcast_access?
   end
 end
