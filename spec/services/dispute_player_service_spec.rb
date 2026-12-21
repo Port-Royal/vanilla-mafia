@@ -98,6 +98,14 @@ RSpec.describe DisputePlayerService do
         expect(result.error).to be_nil
       end
 
+      context "when the dispute is filed" do
+        subject(:result) { described_class.call(user: user, player: player, evidence: evidence) }
+
+        it "records the holder the dispute is filed against" do
+          expect(result.claim.reload.disputed_user).to eq(owner)
+        end
+      end
+
       it "enqueues a DisputeMailer.dispute_filed email" do
         expect { described_class.call(user: user, player: player, evidence: evidence) }
           .to have_enqueued_mail(DisputeMailer, :dispute_filed)

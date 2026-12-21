@@ -9,6 +9,7 @@ class Avo::Resources::PlayerClaim < Avo::BaseResource
     field :status, as: :badge, map: { pending: :warning, approved: :success, rejected: :danger }
     field :dispute, as: :boolean
     field :evidence, as: :textarea, visible: -> { resource.record.dispute? }
+    field :disputed_user, as: :belongs_to, name: "Disputed holder", readonly: true, visible: -> { resource.record.dispute? }
     field :rejection_reason, as: :text
     field :reviewed_by, as: :belongs_to, name: "Reviewed by"
     field :reviewed_at, as: :date_time

@@ -12,6 +12,8 @@ class User < ApplicationRecord
   has_many :player_claims, dependent: :destroy
   has_many :reviewed_player_claims, class_name: "PlayerClaim", foreign_key: :reviewed_by_id, inverse_of: :reviewed_by,
                                     dependent: :nullify
+  has_many :disputed_player_claims, class_name: "PlayerClaim", foreign_key: :disputed_user_id, inverse_of: :disputed_user,
+                                    dependent: :nullify
   has_many :news, foreign_key: :author_id, inverse_of: :author, dependent: :nullify
   has_many :game_breakdowns, foreign_key: :author_id, inverse_of: :author, dependent: :nullify
   has_many :playback_positions, dependent: :delete_all

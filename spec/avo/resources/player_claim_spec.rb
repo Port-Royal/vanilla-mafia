@@ -17,5 +17,9 @@ RSpec.describe Avo::Resources::PlayerClaim do
     it "does not include updated_at" do
       expect(resource.items.map(&:id)).not_to include(:updated_at)
     end
+
+    it "includes the disputed holder" do
+      expect(resource.items.map(&:id)).to include(:disputed_user)
+    end
   end
 end

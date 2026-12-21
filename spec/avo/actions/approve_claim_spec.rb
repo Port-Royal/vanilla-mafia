@@ -98,6 +98,30 @@ RSpec.describe Avo::Actions::ApproveClaim do
       end
     end
 
+    context "when the disputed player has moved to another user since the dispute was filed" do
+      let(:player) { create(:player) }
+      let!(:owner) { create(:user, player: player) }
+      let(:claim) { create(:player_claim, :dispute, player: player, status: "pending") }
+      let(:new_holder) { create(:user) }
+
+      before do
+        claim
+        owner.update!(player: nil)
+        new_holder.update!(player: player)
+        action.handle(records: [ claim ])
+      end
+
+      it "shows the translated error" do
+        expect(messages).to contain_exactly(
+          hash_including(type: :error, body: I18n.t("player_claims.review.errors.holder_changed"))
+        )
+      end
+
+      it "leaves the player with the new holder" do
+        expect(new_holder.reload.player_id).to eq(player.id)
+      end
+    end
+
     context "when the service fails with something other than a refusal" do
       let(:claim) { create(:player_claim, status: "pending") }
 

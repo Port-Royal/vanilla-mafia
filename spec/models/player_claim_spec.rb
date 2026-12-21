@@ -5,6 +5,7 @@ RSpec.describe PlayerClaim, type: :model do
     it { is_expected.to belong_to(:user) }
     it { is_expected.to belong_to(:player) }
     it { is_expected.to belong_to(:reviewed_by).class_name("User").optional }
+    it { is_expected.to belong_to(:disputed_user).class_name("User").optional }
   end
 
   describe 'validations' do
