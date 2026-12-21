@@ -1,7 +1,8 @@
 require "rails_helper"
 
-# The test cable adapter never reaches the browser, so the spec hands the announcement straight to
-# the table overlay controller, exactly as TableOverlayChannel would deliver it.
+# The test cable adapter delivers in process like the async one, so the page hears TableOverlayChannel for real:
+# a game created at the table is announced by the game itself. An announcement made before the page has
+# subscribed is lost, hence the wait for data-subscribed.
 RSpec.describe "Table overlay switching games" do
   let_it_be(:first) { create(:game, table_number: 2, played_on: Date.current, judge: "Первый", created_at: 1.hour.ago) }
 
@@ -11,16 +12,11 @@ RSpec.describe "Table overlay switching games" do
 
   before do
     visit table_overlay_path(number: 2)
-    expect(page).to have_css("#overlay-judge", text: "Первый")
-    page.document.synchronize do
-      raise Capybara::ExpectationNotMet, "table overlay controller is not connected" unless page.evaluate_script("!!#{controller_js}")
-    end
+    expect(page).to have_css("#table-overlay[data-subscribed] #overlay-judge", text: "Первый")
   end
 
   context "when the next game at the table starts" do
-    let!(:second) { create(:game, table_number: 2, played_on: Date.current, judge: "Второй") }
-
-    before { page.execute_script("#{controller_js}.received(arguments[0])", { game_id: second.id }) }
+    before { create(:game, table_number: 2, played_on: Date.current, judge: "Второй") }
 
     it "reloads onto the new game" do
       expect(page).to have_css("#overlay-judge", text: "Второй")
