@@ -1,0 +1,13 @@
+{
+  "error": {
+    "code": 403,
+    "message": "The request is not properly authorized to delete the specified playlist item.",
+    "errors": [
+      {
+        "message": "The request is not properly authorized to delete the specified playlist item.",
+        "domain": "youtube.playlistItem",
+        "reason": "forbidden"
+      }
+    ]
+  }
+}

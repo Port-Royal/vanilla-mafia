@@ -1,0 +1,89 @@
+{
+  "kind": "youtube#playlistItemListResponse",
+  "etag": "Jr5nXd3zS9oU2wC7lE4tG0hK1mB",
+  "prevPageToken": "EAEaBlBUOkNBTQ",
+  "items": [
+    {
+      "kind": "youtube#playlistItem",
+      "etag": "pL4aY2bZ3cX4dW5eV6fU7gT8hS9",
+      "id": "UExtYWZpYS4wNA",
+      "snippet": {
+        "publishedAt": "2026-10-06T17:44:09Z",
+        "channelId": "UCownerChannel0000000001",
+        "title": "Deleted video",
+        "description": "This video is unavailable.",
+        "channelTitle": "Ведущий Иван",
+        "playlistId": "PLmafiaEvening",
+        "position": 3,
+        "resourceId": {
+          "kind": "youtube#video",
+          "videoId": "dElEtEd0001"
+        }
+      },
+      "contentDetails": {
+        "videoId": "dElEtEd0001"
+      },
+      "status": {
+        "privacyStatus": "privacyStatusUnspecified"
+      }
+    },
+    {
+      "kind": "youtube#playlistItem",
+      "etag": "pL5aY2bZ3cX4dW5eV6fU7gT8hS9",
+      "id": "UExtYWZpYS4wNQ",
+      "snippet": {
+        "publishedAt": "2026-11-12T19:03:51Z",
+        "channelId": "UCownerChannel0000000001",
+        "title": "Smooth Criminal",
+        "description": "Provided to YouTube by Epic",
+        "channelTitle": "Ведущий Иван",
+        "playlistId": "PLmafiaEvening",
+        "position": 4,
+        "resourceId": {
+          "kind": "youtube#video",
+          "videoId": "h_D3VFfhvs4"
+        },
+        "videoOwnerChannelTitle": "Michael Jackson - Topic",
+        "videoOwnerChannelId": "UCa1ArtistTopic000000001"
+      },
+      "contentDetails": {
+        "videoId": "h_D3VFfhvs4",
+        "videoPublishedAt": "2018-08-17T09:12:44Z"
+      },
+      "status": {
+        "privacyStatus": "public"
+      }
+    },
+    {
+      "kind": "youtube#playlistItem",
+      "etag": "pL6aY2bZ3cX4dW5eV6fU7gT8hS9",
+      "id": "UExtYWZpYS4wNg",
+      "snippet": {
+        "publishedAt": "2026-11-12T19:05:20Z",
+        "channelId": "UCownerChannel0000000001",
+        "title": "Für Elise - Remastered",
+        "description": "Provided to YouTube by Deutsche Grammophon",
+        "channelTitle": "Ведущий Иван",
+        "playlistId": "PLmafiaEvening",
+        "position": 5,
+        "resourceId": {
+          "kind": "youtube#video",
+          "videoId": "wfF0zHeU3Zs"
+        },
+        "videoOwnerChannelTitle": "Ludwig van Beethoven - Topic",
+        "videoOwnerChannelId": "UCa3ArtistTopic000000003"
+      },
+      "contentDetails": {
+        "videoId": "wfF0zHeU3Zs",
+        "videoPublishedAt": "2015-03-02T08:30:12Z"
+      },
+      "status": {
+        "privacyStatus": "unlisted"
+      }
+    }
+  ],
+  "pageInfo": {
+    "totalResults": 6,
+    "resultsPerPage": 50
+  }
+}
