@@ -11,6 +11,10 @@ module Music
       request(uri, Net::HTTP::Get.new(uri, headers))
     end
 
+    def self.delete(uri, headers: {})
+      request(uri, Net::HTTP::Delete.new(uri, headers))
+    end
+
     def self.post_form(uri, form)
       post = Net::HTTP::Post.new(uri)
       post.set_form_data(form)
