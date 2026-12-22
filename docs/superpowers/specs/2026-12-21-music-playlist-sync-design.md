@@ -293,7 +293,8 @@ needs_reconnect ──(the judge connects the same service again)──> active
   state, the user is told once per transition (gh-1443).
 - Reconnecting updates the tokens on the same row (same `user_id` + `service`). Connecting another account of the same
   service replaces the account: its playlists are new rows, the old account's playlists stay unfollowed (see "Open
-  questions").
+  questions"), and their pending removals end `failed` / `account_replaced` (the new account cannot edit them; the
+  host removes those tracks by hand). Only a reconnect of the same account resumes waiting removals.
 - **Disconnect** revokes the refresh token at the service and deletes the source with its playlists, tracks, changes
   and removals (cascade). MafHost is not told: its library stays as it is, and its cursor simply sees no more changes
   (ids are never reused). A removal still queued in the app after the disconnect is answered `422 unknown_track`, even
@@ -331,6 +332,7 @@ pending ──(transient error)──> pending (attempts + 1, next_attempt_at la
 pending ──(rate limit, quota)──> pending (next_attempt_at later, attempts unchanged)
 pending ──(the diff finds the key gone)──> done (removed)
 pending ──(source needs_reconnect)──> pending (next_attempt_at null; resumes on reconnect)
+pending ──(another account of the service connected)──> failed (account_replaced)
 ```
 
 `done` and `failed` are final. A new request for the same key needs a new `client_id`.
