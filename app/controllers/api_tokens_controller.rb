@@ -1,7 +1,7 @@
 # Personal API tokens in the profile: create (the value is handed to the next page once) and revoke.
-# Creating needs the live protocol rule and a claimed player (the panel lives on /profile/edit). Revoking needs only
-# a signed-in owner: a user who lost the grant, or anyone while `live_protocol` is off, can still revoke, so a token
-# does not come back to life when access returns.
+# Creating needs access to an API (live protocol or music sync) and a claimed player (the panel lives on
+# /profile/edit). Revoking needs only a signed-in owner: a user who lost the grant, or anyone while both toggles are
+# off, can still revoke, so a token does not come back to life when access returns.
 class ApiTokensController < ApplicationController
   before_action :authenticate_user!
   before_action :require_token_creation_access!, only: :create
@@ -25,7 +25,7 @@ class ApiTokensController < ApplicationController
   private
 
   def require_token_creation_access!
-    head :not_found unless current_user.live_protocol_access? && current_user.claimed_player?
+    head :not_found unless current_user.api_token_access? && current_user.claimed_player?
   end
 
   def api_token_params
