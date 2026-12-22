@@ -12,13 +12,19 @@ module Music
 
     def call
       snapshot = @source.connector.read_playlist(@playlist.external_id, known_durations:)
-      MusicPlaylist.transaction { apply(snapshot) }
+      MusicPlaylist.transaction { still_followed? ? apply(snapshot) : [] }
     rescue Connector::Error => e
       record_failure(e)
       []
     end
 
     private
+
+    # The read takes a while: the judge may unfollow, switch or disconnect meanwhile, and an unfollowed playlist records
+    # nothing. Checked inside the (immediate, so write-locked) transaction.
+    def still_followed?
+      MusicPlaylist.followed.joins(:music_source).merge(MusicSource.active).exists?(@playlist.id)
+    end
 
     def known_durations
       @playlist.music_tracks.where.not(duration_ms: nil).pluck(:external_id).to_set
