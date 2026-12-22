@@ -10,7 +10,8 @@ RSpec.describe "Live protocol focus mode" do
   context "when on the live protocol" do
     before do
       visit live_judge_protocol_path(game)
-      expect(page).to have_css("#lp-work")
+      # The controller renders the console in connect().
+      expect_controller_connected("#lp-work")
     end
 
     it "hides the site top bar" do
