@@ -36,6 +36,11 @@ RSpec.describe Music::SyncPlaylistJob do
       expect(described_class.concurrency_group).to eq("MusicPlaylist")
     end
 
+    # The lock is held through the network read; a removal that ran inside a diff would be undone by it.
+    it "holds the lock for 15 minutes, above the longest read" do
+      expect(described_class.concurrency_duration).to eq(15.minutes)
+    end
+
     it "keys the lock on the playlist" do
       expect(described_class.new(playlist).concurrency_key).to eq("MusicPlaylist/MusicPlaylist/#{playlist.id}")
     end

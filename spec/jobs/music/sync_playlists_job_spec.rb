@@ -44,10 +44,18 @@ RSpec.describe Music::SyncPlaylistsJob do
   end
 
   context "when the music_sync toggle is off" do
-    before { toggle.update!(enabled: false) }
+    before do
+      toggle.update!(enabled: false)
+      allow(MusicPlaylist).to receive(:followed).and_call_original
+    end
 
     it "syncs nothing" do
       expect { perform }.not_to have_enqueued_job(Music::SyncPlaylistJob)
+    end
+
+    it "does not look at the playlists" do
+      perform
+      expect(MusicPlaylist).not_to have_received(:followed)
     end
   end
 end

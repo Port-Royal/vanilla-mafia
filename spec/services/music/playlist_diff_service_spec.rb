@@ -151,6 +151,20 @@ RSpec.describe Music::PlaylistDiffService do
       end
     end
 
+    context "with a pending removal of an unavailable track" do
+      let!(:removal) { create(:music_removal, music_track: unavailable) }
+
+      it "records the gone change as caused by the removal" do
+        call
+        expect(changes.second).to eq(%w[youtube:uuuuuuuuuuu gone removal])
+      end
+
+      it "finishes the removal" do
+        call
+        expect(removal.reload).to have_attributes(status: "done", outcome: "removed")
+      end
+    end
+
     context "with a finished removal of the track" do
       before { create(:music_removal, music_track: present, status: "failed", outcome: "forbidden") }
 
@@ -278,6 +292,51 @@ RSpec.describe Music::PlaylistDiffService do
 
       it "leaves the stored tracks as they were" do
         expect { suppress(ActiveRecord::RecordInvalid) { call } }.not_to(change { stored.reload.state })
+      end
+    end
+  end
+
+  describe "a playlist that stops being followed during the read" do
+    let!(:stored) { track("sssssssssss") }
+    let!(:other_followed) { create(:music_playlist) }
+    let(:items) { [ item("aaaaaaaaaaa") ] }
+
+    before do
+      allow(connector).to receive(:read_playlist) do
+        side_effect.call
+        snapshot
+      end
+    end
+
+    context "when it is unfollowed" do
+      let(:side_effect) { -> { MusicPlaylist.where(id: playlist.id).update_all(unfollowed_at: Time.current) } }
+
+      it "records nothing" do
+        expect { call }.not_to(change { [ MusicChange.count, MusicTrack.count, stored.reload.state ] })
+      end
+
+      it "returns no change" do
+        expect(call).to eq([])
+      end
+
+      it "does not mark the playlist synced" do
+        expect { call }.not_to(change { playlist.reload.last_synced_at })
+      end
+    end
+
+    context "when its source no longer is active" do
+      let(:side_effect) { -> { MusicSource.where(id: source.id).update_all(state: "needs_reconnect") } }
+
+      it "records nothing" do
+        expect { call }.not_to(change { [ MusicChange.count, MusicTrack.count, stored.reload.state ] })
+      end
+    end
+
+    context "when the source is disconnected" do
+      let(:side_effect) { -> { MusicSource.where(id: source.id).delete_all } }
+
+      it "returns no change" do
+        expect(call).to eq([])
       end
     end
   end
