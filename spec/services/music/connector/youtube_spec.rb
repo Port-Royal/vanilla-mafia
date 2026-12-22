@@ -119,66 +119,101 @@ RSpec.describe Music::Connector::Youtube do
     end
 
     describe "errors" do
-      def stub_error(status, reason = nil, headers: {})
+      def error_response(status, reason = nil, headers: {})
         body = reason ? { error: { code: status, errors: [ { reason: } ] } }.to_json : ""
-        stub_request(:get, list_url).to_return(status:, body:, headers:)
+        { status:, body:, headers: }
       end
 
-      it "maps quotaExceeded to QuotaExceeded until midnight in Los Angeles" do
-        stub_error(403, "quotaExceeded")
-        travel_to Time.utc(2026, 12, 22, 12) do
+      let(:failure) { error_response(403, "quotaExceeded") }
+
+      before { stub_request(:get, list_url).to_return(failure) }
+
+      context "with quotaExceeded" do
+        around { |example| travel_to(Time.utc(2026, 12, 22, 12)) { example.run } }
+
+        it "maps quotaExceeded to QuotaExceeded until midnight in Los Angeles" do
           expect { connector.list_playlists }.to raise_error(Music::Connector::QuotaExceeded, "quotaExceeded") { |e| expect(e.retry_at).to eq(Time.utc(2026, 12, 23, 8)) }
         end
       end
 
-      it "maps rateLimitExceeded to RateLimited" do
-        stub_error(403, "rateLimitExceeded")
-        expect { connector.list_playlists }.to raise_error(Music::Connector::RateLimited, "rateLimitExceeded") { |e| expect(e.retry_after).to eq(60) }
+      context "with rateLimitExceeded" do
+        let(:failure) { error_response(403, "rateLimitExceeded") }
+
+        it "maps rateLimitExceeded to RateLimited" do
+          expect { connector.list_playlists }.to raise_error(Music::Connector::RateLimited, "rateLimitExceeded") { |e| expect(e.retry_after).to eq(60) }
+        end
       end
 
-      it "maps userRateLimitExceeded to RateLimited" do
-        stub_error(403, "userRateLimitExceeded")
-        expect { connector.list_playlists }.to raise_error(Music::Connector::RateLimited)
+      context "with userRateLimitExceeded" do
+        let(:failure) { error_response(403, "userRateLimitExceeded") }
+
+        it "maps userRateLimitExceeded to RateLimited" do
+          expect { connector.list_playlists }.to raise_error(Music::Connector::RateLimited)
+        end
       end
 
-      it "maps 429 to RateLimited with Retry-After" do
-        stub_error(429, headers: { "Retry-After" => "17" })
-        expect { connector.list_playlists }.to raise_error(Music::Connector::RateLimited) { |e| expect(e.retry_after).to eq(17) }
+      context "with a 429 and Retry-After in seconds" do
+        let(:failure) { error_response(429, headers: { "Retry-After" => "17" }) }
+
+        it "maps 429 to RateLimited with Retry-After" do
+          expect { connector.list_playlists }.to raise_error(Music::Connector::RateLimited) { |e| expect(e.retry_after).to eq(17) }
+        end
       end
 
-      it "waits a minute when Retry-After is a date" do
-        stub_error(429, headers: { "Retry-After" => "Wed, 23 Dec 2026 07:28:00 GMT" })
-        expect { connector.list_playlists }.to raise_error(Music::Connector::RateLimited) { |e| expect(e.retry_after).to eq(60) }
+      context "with a 429 and Retry-After as a date" do
+        let(:failure) { error_response(429, headers: { "Retry-After" => "Wed, 23 Dec 2026 07:28:00 GMT" }) }
+
+        it "waits a minute when Retry-After is a date" do
+          expect { connector.list_playlists }.to raise_error(Music::Connector::RateLimited) { |e| expect(e.retry_after).to eq(60) }
+        end
       end
 
-      it "reads the reason of the first error" do
-        stub_request(:get, list_url).to_return(status: 403, body: { error: { errors: [ { reason: "quotaExceeded" }, { reason: "other" } ] } }.to_json)
-        expect { connector.list_playlists }.to raise_error(Music::Connector::QuotaExceeded)
+      context "with several errors" do
+        let(:failure) { { status: 403, body: { error: { errors: [ { reason: "quotaExceeded" }, { reason: "other" } ] } }.to_json } }
+
+        it "reads the reason of the first error" do
+          expect { connector.list_playlists }.to raise_error(Music::Connector::QuotaExceeded)
+        end
       end
 
-      it "maps 5xx to Transient" do
-        stub_error(502)
-        expect { connector.list_playlists }.to raise_error(Music::Connector::Transient, "HTTP 502")
+      context "with a 5xx" do
+        let(:failure) { error_response(502) }
+
+        it "maps 5xx to Transient" do
+          expect { connector.list_playlists }.to raise_error(Music::Connector::Transient, "HTTP 502")
+        end
       end
 
-      it "maps another 4xx to an error coded by its reason" do
-        stub_error(403, "channelClosed")
-        expect { connector.list_playlists }.to raise_error(Music::Connector::Error, "HTTP 403 channelClosed") { |e| expect([ e.class, e.code ]).to eq([ Music::Connector::Error, "channel_closed" ]) }
+      context "with another 4xx" do
+        let(:failure) { error_response(403, "channelClosed") }
+
+        it "maps another 4xx to an error coded by its reason" do
+          expect { connector.list_playlists }.to raise_error(Music::Connector::Error, "HTTP 403 channelClosed") { |e| expect([ e.class, e.code ]).to eq([ Music::Connector::Error, "channel_closed" ]) }
+        end
       end
 
-      it "maps another 4xx without a reason to its status" do
-        stub_error(400)
-        expect { connector.list_playlists }.to raise_error(Music::Connector::Error) { |e| expect(e.code).to eq("http_400") }
+      context "with another 4xx without a reason" do
+        let(:failure) { error_response(400) }
+
+        it "maps another 4xx without a reason to its status" do
+          expect { connector.list_playlists }.to raise_error(Music::Connector::Error) { |e| expect(e.code).to eq("http_400") }
+        end
       end
 
-      it "maps an error body without details to its status" do
-        stub_request(:get, list_url).to_return(status: 400, body: "{}")
-        expect { connector.list_playlists }.to raise_error(Music::Connector::Error) { |e| expect(e.code).to eq("http_400") }
+      context "with an error body without details" do
+        let(:failure) { { status: 400, body: "{}" } }
+
+        it "maps an error body without details to its status" do
+          expect { connector.list_playlists }.to raise_error(Music::Connector::Error) { |e| expect(e.code).to eq("http_400") }
+        end
       end
 
-      it "maps a broken success body to Transient" do
-        stub_request(:get, list_url).to_return(status: 200, body: "<html>")
-        expect { connector.list_playlists }.to raise_error(Music::Connector::Transient, "unreadable YouTube response") { |e| expect(e.code).to eq("invalid_response") }
+      context "with a broken success body" do
+        let(:failure) { { status: 200, body: "<html>" } }
+
+        it "maps a broken success body to Transient" do
+          expect { connector.list_playlists }.to raise_error(Music::Connector::Transient, "unreadable YouTube response") { |e| expect(e.code).to eq("invalid_response") }
+        end
       end
     end
 
