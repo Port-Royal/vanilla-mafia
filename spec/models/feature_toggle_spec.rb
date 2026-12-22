@@ -53,6 +53,10 @@ RSpec.describe FeatureToggle, type: :model do
       expect(described_class::KEYS).to include("live_protocol")
     end
 
+    it "includes music sync toggle key" do
+      expect(described_class::KEYS).to include("music_sync")
+    end
+
     it "includes game breakdown toggle key" do
       expect(described_class::KEYS).to include("game_breakdown")
     end

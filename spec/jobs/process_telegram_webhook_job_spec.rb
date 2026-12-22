@@ -1328,8 +1328,9 @@ RSpec.describe ProcessTelegramWebhookJob do
           }
         end
 
+        before { allow(Telegram::BotDmService).to receive(:call).and_return(true) }
+
         it "DMs help text" do
-          allow(Telegram::BotDmService).to receive(:call).and_return(true)
           described_class.new.perform(dm_payload)
           expect(Telegram::BotDmService).to have_received(:call).with(
             chat_id: operator_chat_id, text: I18n.t("telegram.force_import.bad_link")
