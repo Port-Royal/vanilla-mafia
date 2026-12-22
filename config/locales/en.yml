@@ -1065,12 +1065,12 @@ en:
         playlist_step_change: "You can change it later: “Change playlist”."
         playlist_note: "The first sync happens within 20 minutes, then the playlist is checked every 20 minutes. If there are no playlists, create one on YouTube and reload the page."
         mafhost_title: "3. Connect MafHost"
-        mafhost_html: "MafHost gets the playlist through the site's API with the same token as for the live protocol. Create a token in the %{tokens} and paste it into the MafHost settings along with the site address."
+        mafhost_html: "MafHost gets the playlist through the site's API with an API token. If you run the live protocol from MafHost, the same token works. If you have no token, create one in the %{tokens} and paste it into the MafHost settings along with the site address."
         tokens_link: "profile → “API tokens”"
         sync_title: "4. What MafHost does"
         sync_intro: "On every check the site compares the playlist with the previous one and tells MafHost what changed."
         sync_rows:
-          - ["A track is added to the playlist", "MafHost marks it as waiting for download. Download the track on your computer into the OneDrive\\Apps\\MafHost folder — MafHost picks it up from there."]
+          - ["A track is added to the playlist", "MafHost marks it as waiting for download. Download the track on your computer into the OneDrive\\Apps\\MafHost folder — MafHost picks it up from there. The file name must contain the YouTube video id: that is how MafHost recognises the track."]
           - ["A track is taken out of the playlist", "MafHost asks whether to remove the track from the library or keep it. It never removes anything by itself."]
           - ["A track is deleted in MafHost", "The site removes it from the YouTube playlist so the track does not come back. If YouTube refuses, for example when the daily quota is used up, the site tries again later. If the removal never succeeds, remove the track on YouTube by hand."]
         states_title: "5. What the panel shows"

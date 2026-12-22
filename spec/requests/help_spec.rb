@@ -792,6 +792,16 @@ RSpec.describe "Help pages" do
         ])
       end
 
+      it "asks for the YouTube video id in the downloaded file name" do
+        expect(document.at_css("#help-body table.vm-table td:not(.font-medium)").text.strip)
+          .to include("В имени файла должен быть id видео в YouTube: по нему MafHost узнаёт трек.")
+      end
+
+      it "asks for the site's API token without assuming the live protocol" do
+        expect(main.text.squish).to include("MafHost получает плейлист через API сайта по токену API. " \
+                                            "Если вы ведёте живой протокол из MafHost, подойдёт тот же токен.")
+      end
+
       it "renders the closing paragraph" do
         expect(main.text).to include(I18n.t("help.pages.music-sync.disconnect"))
       end
