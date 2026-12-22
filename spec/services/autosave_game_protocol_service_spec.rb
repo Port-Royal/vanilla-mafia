@@ -268,6 +268,64 @@ RSpec.describe AutosaveGameProtocolService do
           it "asks the judge to reload" do
             expect(result).to have_attributes(success: false, errors: [ I18n.t("game_protocols.stale_data") ])
           end
+
+          it "keeps the existing player found by name" do
+            expect { result }.not_to change { Player.exists?(player.id) }.from(true)
+          end
+
+          context "when the name is new" do
+            let(:result) { described_class.call(game: game, scope: "participation", field: "player_name", value: "Новичок", seat: 2) }
+
+            it "asks the judge to reload" do
+              expect(result).to have_attributes(success: false, errors: [ I18n.t("game_protocols.stale_data") ])
+            end
+
+            it "leaves no player behind" do
+              expect { result }.not_to change(Player, :count)
+            end
+          end
+        end
+
+        context "when the game was deleted while the form was open" do
+          let(:deleted_game) { create(:game, game_number: 7, competition: competition) }
+          let(:result) { described_class.call(game: deleted_game, scope: "participation", field: "player_name", value: "Новичок", seat: 2) }
+
+          before { Game.where(id: deleted_game.id).delete_all }
+
+          it "asks the judge to reload" do
+            expect(result).to have_attributes(success: false, errors: [ I18n.t("game_protocols.stale_data") ])
+          end
+
+          it "leaves no player behind" do
+            expect { result }.not_to change(Player, :count)
+          end
+        end
+
+        context "when the seat fails validation" do
+          let(:result) { described_class.call(game: game, scope: "participation", field: "player_name", value: "Новичок", seat: 2) }
+
+          before do
+            allow_any_instance_of(GameParticipation).to receive(:save).and_wrap_original do |original|
+              original.receiver.errors.add(:base, "Seat is taken")
+              false
+            end
+          end
+
+          it "returns the seat's errors" do
+            expect(result).to have_attributes(success: false, errors: [ "Seat is taken" ])
+          end
+
+          it "leaves no player behind" do
+            expect { result }.not_to change(Player, :count)
+          end
+        end
+
+        context "when the new player fails validation" do
+          before { allow_any_instance_of(Player).to receive(:valid?).and_return(false) }
+
+          it "lets the error through" do
+            expect { described_class.call(game: game, scope: "participation", field: "player_name", value: "Новичок", seat: 2) }.to raise_error(ActiveRecord::RecordInvalid)
+          end
         end
 
         context "when the write fails for another reason" do
