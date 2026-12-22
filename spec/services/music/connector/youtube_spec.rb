@@ -359,30 +359,41 @@ RSpec.describe Music::Connector::Youtube do
     end
 
     describe "durations" do
-      def stub_duration(duration)
+      let(:duration_details) { { duration: "PT1H2M3S" } }
+
+      before do
         stub_request(:get, "#{api}/videos").with(query: videos_query)
-          .to_return(status: 200, body: { items: [ { id: "h_D3VFfhvs4", contentDetails: { duration: } } ] }.to_json)
+          .to_return(status: 200, body: { items: [ { id: "h_D3VFfhvs4", contentDetails: duration_details } ] }.to_json)
       end
 
-      it "reads hours" do
-        stub_duration("PT1H2M3S")
-        expect(snapshot.items.first.duration_ms).to eq(3_723_000)
+      context "with hours" do
+        it "reads them" do
+          expect(snapshot.items.first.duration_ms).to eq(3_723_000)
+        end
       end
 
-      it "keeps fractions of a second" do
-        stub_duration("PT1.5S")
-        expect(snapshot.items.first.duration_ms).to eq(1500)
+      context "with a fraction of a second" do
+        let(:duration_details) { { duration: "PT1.5S" } }
+
+        it "keeps it" do
+          expect(snapshot.items.first.duration_ms).to eq(1500)
+        end
       end
 
-      it "leaves an unreadable duration unknown" do
-        stub_duration("forever")
-        expect(snapshot.items.first.duration_ms).to be_nil
+      context "with an unreadable duration" do
+        let(:duration_details) { { duration: "forever" } }
+
+        it "leaves it unknown" do
+          expect(snapshot.items.first.duration_ms).to be_nil
+        end
       end
 
-      it "leaves a missing duration unknown" do
-        stub_request(:get, "#{api}/videos").with(query: videos_query)
-          .to_return(status: 200, body: { items: [ { id: "h_D3VFfhvs4", contentDetails: {} } ] }.to_json)
-        expect(snapshot.items.first.duration_ms).to be_nil
+      context "without a duration" do
+        let(:duration_details) { {} }
+
+        it "leaves it unknown" do
+          expect(snapshot.items.first.duration_ms).to be_nil
+        end
       end
     end
 
@@ -414,24 +425,67 @@ RSpec.describe Music::Connector::Youtube do
     end
 
     describe "errors" do
-      it "maps playlistNotFound to PlaylistNotFound" do
-        stub_request(:get, items_url("PLmafiaEvening")).to_return(status: 404, body: recorded("playlist_not_found"))
-        expect { snapshot }.to raise_error(Music::Connector::PlaylistNotFound, "HTTP 404 playlistNotFound") { |e| expect(e.code).to eq("playlist_not_found") }
+      let(:failing_url) { items_url("PLmafiaEvening") }
+      let(:failure) { { status: 404, body: recorded("playlist_not_found") } }
+
+      before { stub_request(:get, failing_url).to_return(failure) }
+
+      context "with playlistNotFound" do
+        it "raises PlaylistNotFound" do
+          expect { snapshot }.to raise_error(Music::Connector::PlaylistNotFound, "HTTP 404 playlistNotFound") { |e| expect(e.code).to eq("playlist_not_found") }
+        end
       end
 
-      it "maps playlistItemsNotAccessible to PlaylistNotFound" do
-        stub_request(:get, items_url("PLmafiaEvening")).to_return(status: 403, body: recorded("playlist_items_not_accessible"))
-        expect { snapshot }.to raise_error(Music::Connector::PlaylistNotFound, "HTTP 403 playlistItemsNotAccessible")
+      context "with playlistItemsNotAccessible" do
+        let(:failure) { { status: 403, body: recorded("playlist_items_not_accessible") } }
+
+        it "raises PlaylistNotFound" do
+          expect { snapshot }.to raise_error(Music::Connector::PlaylistNotFound, "HTTP 403 playlistItemsNotAccessible")
+        end
       end
 
-      it "maps forbidden on a read to a plain error" do
-        stub_request(:get, items_url("PLmafiaEvening")).to_return(status: 403, body: recorded("forbidden"))
-        expect { snapshot }.to raise_error(Music::Connector::Error) { |e| expect([ e.class, e.code ]).to eq([ Music::Connector::Error, "forbidden" ]) }
+      context "with forbidden" do
+        let(:failure) { { status: 403, body: recorded("forbidden") } }
+
+        it "raises a plain error" do
+          expect { snapshot }.to raise_error(Music::Connector::Error) { |e| expect([ e.class, e.code ]).to eq([ Music::Connector::Error, "forbidden" ]) }
+        end
       end
 
-      it "maps quotaExceeded to QuotaExceeded until midnight in Los Angeles" do
-        stub_request(:get, items_url("PLmafiaEvening", "EAAaBlBUOkNBTQ")).to_return(status: 403, body: recorded("quota_exceeded"))
-        travel_to Time.utc(2026, 7, 1, 6, 59) do
+      context "with a 5xx on the first page" do
+        let(:failure) { { status: 503, body: "" } }
+
+        it "raises Transient without calling the read incomplete" do
+          expect { snapshot }.to raise_error(Music::Connector::Transient, "HTTP 503") { |e| expect(e.code).to eq("transient") }
+        end
+      end
+
+      context "with a 5xx on a later page" do
+        let(:failing_url) { items_url("PLmafiaEvening", "EAAaBlBUOkNBTQ") }
+        let(:failure) { { status: 503, body: "" } }
+
+        it "raises an incomplete read that keeps the cause" do
+          expect { snapshot }.to raise_error(Music::Connector::Transient, "HTTP 503") { |e| expect(e.code).to eq("incomplete_read") }
+        end
+      end
+
+      context "with a network error on a later page" do
+        let(:failing_url) { items_url("PLmafiaEvening", "EAAaBlBUOkNBTQ") }
+
+        before { stub_request(:get, items_url("PLmafiaEvening", "EAAaBlBUOkNBTQ")).to_raise(SocketError.new("getaddrinfo failed")) }
+
+        it "raises an incomplete read that keeps the cause" do
+          expect { snapshot }.to raise_error(Music::Connector::Transient, "SocketError: getaddrinfo failed") { |e| expect(e.code).to eq("incomplete_read") }
+        end
+      end
+
+      context "with quotaExceeded on a later page" do
+        let(:failing_url) { items_url("PLmafiaEvening", "EAAaBlBUOkNBTQ") }
+        let(:failure) { { status: 403, body: recorded("quota_exceeded") } }
+
+        around { |example| travel_to(Time.utc(2026, 7, 1, 6, 59)) { example.run } }
+
+        it "raises QuotaExceeded until midnight in Los Angeles" do
           expect { snapshot }.to raise_error(Music::Connector::QuotaExceeded) { |e| expect(e.retry_at).to eq(Time.utc(2026, 7, 1, 7)) }
         end
       end
@@ -456,33 +510,51 @@ RSpec.describe Music::Connector::Youtube do
     end
 
     describe "errors" do
-      before { stub_request(:delete, delete_url("UExtYWZpYS4wNQ")).to_return(status: 204, body: "") }
+      let(:failure) { { status: 403, body: recorded("forbidden") } }
 
-      it "maps forbidden to Forbidden" do
-        stub_request(:delete, delete_url("UExtYWZpYS4wMQ")).to_return(status: 403, body: recorded("forbidden"))
-        expect { remove }.to raise_error(Music::Connector::Forbidden, "HTTP 403 forbidden") { |e| expect(e.code).to eq("forbidden") }
+      before do
+        stub_request(:delete, delete_url("UExtYWZpYS4wMQ")).to_return(failure)
+        stub_request(:delete, delete_url("UExtYWZpYS4wNQ")).to_return(status: 204, body: "")
       end
 
-      it "maps playlistItemsNotAccessible to Forbidden" do
-        stub_request(:delete, delete_url("UExtYWZpYS4wMQ")).to_return(status: 403, body: recorded("playlist_items_not_accessible"))
-        expect { remove }.to raise_error(Music::Connector::Forbidden, "HTTP 403 playlistItemsNotAccessible")
+      context "with forbidden" do
+        it "raises Forbidden" do
+          expect { remove }.to raise_error(Music::Connector::Forbidden, "HTTP 403 forbidden") { |e| expect(e.code).to eq("forbidden") }
+        end
       end
 
-      it "maps quotaExceeded to QuotaExceeded" do
-        stub_request(:delete, delete_url("UExtYWZpYS4wMQ")).to_return(status: 403, body: recorded("quota_exceeded"))
-        travel_to Time.utc(2026, 12, 22, 8) do
+      context "with playlistItemsNotAccessible" do
+        let(:failure) { { status: 403, body: recorded("playlist_items_not_accessible") } }
+
+        it "raises Forbidden" do
+          expect { remove }.to raise_error(Music::Connector::Forbidden, "HTTP 403 playlistItemsNotAccessible")
+        end
+      end
+
+      context "with quotaExceeded" do
+        let(:failure) { { status: 403, body: recorded("quota_exceeded") } }
+
+        around { |example| travel_to(Time.utc(2026, 12, 22, 8)) { example.run } }
+
+        it "raises QuotaExceeded" do
           expect { remove }.to raise_error(Music::Connector::QuotaExceeded) { |e| expect(e.retry_at).to eq(Time.utc(2026, 12, 23, 8)) }
         end
       end
 
-      it "maps another 404 to a plain error" do
-        stub_request(:delete, delete_url("UExtYWZpYS4wMQ")).to_return(status: 404, body: recorded("playlist_not_found"))
-        expect { remove }.to raise_error(Music::Connector::Error, "HTTP 404 playlistNotFound") { |e| expect(e.class).to eq(Music::Connector::Error) }
+      context "with another 404" do
+        let(:failure) { { status: 404, body: recorded("playlist_not_found") } }
+
+        it "raises a plain error" do
+          expect { remove }.to raise_error(Music::Connector::Error, "HTTP 404 playlistNotFound") { |e| expect(e.class).to eq(Music::Connector::Error) }
+        end
       end
 
-      it "maps 5xx to Transient" do
-        stub_request(:delete, delete_url("UExtYWZpYS4wMQ")).to_return(status: 500, body: "")
-        expect { remove }.to raise_error(Music::Connector::Transient, "HTTP 500")
+      context "with a 5xx" do
+        let(:failure) { { status: 500, body: "" } }
+
+        it "raises Transient" do
+          expect { remove }.to raise_error(Music::Connector::Transient, "HTTP 500")
+        end
       end
     end
 

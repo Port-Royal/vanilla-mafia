@@ -44,7 +44,7 @@ RSpec.shared_examples "a music connector" do
       before { stub_failed_page("PLc") }
 
       it "raises Transient instead of returning a partial list" do
-        expect { connector.read_playlist("PLc") }.to raise_error(Music::Connector::Transient)
+        expect { connector.read_playlist("PLc") }.to raise_error(Music::Connector::Transient) { |e| expect(e.code).to eq("incomplete_read") }
       end
     end
   end
