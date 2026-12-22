@@ -11,6 +11,10 @@ module HelpHelper
     tag.h2(title, id: anchor)
   end
 
+  def help_page_available?(slug)
+    HelpController.page_available?(slug)
+  end
+
   def help_sections
     @help_sections ||= []
   end

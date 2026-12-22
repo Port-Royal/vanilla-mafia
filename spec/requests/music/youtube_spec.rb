@@ -275,16 +275,26 @@ RSpec.describe Music::YoutubeController, :youtube_oauth do
       end
     end
 
-    it "keeps the code and state out of the log" do
-      state
-      output = StringIO.new
-      logger = ActiveSupport::Logger.new(output)
-      allow(Rails).to receive(:logger).and_return(logger)
-      ActionController::Base.logger = logger
-      get callback_profile_music_youtube_path, params: { code: "4/c", state: }
-      expect(output.string).to include("[FILTERED]").and(satisfy { |log| [ "4/c", "4%2Fc", state ].none? { log.include?(it) } })
-    ensure
-      ActionController::Base.logger = Rails.logger
+    context "with the request log captured" do
+      let(:log) { StringIO.new }
+
+      around do |example|
+        original = ActionController::Base.logger
+        ActionController::Base.logger = ActiveSupport::Logger.new(log)
+        example.run
+      ensure
+        ActionController::Base.logger = original
+      end
+
+      before { get callback_profile_music_youtube_path, params: { code: "4/c", state: } }
+
+      it "masks the code and state" do
+        expect(log.string).to include("[FILTERED]")
+      end
+
+      it "keeps their values out of the log" do
+        expect([ "4/c", "4%2Fc", state ].select { log.string.include?(it) }).to be_empty
+      end
     end
   end
 

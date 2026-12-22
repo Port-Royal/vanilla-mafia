@@ -74,6 +74,8 @@ module Music
         expires_at: Time.current + body.fetch("expires_in").to_i.seconds,
         scopes: body["scope"].to_s
       )
+    rescue KeyError
+      raise Connector::Transient.new("incomplete token response", code: "invalid_response")
     end
   end
 end

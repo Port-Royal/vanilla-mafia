@@ -15,6 +15,12 @@ RSpec.describe "Profile music panel", :youtube_oauth do
     ]
   end
   let!(:list_request) { stub_request(:get, list_url).to_return(status: 200, body: { items: playlists }.to_json) }
+  let(:connect_form) { panel.at_css("form[action='#{profile_music_youtube_path}'][method='post'][data-turbo='false']") }
+  let(:pick_form) { panel.at_css("form[action='#{profile_music_youtube_playlist_path}']") }
+  let(:disconnect_form) { panel.at_css("form[action='#{profile_music_youtube_path}'][data-turbo-confirm]") }
+  let(:panel_order) do
+    css_select("form[action='#{datetime_format_path}'], #music, #api-tokens").map { |node| node["id"] || "datetime" }
+  end
 
   before do
     travel_to Time.utc(2026, 12, 22, 14, 30)
@@ -28,15 +34,17 @@ RSpec.describe "Profile music panel", :youtube_oauth do
   end
 
   context "when not connected" do
-    before { get edit_profile_path }
+    before do
+      create(:feature_toggle, key: "live_protocol", enabled: true)
+      get edit_profile_path
+    end
 
     it "titles the panel" do
       expect(panel.at_css("h2").text.strip).to eq("Музыка для MafHost")
     end
 
     it "places the panel between the date format and the API tokens" do
-      ids = css_select("form[action='#{datetime_format_path}'], #music, #api-tokens").map { |node| node["id"] || "datetime" }
-      expect(ids).to eq(%w[datetime music api-tokens])
+      expect(panel_order).to eq(%w[datetime music api-tokens])
     end
 
     it "explains the feature" do
@@ -50,8 +58,7 @@ RSpec.describe "Profile music panel", :youtube_oauth do
     end
 
     it "offers to connect YouTube outside Turbo" do
-      form = panel.at_css("form[action='#{profile_music_youtube_path}'][method='post'][data-turbo='false']")
-      expect(form.at_css("button").text.strip).to eq("Подключить YouTube")
+      expect(connect_form.at_css("button").text.strip).to eq("Подключить YouTube")
     end
 
     it "says what Google will ask for" do
@@ -64,6 +71,24 @@ RSpec.describe "Profile music panel", :youtube_oauth do
 
     it "offers no disconnect" do
       expect(panel.css("input[name='_method'][value='delete']")).to be_empty
+    end
+  end
+
+  context "when the MafHost help page is off with the live protocol" do
+    before { get edit_profile_path }
+
+    it "keeps the explanation" do
+      expect(panel.at_css("h2 + p").text.squish).to eq(
+        "Подключите YouTube и выберите плейлист: MafHost будет скачивать из него новые треки и удалять те, что вы уберёте."
+      )
+    end
+
+    it "links to no help page" do
+      expect(panel.css("a[href='#{help_path(slug: "mafhost")}']")).to be_empty
+    end
+
+    it "links the token panel to no help page either" do
+      expect(css_select("#api-tokens a[href='#{help_path(slug: "mafhost")}']")).to be_empty
     end
   end
 
@@ -99,8 +124,7 @@ RSpec.describe "Profile music panel", :youtube_oauth do
     end
 
     it "picks through PATCH" do
-      form = panel.at_css("form[action='#{profile_music_youtube_playlist_path}']")
-      expect(form.at_css("input[name='_method'][value='patch']")).to be_present
+      expect(pick_form.at_css("input[name='_method'][value='patch']")).to be_present
     end
 
     it "labels the select" do
@@ -112,8 +136,8 @@ RSpec.describe "Profile music panel", :youtube_oauth do
     end
 
     it "offers to disconnect with a confirmation" do
-      form = panel.at_css("form[action='#{profile_music_youtube_path}'][data-turbo-confirm]")
-      expect([ form.at_css("input[name='_method']")["value"], form.at_css("button").text.strip, form["data-turbo-confirm"] ]).to eq([
+      expect([ disconnect_form.at_css("input[name='_method']")["value"], disconnect_form.at_css("button").text.strip,
+               disconnect_form["data-turbo-confirm"] ]).to eq([
         "delete", "Отключить YouTube",
         "Отключить YouTube? Сайт перестанет следить за плейлистом, а MafHost больше не получит изменений. Сам плейлист в YouTube не изменится."
       ])
@@ -283,6 +307,16 @@ RSpec.describe "Profile music panel", :youtube_oauth do
       end
     end
 
+    context "with the quota used up and no failure time" do
+      let!(:playlist) do
+        create(:music_playlist, music_source: source, last_read_failed_at: nil, last_read_error: "quota_exceeded")
+      end
+
+      it "says when the quota resets next" do
+        expect(alert.at_css(".text-xs").text.squish).to eq("Дневная квота YouTube исчерпана. Повторим после 08:00.")
+      end
+    end
+
     context "with another error" do
       let(:last_read_error) { "forbidden" }
 
@@ -317,8 +351,7 @@ RSpec.describe "Profile music panel", :youtube_oauth do
     end
 
     it "offers to reconnect outside Turbo" do
-      form = panel.at_css("form[action='#{profile_music_youtube_path}'][method='post'][data-turbo='false']")
-      expect(form.at_css("button").text.strip).to eq("Переподключить YouTube")
+      expect(connect_form.at_css("button").text.strip).to eq("Переподключить YouTube")
     end
 
     it "offers to disconnect" do

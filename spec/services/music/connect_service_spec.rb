@@ -20,6 +20,13 @@ RSpec.describe Music::ConnectService do
   end
 
   context "when the user has no source" do
+    before { allow(oauth).to receive(:revoke) }
+
+    it "revokes nothing" do
+      call
+      expect(oauth).not_to have_received(:revoke)
+    end
+
     it "creates one" do
       expect { call }.to change { user.music_sources.count }.from(0).to(1)
     end
@@ -38,7 +45,15 @@ RSpec.describe Music::ConnectService do
     end
     let!(:playlist) { create(:music_playlist, music_source: source) }
 
-    before { call }
+    before do
+      allow(oauth).to receive(:revoke)
+      call
+    end
+
+    # Google revokes the whole grant of a user and client, so revoking the old token would also kill the new one.
+    it "does not revoke the old token" do
+      expect(oauth).not_to have_received(:revoke)
+    end
 
     it "reuses the source" do
       expect(user.music_sources.sole).to eq(source)
@@ -54,10 +69,43 @@ RSpec.describe Music::ConnectService do
   end
 
   context "when another account of the service is connected" do
-    let!(:source) { create(:music_source, user:, account_id: "UCother") }
+    let!(:source) { create(:music_source, user:, account_id: "UCother", refresh_token: "1//other-account") }
     let!(:playlist) { create(:music_playlist, music_source: source) }
+    let(:revoke_result) { true }
 
-    before { call }
+    before do
+      allow(oauth).to receive(:revoke).with("1//other-account") { revoke_result.is_a?(Exception) ? raise(revoke_result) : revoke_result }
+      allow(Rails.logger).to receive(:warn)
+      call
+    end
+
+    it "revokes the old account's grant" do
+      expect(oauth).to have_received(:revoke).with("1//other-account")
+    end
+
+    context "when that revoke fails" do
+      let(:revoke_result) { Music::Connector::Transient.new }
+
+      it "connects the new account all the same" do
+        expect(source.reload).to have_attributes(account_id: "UCabc", refresh_token: "1//new-refresh")
+      end
+
+      it "logs the failure" do
+        expect(Rails.logger).to have_received(:warn)
+          .with({ event: "music.revoke_failed", source_id: source.id, service: "youtube", code: "transient" }.to_json)
+      end
+    end
+
+    context "when that revoke breaks on a bug" do
+      let(:revoke_result) { ArgumentError.new("bug") }
+      let(:call) { nil }
+
+      it "lets the bug through" do
+        expect do
+          described_class.call(user:, connector_class: Music::Connector::Youtube, code: "4/c", redirect_uri: "https://site.test/cb")
+        end.to raise_error(ArgumentError, "bug")
+      end
+    end
 
     it "replaces the account on the same source" do
       expect(source.reload.account_id).to eq("UCabc")
@@ -73,13 +121,9 @@ RSpec.describe Music::ConnectService do
     let!(:source) { create(:music_source, user:, account_id: "UCother") }
     let!(:playlist) { create(:music_playlist, music_source: source) }
 
-    it "refuses it" do
-      expect { call }.to raise_error(ActiveRecord::RecordInvalid)
-    end
+    before { expect { call }.to raise_error(ActiveRecord::RecordInvalid) }
 
     it "keeps the old account's playlist followed" do
-      call
-    rescue ActiveRecord::RecordInvalid
       expect(playlist.reload.unfollowed_at).to be_nil
     end
   end
@@ -91,10 +135,12 @@ RSpec.describe Music::ConnectService do
       expect { call }.to raise_error(Music::Connector::Error, "scope not granted") { |e| expect(e.code).to eq("scope_missing") }
     end
 
-    it "stores nothing" do
-      call
-    rescue Music::Connector::Error
-      expect(MusicSource.count).to eq(0)
+    context "with the call refused" do
+      before { expect { call }.to raise_error(Music::Connector::Error) }
+
+      it "stores nothing" do
+        expect(MusicSource.count).to eq(0)
+      end
     end
   end
 

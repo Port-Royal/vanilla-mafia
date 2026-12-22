@@ -149,6 +149,22 @@ RSpec.describe Music::GoogleOauth do
       end
     end
 
+    context "when Google answers 200 without an access token" do
+      before { request.to_return(status: 200, body: { expires_in: 3599 }.to_json) }
+
+      it "raises Transient" do
+        expect { refresh }.to raise_error(Music::Connector::Transient, "incomplete token response") { |e| expect(e.code).to eq("invalid_response") }
+      end
+    end
+
+    context "when Google answers 200 without an expiry" do
+      before { request.to_return(status: 200, body: { access_token: "ya29.b" }.to_json) }
+
+      it "raises Transient" do
+        expect { refresh }.to raise_error(Music::Connector::Transient) { |e| expect(e.code).to eq("invalid_response") }
+      end
+    end
+
     context "when Google answers 200 with a broken body" do
       before { request.to_return(status: 200, body: "<html>") }
 
