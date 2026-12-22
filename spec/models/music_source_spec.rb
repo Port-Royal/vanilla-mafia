@@ -40,10 +40,13 @@ RSpec.describe MusicSource do
       expect(source.reload).to have_attributes(access_token: "ya29.secret-access", refresh_token: "1//secret-refresh")
     end
 
-    it "encrypts non-deterministically" do
-      other = create(:music_source, access_token: "ya29.secret-access")
-      stored_other = described_class.connection.select_value("SELECT access_token FROM music_sources WHERE id = #{other.id}")
-      expect(stored_other).not_to eq(stored["access_token"])
+    context "with a second source of the same token" do
+      let(:other) { create(:music_source, access_token: "ya29.secret-access") }
+      let(:stored_other) { described_class.connection.select_value("SELECT access_token FROM music_sources WHERE id = #{other.id}") }
+
+      it "encrypts non-deterministically" do
+        expect(stored_other).not_to eq(stored["access_token"])
+      end
     end
 
     it "filters the tokens out of inspect" do
@@ -158,11 +161,14 @@ RSpec.describe MusicSource do
         expect { source.follow!(ref) }.to raise_error(ActiveRecord::RecordInvalid)
       end
 
-      it "keeps following the current playlist" do
-        current = create(:music_playlist, music_source: source, external_id: "PLold")
-        source.follow!(ref)
-      rescue ActiveRecord::RecordInvalid
-        expect(current.reload.unfollowed_at).to be_nil
+      context "with another playlist followed" do
+        let!(:current) { create(:music_playlist, music_source: source, external_id: "PLold") }
+
+        before { expect { source.follow!(ref) }.to raise_error(ActiveRecord::RecordInvalid) }
+
+        it "keeps following it" do
+          expect(current.reload.unfollowed_at).to be_nil
+        end
       end
 
       it "refuses to rename the followed playlist" do

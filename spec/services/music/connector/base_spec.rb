@@ -220,10 +220,12 @@ RSpec.describe Music::Connector::Base do
         expect { call }.to raise_error(Music::Connector::Transient)
       end
 
-      it "does not refresh" do
-        call
-      rescue Music::Connector::Transient
-        expect(oauth).not_to have_received(:refresh)
+      context "with the call made" do
+        before { expect { call }.to raise_error(Music::Connector::Transient) }
+
+        it "does not refresh" do
+          expect(oauth).not_to have_received(:refresh)
+        end
       end
     end
 
@@ -253,10 +255,12 @@ RSpec.describe Music::Connector::Base do
         expect { call }.to raise_error(Music::Connector::Revoked, "unauthorized after a refresh")
       end
 
-      it "tries twice" do
-        call
-      rescue Music::Connector::Revoked
-        expect(seen).to eq(%w[ya29.old ya29.new])
+      context "with the call made" do
+        before { expect { call }.to raise_error(Music::Connector::Revoked) }
+
+        it "tries twice" do
+          expect(seen).to eq(%w[ya29.old ya29.new])
+        end
       end
     end
   end

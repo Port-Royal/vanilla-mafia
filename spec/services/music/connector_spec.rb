@@ -85,18 +85,24 @@ RSpec.describe Music::Connector do
       expect(Music::Connector::Transient.new.message).to eq("Music::Connector::Transient")
     end
 
-    it "keeps the message and code of a quota error" do
-      error = Music::Connector::QuotaExceeded.new("used up", retry_at: Time.current, code: "daily_quota")
-      expect([ error.message, error.code ]).to eq([ "used up", "daily_quota" ])
+    context "with a quota error carrying a message and code" do
+      subject(:error) { Music::Connector::QuotaExceeded.new("used up", retry_at: Time.current, code: "daily_quota") }
+
+      it "keeps them" do
+        expect([ error.message, error.code ]).to eq([ "used up", "daily_quota" ])
+      end
     end
 
     it "names the class of a quota error without a message" do
       expect(Music::Connector::QuotaExceeded.new(retry_at: Time.current).message).to eq("Music::Connector::QuotaExceeded")
     end
 
-    it "keeps the message and code of a rate limit" do
-      error = Music::Connector::RateLimited.new("slow down", retry_after: 5, code: "burst")
-      expect([ error.message, error.code ]).to eq([ "slow down", "burst" ])
+    context "with a rate limit carrying a message and code" do
+      subject(:error) { Music::Connector::RateLimited.new("slow down", retry_after: 5, code: "burst") }
+
+      it "keeps them" do
+        expect([ error.message, error.code ]).to eq([ "slow down", "burst" ])
+      end
     end
 
     it "names the class of a rate limit without a message" do
@@ -132,8 +138,8 @@ RSpec.describe Music::Connector do
     end
 
     it "carries the quota reset time" do
-      at = Time.utc(2026, 12, 23, 8)
-      expect(Music::Connector::QuotaExceeded.new(retry_at: at)).to have_attributes(retry_at: at, code: "quota_exceeded")
+      expect(Music::Connector::QuotaExceeded.new(retry_at: Time.utc(2026, 12, 23, 8)))
+        .to have_attributes(retry_at: Time.utc(2026, 12, 23, 8), code: "quota_exceeded")
     end
 
     it "carries the rate limit wait" do

@@ -20,7 +20,8 @@ module MusicHelper
     if code == "playlist_not_found"
       t("music.panel.read_errors.playlist_not_found")
     elsif code == "quota_exceeded"
-      reset = Music::Connector::Youtube.quota_reset_after(playlist.last_read_failed_at)
+      # The next reset from now: a quota failure older than the last reset is retried after the next one anyway.
+      reset = Music::Connector::Youtube.quota_reset_after(Time.current)
       t("music.panel.read_errors.quota_exceeded", time: format_time(reset))
     elsif MUSIC_TRANSIENT_ERRORS.include?(code)
       t("music.panel.read_errors.transient")

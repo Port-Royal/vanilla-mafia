@@ -9,7 +9,9 @@
     <h2 id="api-tokens-title" class="text-sm font-semibold text-ink"><%= t("api_tokens.panel.title") %></h2>
     <p class="text-xs text-ink-muted">
       <%= t("api_tokens.panel.hint") %>
-      <%= link_to t("api_tokens.panel.help_link"), help_path(slug: "mafhost"), class: "vm-link" %>
+      <% if help_page_available?("mafhost") %>
+        <%= link_to t("api_tokens.panel.help_link"), help_path(slug: "mafhost"), class: "vm-link" %>
+      <% end %>
     </p>
   </div>
 

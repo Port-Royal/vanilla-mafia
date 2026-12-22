@@ -11,6 +11,12 @@ class HelpController < ApplicationController
 
   helper_method :page_available?
 
+  # For links from other pages, so they never lead to a page that is switched off.
+  def self.page_available?(slug)
+    toggle_key = TOGGLED_PAGES[slug]
+    toggle_key.nil? || FeatureToggle.enabled?(toggle_key)
+  end
+
   def index
     @pages = PAGES.select { |slug| page_available?(slug) }
   end
@@ -26,7 +32,6 @@ class HelpController < ApplicationController
   private
 
   def page_available?(slug)
-    toggle_key = TOGGLED_PAGES[slug]
-    toggle_key.nil? || FeatureToggle.enabled?(toggle_key)
+    self.class.page_available?(slug)
   end
 end
