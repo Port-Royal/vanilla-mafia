@@ -68,6 +68,62 @@ RSpec.describe Music::ConnectService do
     end
   end
 
+  context "when the reconnected source has removals waiting" do
+    let!(:source) { create(:music_source, :needs_reconnect, user:, account_id: "UCabc") }
+    let!(:track) { create(:music_track, music_playlist: create(:music_playlist, music_source: source)) }
+    let!(:waiting) { create(:music_removal, user:, music_track: track, next_attempt_at: nil) }
+    let!(:scheduled) { create(:music_removal, user:, music_track: track, next_attempt_at: 1.hour.from_now.round) }
+    let!(:finished) { create(:music_removal, user:, music_track: track, status: "done", next_attempt_at: nil) }
+    let!(:elsewhere) { create(:music_removal, next_attempt_at: nil) }
+
+    it "makes the waiting ones due now" do
+      freeze_time do
+        call
+        expect(waiting.reload.next_attempt_at).to eq(Time.current)
+      end
+    end
+
+    it "stamps their update" do
+      waiting.update_columns(updated_at: 1.day.ago)
+      freeze_time do
+        call
+        expect(waiting.reload.updated_at).to eq(Time.current)
+      end
+    end
+
+    it "keeps the others as they are" do
+      expect { call }.not_to(change { [ scheduled, finished, elsewhere ].map { it.reload.next_attempt_at } })
+    end
+  end
+
+  context "when another account replaces a source with pending removals" do
+    let!(:source) { create(:music_source, :needs_reconnect, user:, account_id: "UCother") }
+    let!(:track) { create(:music_track, music_playlist: create(:music_playlist, music_source: source)) }
+    let!(:waiting) { create(:music_removal, user:, music_track: track, next_attempt_at: nil) }
+    let!(:scheduled) { create(:music_removal, user:, music_track: track, next_attempt_at: 1.hour.from_now) }
+    let!(:finished) { create(:music_removal, user:, music_track: track, status: "done", outcome: "removed") }
+
+    before { allow(oauth).to receive(:revoke) }
+
+    it "ends them failed, since the new account cannot edit the old account's playlist" do
+      freeze_time do
+        call
+        expect([ waiting, scheduled ].map { it.reload.slice(:status, :outcome, :next_attempt_at, :completed_at, :updated_at).values })
+          .to all(eq([ "failed", "account_replaced", nil, Time.current, Time.current ]))
+      end
+    end
+
+    it "keeps a finished removal as it is" do
+      expect { call }.not_to(change { finished.reload.attributes })
+    end
+
+    it "keeps pending removals of other sources" do
+      elsewhere = create(:music_removal)
+      call
+      expect(elsewhere.reload.status).to eq("pending")
+    end
+  end
+
   context "when another account of the service is connected" do
     let!(:source) { create(:music_source, user:, account_id: "UCother", refresh_token: "1//other-account") }
     let!(:playlist) { create(:music_playlist, music_source: source) }

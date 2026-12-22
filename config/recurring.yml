@@ -17,3 +17,7 @@ production:
     class: Music::SyncPlaylistsJob
     queue: default
     schedule: every 20 minutes
+  music_retry_removals:
+    class: Music::RetryRemovalsJob
+    queue: default
+    schedule: every 5 minutes

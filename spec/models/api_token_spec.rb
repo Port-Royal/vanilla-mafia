@@ -6,6 +6,7 @@ RSpec.describe ApiToken do
     it { is_expected.to have_many(:game_writers).dependent(:delete_all) }
     it { is_expected.to have_many(:game_host_states).dependent(:delete_all) }
     it { is_expected.to have_many(:music_removals).dependent(:nullify) }
+    it { is_expected.to have_one(:music_device).dependent(:delete) }
   end
 
   describe "validations" do

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_22_110300) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_22_120100) do
   create_table "action_text_rich_texts", force: :cascade do |t|
     t.text "body"
     t.datetime "created_at", null: false
@@ -398,6 +398,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_110300) do
     t.index ["user_id", "id"], name: "index_music_changes_on_user_id_and_id"
   end
 
+  create_table "music_devices", force: :cascade do |t|
+    t.integer "api_token_id", null: false
+    t.datetime "inventory_reported_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["api_token_id"], name: "index_music_devices_on_api_token_id", unique: true
+  end
+
+  create_table "music_library_entries", force: :cascade do |t|
+    t.integer "music_device_id", null: false
+    t.string "key", limit: 81, null: false
+    t.index ["music_device_id", "key"], name: "index_music_library_entries_on_music_device_id_and_key", unique: true
+  end
+
   create_table "music_playlists", force: :cascade do |t|
     t.integer "music_source_id", null: false
     t.string "external_id", null: false
@@ -705,6 +719,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_110300) do
   add_foreign_key "music_changes", "music_playlists", on_delete: :cascade
   add_foreign_key "music_changes", "music_tracks", on_delete: :cascade
   add_foreign_key "music_changes", "users", on_delete: :cascade
+  add_foreign_key "music_devices", "api_tokens", on_delete: :cascade
+  add_foreign_key "music_library_entries", "music_devices", on_delete: :cascade
   add_foreign_key "music_playlists", "music_sources", on_delete: :cascade
   add_foreign_key "music_removals", "api_tokens", on_delete: :nullify
   add_foreign_key "music_removals", "music_tracks", on_delete: :cascade

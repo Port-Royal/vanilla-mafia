@@ -33,6 +33,15 @@ RSpec.describe Music::Connector::Youtube do
     it "uses Google OAuth" do
       expect(described_class.oauth).to be_a(Music::GoogleOauth)
     end
+
+    it "links a track to YouTube Music" do
+      expect(described_class.track_url("dQw4w9WgXcQ")).to eq("https://music.youtube.com/watch?v=dQw4w9WgXcQ")
+    end
+
+    it "links a playlist to YouTube Music" do
+      expect(described_class.playlist_url("PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG"))
+        .to eq("https://music.youtube.com/playlist?list=PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG")
+    end
   end
 
   describe "#list_playlists" do

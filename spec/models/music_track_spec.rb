@@ -79,4 +79,28 @@ RSpec.describe MusicTrack do
       expect(playlist.music_tracks.in_stored_order).to eq([ earlier_first, earlier_second, later ])
     end
   end
+
+  describe "#service" do
+    it "is the prefix of the key" do
+      expect(build(:music_track, key: "spotify:4uLU6hMCjMI75M1A2tKUQC").service).to eq("spotify")
+    end
+  end
+
+  describe "#url" do
+    it "is the public page of the track at its service" do
+      expect(build(:music_track, key: "youtube:dQw4w9WgXcQ", external_id: "dQw4w9WgXcQ").url).to eq("https://music.youtube.com/watch?v=dQw4w9WgXcQ")
+    end
+  end
+
+  describe ".followed_by" do
+    let_it_be(:user) { create(:user) }
+    let_it_be(:playlist) { create(:music_playlist, music_source: create(:music_source, user:)) }
+    let_it_be(:track) { create(:music_track, music_playlist: playlist) }
+    let_it_be(:unfollowed_track) { create(:music_track, music_playlist: create(:music_playlist, :unfollowed, music_source: playlist.music_source)) }
+    let_it_be(:other_track) { create(:music_track) }
+
+    it "lists the tracks of the user's followed playlists" do
+      expect(described_class.followed_by(user)).to eq([ track ])
+    end
+  end
 end

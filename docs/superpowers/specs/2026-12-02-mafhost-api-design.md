@@ -97,6 +97,10 @@ token's user with the same rule as the web live protocol (`Judge::LiveProtocolBa
 
 Write endpoints are the POST/DELETE on events, actions and writer, and the PUT on `host_state`.
 
+The music endpoints under `/api/v1/music` (playlists, changes, inventory, removals) share the authentication, the
+conventions and the error envelope of this API but answer to the `music_sync` toggle instead of `live_protocol`; they
+are specified in `2026-12-21-music-playlist-sync-design.md`.
+
 ### GET /api/v1/me
 
 Who the token belongs to. MafHost calls it to connect a site and to check the connection (Port-Royal/MafHost#498,

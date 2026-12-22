@@ -10,6 +10,7 @@ class ApiToken < ApplicationRecord
   has_many :game_writers, dependent: :delete_all
   has_many :game_host_states, dependent: :delete_all
   has_many :music_removals, dependent: :nullify
+  has_one :music_device, dependent: :delete
 
   attr_reader :value
 

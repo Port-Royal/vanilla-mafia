@@ -128,6 +128,13 @@ Rails.application.routes.draw do
           put :host_state, to: "game_host_states#update"
         end
       end
+      namespace :music do
+        get "playlists", to: "playlists#index"
+        get "changes", to: "changes#index"
+        put "inventory", to: "inventories#update"
+        post "removals", to: "removals#create"
+        get "removals/:client_id", to: "removals#show", as: :removal, constraints: { client_id: %r{[^/]+} }, format: false
+      end
     end
   end
 
