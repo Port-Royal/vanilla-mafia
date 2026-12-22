@@ -433,4 +433,97 @@ RSpec.describe Music::PlaylistDiffService do
       end
     end
   end
+
+  describe "reads failing for a day" do
+    let(:error) { Music::Connector::Transient.new("page token seen twice", code: "incomplete_read") }
+    let(:followed_at) { 1.week.ago }
+    let(:last_synced_at) { 24.hours.ago }
+    let(:stale_notified_at) { nil }
+
+    around { |example| freeze_time { example.run } }
+
+    before do
+      allow(Music::Notifications).to receive(:sync_failing)
+      playlist.update!(followed_at:, last_synced_at:, stale_notified_at:)
+      allow(connector).to receive(:read_playlist).and_raise(error)
+      call
+    end
+
+    shared_examples "a notice" do
+      it "tells the user once" do
+        expect(Music::Notifications).to have_received(:sync_failing).with(playlist).once
+      end
+
+      it "marks the playlist notified" do
+        expect(playlist.reload.stale_notified_at).to eq(Time.current)
+      end
+    end
+
+    shared_examples "no notice" do
+      it "tells nobody" do
+        expect(Music::Notifications).not_to have_received(:sync_failing)
+      end
+    end
+
+    context "with the last sync 24 hours ago" do
+      it_behaves_like "a notice"
+
+      it "stores the failure before telling" do
+        expect(playlist.reload.last_read_error).to eq("incomplete_read")
+      end
+    end
+
+    context "with the last sync less than 24 hours ago" do
+      let(:last_synced_at) { 24.hours.ago + 1.second }
+
+      it_behaves_like "no notice"
+
+      it "leaves the playlist unmarked" do
+        expect(playlist.reload.stale_notified_at).to be_nil
+      end
+    end
+
+    context "when told already" do
+      let(:stale_notified_at) { 2.hours.ago }
+
+      it_behaves_like "no notice"
+
+      it "keeps the first notice time" do
+        expect(playlist.reload.stale_notified_at).to eq(2.hours.ago)
+      end
+    end
+
+    context "when the playlist was never synced and was followed a day ago" do
+      let(:last_synced_at) { nil }
+      let(:followed_at) { 24.hours.ago }
+
+      it_behaves_like "a notice"
+    end
+
+    context "when the playlist was never synced and was followed lately" do
+      let(:last_synced_at) { nil }
+      let(:followed_at) { 1.hour.ago }
+
+      it_behaves_like "no notice"
+    end
+
+    context "when the playlist was followed again lately" do
+      let(:followed_at) { 1.hour.ago }
+      let(:last_synced_at) { 1.month.ago }
+
+      it_behaves_like "no notice"
+    end
+
+    context "when the playlist is not found" do
+      let(:error) { Music::Connector::PlaylistNotFound.new("gone") }
+
+      it_behaves_like "a notice"
+    end
+
+    context "when the grant is revoked" do
+      let(:error) { Music::Connector::Revoked.new("refresh refused") }
+
+      it_behaves_like "no notice"
+    end
+  end
 end

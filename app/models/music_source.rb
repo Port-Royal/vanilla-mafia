@@ -19,8 +19,10 @@ class MusicSource < ApplicationRecord
     Music::Connector.for(self)
   end
 
+  # The user is told once per transition.
   def mark_needs_reconnect!(code)
     update!(state: :needs_reconnect, last_error: code)
+    Music::Notifications.needs_reconnect(self) if saved_change_to_state?
   end
 
   # Follows the playlist `ref` names (a Music::Connector::PlaylistRef) instead of the one followed now. A playlist

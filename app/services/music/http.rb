@@ -21,6 +21,12 @@ module Music
       request(uri, post)
     end
 
+    def self.post_json(uri, body, headers: {})
+      post = Net::HTTP::Post.new(uri, headers.merge("Content-Type" => "application/json"))
+      post.body = body.to_json
+      request(uri, post)
+    end
+
     def self.request(uri, request)
       Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: OPEN_TIMEOUT,
                                           read_timeout: READ_TIMEOUT) do |http|

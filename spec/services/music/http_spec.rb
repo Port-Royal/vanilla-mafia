@@ -19,6 +19,33 @@ RSpec.describe Music::Http do
     end
   end
 
+  describe ".post_json" do
+    before do
+      stub_request(:post, "https://api.example.test/things?a=1")
+        .with(body: '{"x":"1"}', headers: { "Content-Type" => "application/json", "Authorization" => "Bearer t" })
+        .to_return(status: 200, body: "sent")
+    end
+
+    let(:headers) { { "Authorization" => "Bearer t" } }
+
+    it "posts the body as JSON" do
+      expect(described_class.post_json(uri, { x: "1" }, headers:).body).to eq("sent")
+    end
+
+    it "leaves the caller's headers alone" do
+      described_class.post_json(uri, { x: "1" }, headers:)
+      expect(headers).to eq("Authorization" => "Bearer t")
+    end
+
+    context "without headers" do
+      before { stub_request(:post, "https://api.example.test/things?a=1").with(body: "{}").to_return(status: 200, body: "bare") }
+
+      it "posts the body as JSON" do
+        expect(described_class.post_json(uri, {}).body).to eq("bare")
+      end
+    end
+  end
+
   describe ".delete" do
     context "with headers" do
       before { stub_request(:delete, "https://api.example.test/things?a=1").with(headers: { "Authorization" => "Bearer t" }).to_return(status: 204, body: "") }

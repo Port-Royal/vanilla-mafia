@@ -53,6 +53,12 @@ RSpec.describe Music::SyncPlaylistJob do
       perform
       expect(changes).to eq([ %w[youtube:aaaaaaaaaaa added playlist] ])
     end
+
+    it "notifies the user of the run's changes" do
+      allow(Music::Notifications).to receive(:changes)
+      perform
+      expect(Music::Notifications).to have_received(:changes).with(playlist, MusicChange.order(:id).to_a)
+    end
   end
 
   context "when a track is removed" do
@@ -82,6 +88,12 @@ RSpec.describe Music::SyncPlaylistJob do
 
     it "records nothing" do
       expect { perform }.not_to change(MusicChange, :count)
+    end
+
+    it "notifies nobody" do
+      allow(Music::Notifications).to receive(:changes)
+      perform
+      expect(Music::Notifications).not_to have_received(:changes)
     end
 
     it "marks the playlist synced" do

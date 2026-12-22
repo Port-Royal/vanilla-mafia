@@ -88,7 +88,10 @@ RSpec.describe MusicSource do
   describe "#mark_needs_reconnect!" do
     let!(:source) { create(:music_source) }
 
-    before { source.mark_needs_reconnect!("revoked") }
+    before do
+      allow(Music::Notifications).to receive(:needs_reconnect)
+      source.mark_needs_reconnect!("revoked")
+    end
 
     it "moves the source to needs_reconnect" do
       expect(source.reload).to be_needs_reconnect
@@ -96,6 +99,22 @@ RSpec.describe MusicSource do
 
     it "stores the error code" do
       expect(source.reload.last_error).to eq("revoked")
+    end
+
+    it "tells the user" do
+      expect(Music::Notifications).to have_received(:needs_reconnect).with(source).once
+    end
+
+    context "when it needed a reconnect already" do
+      before { source.mark_needs_reconnect!("unauthorized") }
+
+      it "does not tell the user again" do
+        expect(Music::Notifications).to have_received(:needs_reconnect).once
+      end
+
+      it "stores the new error code" do
+        expect(source.reload.last_error).to eq("unauthorized")
+      end
     end
   end
 

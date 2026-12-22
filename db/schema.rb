@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_22_120100) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_22_130000) do
   create_table "action_text_rich_texts", force: :cascade do |t|
     t.text "body"
     t.datetime "created_at", null: false
@@ -403,7 +403,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_120100) do
     t.datetime "inventory_reported_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "fcm_token", limit: 4096
+    t.datetime "fcm_token_registered_at"
+    t.string "app_version", limit: 32
+    t.datetime "last_pushed_at"
+    t.datetime "last_reminded_at"
     t.index ["api_token_id"], name: "index_music_devices_on_api_token_id", unique: true
+    t.index ["fcm_token"], name: "index_music_devices_on_fcm_token", unique: true
   end
 
   create_table "music_library_entries", force: :cascade do |t|

@@ -3,6 +3,9 @@
 Rails.application.config.x.music = ActiveSupport::OrderedOptions.new
 Rails.application.config.x.music.youtube_client_id = Rails.application.credentials.dig(:music, :youtube, :client_id)
 Rails.application.config.x.music.youtube_client_secret = Rails.application.credentials.dig(:music, :youtube, :client_secret)
+# FCM pushes to MafHost are optional too: without the service account every notification goes to Telegram.
+Rails.application.config.x.music.fcm_project_id = Rails.application.credentials.dig(:music, :fcm, :project_id)
+Rails.application.config.x.music.fcm_service_account = Rails.application.credentials.dig(:music, :fcm, :service_account)
 
 if Rails.env.production? && !ENV["SECRET_KEY_BASE_DUMMY"]
   missing = %i[primary_key deterministic_key key_derivation_salt].select do |key|

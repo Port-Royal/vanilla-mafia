@@ -718,8 +718,9 @@ removal; it is not needed for the normal flow (the `gone` / `removal` change con
 
 - `200` with `{ "device": { "push": true, "registered_at": "2026-12-21T17:00:00.000Z" } }`. Registering again replaces
   the token (FCM rotates them); the same token sent by another API token moves to that one.
-- `fcm_token`: a string of 1..4096 characters, else `422 device_invalid` with `{errors: {fcm_token: [...]}}`.
-  `app_version`: optional, at most 32 characters.
+- `fcm_token`: a string of 1..4096 characters, else `422 device_invalid` with `{errors: {fcm_token: [...]}}`: `blank`,
+  `too_long`, `invalid`. `app_version`: optional, a string of at most 32 characters, else `{errors: {app_version:
+  [...]}}`: `too_long`, `invalid`; stored as sent, so a registration without it clears the stored one.
 - `DELETE` clears the token (`204`, also when there was none). The app calls it on sign-out; revoking the API token on
   the site stops pushes to that device as well.
 
@@ -730,7 +731,8 @@ removal; it is not needed for the normal flow (the `gone` / `removal` change con
 HTTP v1 API, `POST https://fcm.googleapis.com/v1/projects/<project_id>/messages:send`, authorized by an OAuth access
 token of the Firebase service account (scope `https://www.googleapis.com/auth/firebase.messaging`, a JWT signed with
 the account's key, cached for its hour). **Data messages only**: no `notification` block, so the app decides what to
-show and when (it defers during a game). Every data value is a string, as FCM requires.
+show and when (it defers during a game). Every data value is a string, as FCM requires. Without `music.fcm` in credentials pushes are off and every
+notification goes to Telegram.
 
 Changes, after a diff that recorded changes:
 
@@ -771,7 +773,8 @@ Pushes of earlier runs a device missed are not summed: the app reads everything 
 
 **Answers from FCM.** `404 UNREGISTERED` or `400 INVALID_ARGUMENT` naming the token: drop the device's token, count the
 device as not reached. `429`, `5xx`, timeouts: retried by the job (1 min, 5 min), then not reached. `401` / `403`
-(server credentials): logged as an error, not reached.
+(server credentials): logged as an error, not reached. A `400 INVALID_ARGUMENT` that does not name the token (a field
+violation on `message.token`, or "registration token" in the message) is the server's own bug: logged, the token kept.
 
 ### Throttling
 
@@ -781,13 +784,16 @@ device as not reached. `429`, `5xx`, timeouts: retried by the job (1 min, 5 min)
   `config/recurring.yml`; a device with a reported inventory and at least one missing track gets one push, and
   `last_reminded_at` stops a second one within 20 hours (a job retried or run twice).
 - **Reconnect**: once per transition to `needs_reconnect`.
-- **Sync failing**: once per failing episode (`music_playlists.stale_notified_at`).
+- **Sync failing**: once per failing episode (`music_playlists.stale_notified_at`). The 24 hours count from the later
+  of `last_synced_at` and `followed_at`, so a playlist followed again (or never synced yet) gets its own day.
 - Every notification job skips users without `music_sync_access?` (see "Access").
 
 ### Telegram fallback
 
 `Telegram::BotDmService.call(chat_id:, text:)` to the user's Telegram account, when no active device of the user could
-be reached by FCM for that notification (no device, no token, or every send failed).
+be reached by FCM for that notification (no device, no token, or every send failed). With a push still to be retried
+(1 min, 5 min), the DM waits for the last try. The reminder is per device: a device that reported its inventory but
+has no push token gets the DM. The failed-removal notice is a DM only: pushes never name tracks.
 
 - The chat id of a private chat with the bot is the Telegram user id: the user's `TelegramAuthor.telegram_user_id`
   (the first by id if several). No `TelegramAuthor`: no fallback, logged.

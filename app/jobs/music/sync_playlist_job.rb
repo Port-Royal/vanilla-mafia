@@ -1,5 +1,5 @@
 module Music
-  # Diffs one followed playlist with its service. The MusicPlaylist group is shared with the removal job (gh-1442):
+  # Diffs one followed playlist with its service and tells the user when the run recorded changes. The MusicPlaylist group is shared with the removal job (gh-1442):
   # Solid Queue's semaphore is per group and key, so a removal never commits in the middle of a diff of its playlist.
   class SyncPlaylistJob < ApplicationJob
     LOCK_GROUP = "MusicPlaylist".freeze
@@ -18,7 +18,8 @@ module Music
       source = playlist.music_source
       return unless playlist.unfollowed_at.nil? && source.active? && source.user.music_sync_access?
 
-      PlaylistDiffService.call(playlist)
+      changes = PlaylistDiffService.call(playlist)
+      Notifications.changes(playlist, changes) if changes.any?
     end
   end
 end
