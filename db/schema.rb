@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_22_100100) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_22_110300) do
   create_table "action_text_rich_texts", force: :cascade do |t|
     t.text "body"
     t.datetime "created_at", null: false
@@ -386,6 +386,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_100100) do
     t.index ["code"], name: "index_grants_on_code", unique: true
   end
 
+  create_table "music_changes", force: :cascade do |t|
+    t.integer "user_id", null: false
+    t.integer "music_playlist_id", null: false
+    t.integer "music_track_id", null: false
+    t.string "kind", null: false
+    t.string "cause", null: false
+    t.datetime "created_at", null: false
+    t.index ["music_playlist_id"], name: "index_music_changes_on_music_playlist_id"
+    t.index ["music_track_id"], name: "index_music_changes_on_music_track_id"
+    t.index ["user_id", "id"], name: "index_music_changes_on_user_id_and_id"
+  end
+
   create_table "music_playlists", force: :cascade do |t|
     t.integer "music_source_id", null: false
     t.string "external_id", null: false
@@ -398,8 +410,28 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_100100) do
     t.string "last_read_error"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.datetime "stale_notified_at"
     t.index ["music_source_id", "external_id"], name: "index_music_playlists_on_music_source_id_and_external_id", unique: true
     t.index ["music_source_id"], name: "index_music_playlists_one_followed_per_source", unique: true, where: "unfollowed_at IS NULL"
+  end
+
+  create_table "music_removals", force: :cascade do |t|
+    t.integer "user_id", null: false
+    t.integer "api_token_id"
+    t.integer "music_track_id", null: false
+    t.string "client_id", limit: 64, null: false
+    t.string "status", default: "pending", null: false
+    t.string "outcome"
+    t.integer "attempts", default: 0, null: false
+    t.datetime "next_attempt_at"
+    t.datetime "requested_at"
+    t.datetime "completed_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["api_token_id"], name: "index_music_removals_on_api_token_id"
+    t.index ["music_track_id"], name: "index_music_removals_on_music_track_id"
+    t.index ["status", "next_attempt_at"], name: "index_music_removals_on_status_and_next_attempt_at"
+    t.index ["user_id", "client_id"], name: "index_music_removals_on_user_id_and_client_id", unique: true
   end
 
   create_table "music_sources", force: :cascade do |t|
@@ -417,6 +449,24 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_100100) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["user_id", "service"], name: "index_music_sources_on_user_id_and_service", unique: true
+  end
+
+  create_table "music_tracks", force: :cascade do |t|
+    t.integer "music_playlist_id", null: false
+    t.string "key", limit: 81, null: false
+    t.string "external_id", limit: 64, null: false
+    t.json "item_ids", default: [], null: false
+    t.string "artist", null: false
+    t.string "title", null: false
+    t.integer "duration_ms"
+    t.string "isrc", limit: 12
+    t.string "state", null: false
+    t.datetime "state_changed_at", null: false
+    t.datetime "first_seen_at", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["music_playlist_id", "key"], name: "index_music_tracks_on_music_playlist_id_and_key", unique: true
+    t.index ["music_playlist_id", "state"], name: "index_music_tracks_on_music_playlist_id_and_state"
   end
 
   create_table "news", force: :cascade do |t|
@@ -652,8 +702,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_100100) do
   add_foreign_key "game_writers", "games"
   add_foreign_key "game_writers", "users"
   add_foreign_key "games", "competitions"
+  add_foreign_key "music_changes", "music_playlists", on_delete: :cascade
+  add_foreign_key "music_changes", "music_tracks", on_delete: :cascade
+  add_foreign_key "music_changes", "users", on_delete: :cascade
   add_foreign_key "music_playlists", "music_sources", on_delete: :cascade
+  add_foreign_key "music_removals", "api_tokens", on_delete: :nullify
+  add_foreign_key "music_removals", "music_tracks", on_delete: :cascade
+  add_foreign_key "music_removals", "users", on_delete: :cascade
   add_foreign_key "music_sources", "users", on_delete: :cascade
+  add_foreign_key "music_tracks", "music_playlists", on_delete: :cascade
   add_foreign_key "news", "competitions"
   add_foreign_key "news", "games"
   add_foreign_key "news", "users", column: "author_id"
