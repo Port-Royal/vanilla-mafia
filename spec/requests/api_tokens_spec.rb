@@ -105,6 +105,14 @@ RSpec.describe ApiTokensController do
       end
     end
 
+    context "when only the music_sync toggle is on" do
+      let!(:toggle) { create(:feature_toggle, key: "music_sync", enabled: true) }
+
+      it "creates a token of the user" do
+        expect { create_token }.to change { judge.api_tokens.count }.by(1)
+      end
+    end
+
     context "when the judge has no claimed player" do
       let_it_be(:judge_without_player) { create(:user, :judge) }
       let(:current_user) { judge_without_player }

@@ -84,6 +84,13 @@ Rails.application.routes.draw do
   resource :datetime_format, only: [ :update ]
   resource :profile, only: [ :edit, :update ] do
     resources :api_tokens, only: [ :create, :destroy ]
+    namespace :music do
+      # The callback path is registered with Google as the OAuth redirect URI: keep it at /profile/music/youtube/callback.
+      resource :youtube, only: [ :create, :destroy ], controller: "youtube" do
+        get :callback
+        resource :playlist, only: [ :update ], controller: "youtube_playlists"
+      end
+    end
   end
   resource :notification_settings, only: [ :edit, :update ]
   resources :announcement_dismissals, only: [ :create ], path: "announcements/dismiss"
