@@ -3,6 +3,8 @@ require "rails_helper"
 RSpec.describe MusicPlaylist do
   describe "associations" do
     it { is_expected.to belong_to(:music_source) }
+    it { is_expected.to have_many(:music_tracks).dependent(:delete_all) }
+    it { is_expected.to have_many(:music_changes).dependent(:delete_all) }
   end
 
   describe "validations" do
