@@ -10,6 +10,8 @@ module RackAttackConfig
   # and stops one client from filling Sentry.
   CSP_REPORTS_LIMIT = 20
   CSP_REPORTS_PATH = "/csp_violation_reports"
+  # MafHost reads JSON errors and waits out a throttle; other clients keep rack-attack's plain answer.
+  API_PATH_PREFIX = "/api/"
 
   module_function
 
@@ -54,6 +56,24 @@ module RackAttackConfig
     end
   end
 
+  def install_throttled_responder!
+    Rack::Attack.throttled_responder = ->(req) { throttled_response(req) }
+  end
+
+  def throttled_response(req)
+    return Rack::Attack::Configuration::DEFAULT_THROTTLED_RESPONDER.call(req) unless req.path.start_with?(API_PATH_PREFIX)
+
+    match_data = req.env["rack.attack.match_data"]
+    period = match_data[:period]
+    headers = {
+      "content-type" => "application/json; charset=utf-8",
+      "retry-after" => (period - (match_data[:epoch_time] % period)).to_s,
+      "cache-control" => "private, no-store"
+    }
+    body = { error: { code: "too_many_requests", message: "Too many requests", details: {} } }.to_json
+    [ 429, headers, [ body ] ]
+  end
+
   def subscribe_to_notifications!
     ActiveSupport::Notifications.subscribe("throttle.rack_attack") do |_name, _start, _finish, _id, payload|
       req = payload[:request]
@@ -70,4 +90,5 @@ return unless Rails.env.production?
 Rails.application.config.middleware.use Rack::Attack
 Rack::Attack.cache.store = Rails.cache
 RackAttackConfig.install_throttles!
+RackAttackConfig.install_throttled_responder!
 RackAttackConfig.subscribe_to_notifications!

@@ -67,9 +67,9 @@ device in the profile; the value is shown once and only a digest is stored; `las
 revoked.
 
 Every request carries `Authorization: Bearer <token>`. No cookies, no CSRF token, no session. The request runs as the
-token's user with the same rule as the web live protocol (`Judge::LiveProtocolBaseController`):
+token's user with the same rule as the web live protocol, `User#live_protocol_access?`:
 
-`user.can_manage_protocols? && FeatureToggle.enabled?("live_protocol")`
+`can_manage_protocols? && FeatureToggle.enabled?("live_protocol")`
 
 | Situation | Status | `code` |
 |---|---|---|
@@ -474,7 +474,9 @@ the writer and the version.
 Client guidance:
 
 - Retry on network errors, timeouts and 5xx, with backoff (the web uses 1 s, 2 s, 5 s, then 5 s).
-- Never retry a 4xx as is. 401: ask for a new token. 404: stop. 409: see the code. 422: the event is wrong; report
+- 429 `too_many_requests` (see "Rate limit"): wait the `Retry-After` seconds, then send the same request again; it
+  is the one 4xx that is retried.
+- Never retry another 4xx as is. 401: ask for a new token. 404: stop. 409: see the code. 422: the event is wrong; report
   and drop it from the queue only on the host's decision.
 - Keep the queue in durable storage so a crash or reboot loses nothing, as the web keeps it in `localStorage`.
 - A client deleting an action that is still unsent drops it from its queue instead of calling the server.
@@ -497,6 +499,7 @@ Client guidance:
 | 422 | `invalid_parameter` | `GET /api/v1/games` with an unknown `filter` or a `table` that is not a positive decimal integer | `{parameter}` |
 | 400 | (Rails default) | body is not JSON | |
 | 400 | `bad_request` | a required parameter is missing or has the wrong shape | |
+| 429 | `too_many_requests` | the address passed the rate limit (see "Rate limit"); the request was not handled | |
 
 Precedence for a write: authentication (401), access and game (404), request shape (`rules_version_required`,
 `batch_invalid` for an `events` that is not an array, `batch_too_large`, `batch_invalid` for an element that is not
@@ -522,6 +525,28 @@ An invalid event example:
 ```
 
 The web endpoint keeps its own body (`{errors: [message]}`) and status codes; only the shared write logic is common.
+
+### Rate limit
+
+In production, Rack::Attack limits every address to 500 requests in a five-minute window (`req/ip` in
+`config/initializers/rack_attack.rb`), the API included and counted together with the address's web pages. The
+windows are fixed (they start at multiples of five minutes since the epoch), not sliding. A request over the limit
+never reaches the API: authentication, access and the game are not checked, and a write is not applied. Under
+`/api/` the answer is the envelope with `Retry-After`, the seconds until the window ends, and `Cache-Control: private,
+no-store`:
+
+```
+HTTP/1.1 429 Too Many Requests
+Content-Type: application/json; charset=utf-8
+Retry-After: 290
+Cache-Control: private, no-store
+
+{ "error": { "code": "too_many_requests", "message": "Too many requests", "details": {} } }
+```
+
+Paths outside `/api/` keep rack-attack's plain-text `Retry later` answer, without `Retry-After`. A client polling
+every five seconds sends 60 requests a window, well under the limit; several devices behind one address (a club's
+Wi-Fi) share it.
 
 ## Finished game
 
@@ -665,7 +690,8 @@ protocol spec stay and the API adds nothing to it but the host state:
 - The writer claim (who leads, since when) is judge information and never goes to `GameProtocolChannel`. The read-only
   web page (gh-1277) needs live journal and writer updates; they go through a new channel that requires a signed-in
   user with `can_manage_protocols?` and the `live_protocol` toggle, never through `GameProtocolChannel`.
-- Responses to API reads are `Cache-Control: private, no-store`.
+- Every API response is `Cache-Control: private, no-store`: reads, writes and errors, the 429 of the rate limit
+  included.
 - Tokens are bearer secrets: the value is shown once, only a digest is stored, they are never logged (filter the
   `Authorization` header and any `token` parameter), and they work only over HTTPS in production.
 - Specs prove it: a request spec that a write broadcasts no event, journal or role to `GameProtocolChannel` while
@@ -746,6 +772,10 @@ Evilution per project rules on the new models, services and controllers (`--spec
 - **Speaker seat outside the day** (gh-1280 review). The server drops it (stores and broadcasts `null`) rather than
   refusing the state with 422: MafHost may keep a selected seat across phases, and the overlay highlights only in the
   day anyway, so dropping keeps the client working while nothing outside the day reaches the public channel.
+- **429 in the envelope** (gh-1453). Rack::Attack answers `/api/` throttles with the error envelope and
+  `Retry-After`, so the client parses every error one way and knows how long to wait. Rejected: rack-attack's
+  plain-text default for the API (a JSON client gets a body it cannot parse and no wait time); a separate, higher
+  limit for the API (no client has come near 500 requests a window).
 
 ## Open questions
 

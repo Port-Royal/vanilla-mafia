@@ -11,9 +11,13 @@ RSpec.describe "Rack::Attack throttling", type: :request do
     @original_throttles = Rack::Attack.throttles.dup
     Rack::Attack.throttles.clear
     RackAttackConfig.install_throttles!
+
+    @original_throttled_responder = Rack::Attack.throttled_responder
+    RackAttackConfig.install_throttled_responder!
   end
 
   after(:all) do
+    Rack::Attack.throttled_responder = @original_throttled_responder
     Rack::Attack.cache.store = @original_store
     Rack::Attack.throttles.clear
     @original_throttles.each { |name, throttle| Rack::Attack.throttles[name] = throttle }
@@ -226,5 +230,51 @@ RSpec.describe "Rack::Attack throttling", type: :request do
     end
 
     it { expect(RackAttackConfig::BROADCAST_STATE_LIMIT).to eq(3000) }
+  end
+
+  describe "throttled answers" do
+    before { RackAttackConfig.install_throttles!(global_limit: 2) }
+    after { RackAttackConfig.install_throttles! }
+
+    # Ten seconds into a five-minute window, so every request of an example counts in the same window.
+    around { |example| travel_to(Time.utc(2026, 12, 22, 12, 0, 10)) { example.run } }
+
+    context "when API requests pass the global limit" do
+      before { 3.times { get api_v1_me_path, headers: ip_header("2.2.2.2") } }
+
+      it { expect(response).to have_http_status(:too_many_requests) }
+
+      it "answers the API error envelope" do
+        expect(response.parsed_body).to eq(
+          "error" => { "code" => "too_many_requests", "message" => "Too many requests", "details" => {} }
+        )
+      end
+
+      it { expect(response.media_type).to eq("application/json") }
+
+      it "says when the window ends" do
+        expect(response.headers["retry-after"]).to eq("290")
+      end
+
+      it { expect(response.headers["cache-control"]).to eq("private, no-store") }
+    end
+
+    context "when other requests pass the global limit" do
+      before { 3.times { get root_path, headers: ip_header("2.2.2.3") } }
+
+      it { expect(response).to have_http_status(:too_many_requests) }
+
+      it { expect(response.body).to eq("Retry later\n") }
+
+      it { expect(response.media_type).to eq("text/plain") }
+
+      it { expect(response.headers).not_to have_key("retry-after") }
+    end
+
+    context "when a path only starts like the API" do
+      before { 3.times { get "/apiary", headers: ip_header("2.2.2.4") } }
+
+      it { expect(response.body).to eq("Retry later\n") }
+    end
   end
 end
