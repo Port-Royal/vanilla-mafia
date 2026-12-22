@@ -1,6 +1,10 @@
 require "rails_helper"
 
 RSpec.describe HelpController do
+  describe "PAGES" do
+    it { expect(described_class::PAGES).to be_frozen }
+  end
+
   describe "TOGGLED_PAGES" do
     it { expect(described_class::TOGGLED_PAGES).to be_frozen }
   end
@@ -278,6 +282,58 @@ RSpec.describe HelpController do
     end
   end
 
+  describe "GET /help/music-sync" do
+    context "when the music sync toggle is on" do
+      let!(:toggle) { create(:feature_toggle, key: "music_sync", enabled: true) }
+
+      it "renders the page" do
+        get help_path(slug: "music-sync")
+
+        expect(response).to have_http_status(:ok)
+      end
+
+      it "is listed on the index" do
+        get help_index_path
+
+        expect(response.body).to include(I18n.t("help.pages.music-sync.title"))
+      end
+    end
+
+    context "when the music sync toggle is off" do
+      let!(:toggle) { create(:feature_toggle, key: "music_sync", enabled: false) }
+
+      it "returns not found" do
+        get help_path(slug: "music-sync")
+
+        expect(response).to have_http_status(:not_found)
+      end
+
+      it "is not listed on the index" do
+        get help_index_path
+
+        expect(response.body).not_to include(I18n.t("help.pages.music-sync.title"))
+      end
+    end
+
+    context "when the music sync toggle was never set" do
+      it "returns not found" do
+        get help_path(slug: "music-sync")
+
+        expect(response).to have_http_status(:not_found)
+      end
+    end
+
+    context "when only the live protocol is on" do
+      let!(:toggle) { create(:feature_toggle, key: "live_protocol", enabled: true) }
+
+      it "returns not found" do
+        get help_path(slug: "music-sync")
+
+        expect(response).to have_http_status(:not_found)
+      end
+    end
+  end
+
   describe "GET /help/obs-overlay" do
     it "describes the overlay blocks" do
       get help_path(slug: "obs-overlay")
@@ -363,6 +419,7 @@ RSpec.describe "Help pages" do
       before do
         toggle("game_breakdown")
         toggle("live_protocol")
+        toggle("music_sync")
         get help_index_path
       end
 
@@ -371,13 +428,30 @@ RSpec.describe "Help pages" do
           .to eq(HelpController::PAGES.map { |slug| help_path(slug:) })
       end
 
-      it "lists the MafHost page right after the live protocol" do
+      it "lists the MafHost page right after the live protocol, and the music sync page last" do
         expect(rows.map { |row| row.at_css("a")["href"] })
-          .to eq(%w[obs-overlay podcast-feed game-breakdown live-protocol mafhost].map { |slug| help_path(slug:) })
+          .to eq(%w[obs-overlay podcast-feed game-breakdown live-protocol mafhost music-sync].map { |slug| help_path(slug:) })
       end
 
       it "summarises the MafHost page" do
-        expect(rows.last.at_css("[data-part='summary']").text.strip).to eq(I18n.t("help.pages.mafhost.summary"))
+        expect(rows[-2].at_css("[data-part='summary']").text.strip).to eq(I18n.t("help.pages.mafhost.summary"))
+      end
+
+      it "summarises the music sync page" do
+        expect(rows.last.at_css("[data-part='summary']").text.strip)
+          .to eq("Как подключить YouTube, выбрать плейлист и что MafHost делает с его треками")
+      end
+    end
+
+    context "with only the music sync on" do
+      before do
+        toggle("music_sync")
+        get help_index_path
+      end
+
+      it "lists the music sync page without the MafHost page" do
+        expect(rows.map { |row| row.at_css("a")["href"] })
+          .to eq(%w[obs-overlay podcast-feed music-sync].map { |slug| help_path(slug:) })
       end
     end
   end
@@ -669,6 +743,60 @@ RSpec.describe "Help pages" do
       end
     end
 
+    context "with the music sync page" do
+      let(:table_rows) do
+        document.css("#help-body table.vm-table").map { |table| table.css("td.font-medium").map { |cell| cell.text.strip } }
+      end
+
+      before do
+        toggle("music_sync")
+        get help_path(slug: "music-sync")
+      end
+
+      it "titles the page" do
+        expect(main.at_css("h1").text.strip).to eq("Музыка для MafHost")
+      end
+
+      it "renders the intro" do
+        expect(document.at_css("#help-body [data-part='intro']").text.strip)
+          .to start_with("Сайт следит за одним вашим плейлистом в YouTube и сообщает MafHost, какие треки в нём появились и какие пропали.")
+      end
+
+      it "renders the six numbered sections in order" do
+        expect(section_headings.map { |heading| heading.text.strip })
+          .to eq([ "1. Подключите YouTube", "2. Выберите плейлист", "3. Подключите MafHost", "4. Что делает MafHost",
+                   "5. Что показывает панель", "6. Отключение" ])
+      end
+
+      it "anchors the sections by their key" do
+        expect(section_headings.map { |heading| heading["id"] }).to eq(%w[connect playlist mafhost sync states disconnect])
+      end
+
+      it "lists the sections in the contents" do
+        expect(contents_links.map { |link| link["href"] }).to eq(%w[#connect #playlist #mafhost #sync #states #disconnect])
+      end
+
+      it "links to the music panel and the API tokens of the profile" do
+        expect(document.css("#help-body a").map { |link| [ link.text, link["href"] ] })
+          .to eq([ [ "Профиль", edit_profile_path(anchor: "music") ], [ "профиле → «Токены API»", edit_profile_path(anchor: "api-tokens") ] ])
+      end
+
+      it "numbers the connection and playlist steps" do
+        expect(document.css("#help-body ol").map { |list| list.css("li").size }).to eq([ 3, 2 ])
+      end
+
+      it "describes what MafHost does with each change and every panel state in tables" do
+        expect(table_rows).to eq([
+          [ "Трек добавлен в плейлист", "Трек убран из плейлиста", "Трек удалён в MafHost" ],
+          [ "YouTube не подключён", "Плейлист не выбран", "Плейлист выбран", "Не удалось прочитать плейлист", "Нужно переподключить" ]
+        ])
+      end
+
+      it "renders the closing paragraph" do
+        expect(main.text).to include(I18n.t("help.pages.music-sync.disconnect"))
+      end
+    end
+
     context "with the live protocol toggle off" do
       before { get help_path(slug: "live-protocol") }
 
@@ -699,6 +827,7 @@ RSpec.describe "Help pages" do
     before do
       toggle("game_breakdown")
       toggle("live_protocol")
+      toggle("music_sync")
     end
 
     HelpController::PAGES.each do |slug|

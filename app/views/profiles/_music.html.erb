@@ -8,8 +8,8 @@
     <% when :disconnected %>
       <p class="text-xs text-ink-muted">
         <%= t("music.panel.hint_disconnected") %>
-        <% if help_page_available?("mafhost") %>
-          <%= link_to t("music.panel.help_link"), help_path(slug: "mafhost"), class: "vm-link" %>
+        <% if help_page_available?("music-sync") %>
+          <%= link_to t("music.panel.help_link"), help_path(slug: "music-sync"), class: "vm-link" %>
         <% end %>
       </p>
     <% when :pick %>

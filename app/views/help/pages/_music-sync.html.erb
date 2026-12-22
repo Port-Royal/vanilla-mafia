@@ -1,0 +1,47 @@
+<% scope = "help.pages.music-sync" %>
+
+<p data-part="intro" class="help-intro"><%= t("intro", scope:) %></p>
+
+<%= help_heading "connect", t("connect_title", scope:) %>
+
+<ol>
+  <li><%= t("connect_step_open_html", scope:, profile: link_to(t("profile_link", scope:), edit_profile_path(anchor: "music"), class: "vm-link")) %></li>
+  <li><%= t("connect_step_consent", scope:) %></li>
+  <li><%= t("connect_step_back", scope:) %></li>
+</ol>
+
+<%= help_heading "playlist", t("playlist_title", scope:) %>
+
+<ol>
+  <li><%= t("playlist_step_pick", scope:) %></li>
+  <li><%= t("playlist_step_change", scope:) %></li>
+</ol>
+
+<p class="help-note"><%= t("playlist_note", scope:) %></p>
+
+<%= help_heading "mafhost", t("mafhost_title", scope:) %>
+
+<p><%= t("mafhost_html", scope:, tokens: link_to(t("tokens_link", scope:), edit_profile_path(anchor: "api-tokens"), class: "vm-link")) %></p>
+
+<% %w[sync states].each do |section| %>
+  <%= help_heading section, t("#{section}_title", scope:) %>
+
+  <p><%= t("#{section}_intro", scope:) %></p>
+
+  <div class="help-table vm-panel">
+    <table class="vm-table">
+      <tbody>
+        <% t("#{section}_rows", scope:).each do |situation, outcome| %>
+          <tr>
+            <td class="w-1/3 font-medium"><%= situation %></td>
+            <td><%= outcome %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+<% end %>
+
+<%= help_heading "disconnect", t("disconnect_title", scope:) %>
+
+<p><%= t("disconnect", scope:) %></p>

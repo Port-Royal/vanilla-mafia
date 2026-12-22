@@ -1051,6 +1051,38 @@ en:
         finish: "A game is finished in MafHost the same way as with the “Finish the game” button in the browser: the result is written, the roles are revealed on the overlay. After that the protocol is read-only; corrections go through the protocol form."
         update_title: "7. Updating MafHost"
         update: "If the game rules on the site have changed, MafHost stops writing and asks to be updated; it can still show the protocol. Update the app before the game night starts."
+      music-sync:
+        title: "Music for MafHost"
+        summary: "How to connect YouTube, pick a playlist and what MafHost does with its tracks"
+        intro: "The site follows one of your YouTube playlists and tells MafHost which tracks appeared in it and which are gone. No music passes through the site: you download the tracks on your computer, and MafHost takes the files from OneDrive. The “Music for MafHost” section of the profile is visible to judges only."
+        connect_title: "1. Connect YouTube"
+        connect_step_open_html: "Open %{profile} → “Music for MafHost” and press “Connect YouTube”."
+        profile_link: "Profile"
+        connect_step_consent: "Google asks for access to your YouTube: the site needs it to read the playlist and remove tracks from it. If Google warns that it has not verified the app, open “Advanced” and continue."
+        connect_step_back: "Google brings you back to the profile, with the account marked as connected."
+        playlist_title: "2. Pick a playlist"
+        playlist_step_pick: "Pick a playlist in the list and press “Follow this playlist”. MafHost follows one playlist."
+        playlist_step_change: "You can change it later: “Change playlist”."
+        playlist_note: "The first sync happens within 20 minutes, then the playlist is checked every 20 minutes. If there are no playlists, create one on YouTube and reload the page."
+        mafhost_title: "3. Connect MafHost"
+        mafhost_html: "MafHost gets the playlist through the site's API with the same token as for the live protocol. Create a token in the %{tokens} and paste it into the MafHost settings along with the site address."
+        tokens_link: "profile → “API tokens”"
+        sync_title: "4. What MafHost does"
+        sync_intro: "On every check the site compares the playlist with the previous one and tells MafHost what changed."
+        sync_rows:
+          - ["A track is added to the playlist", "MafHost marks it as waiting for download. Download the track on your computer into the OneDrive\\Apps\\MafHost folder — MafHost picks it up from there."]
+          - ["A track is taken out of the playlist", "MafHost asks whether to remove the track from the library or keep it. It never removes anything by itself."]
+          - ["A track is deleted in MafHost", "The site removes it from the YouTube playlist so the track does not come back. If YouTube refuses, for example when the daily quota is used up, the site tries again later. If the removal never succeeds, remove the track on YouTube by hand."]
+        states_title: "5. What the panel shows"
+        states_intro: "The “Music for MafHost” panel in the profile shows which step you are at and whether everything is fine."
+        states_rows:
+          - ["YouTube not connected", "There is only the “Connect YouTube” button. The site follows nothing."]
+          - ["No playlist picked", "The account is connected, but MafHost has nothing to get until you pick a playlist."]
+          - ["Playlist followed", "The playlist's title and the time of the last sync are shown. “not synced yet” means the first check has not happened yet; it comes within 20 minutes."]
+          - ["Could not read the playlist", "The last check failed, the reason is shown under the playlist. Nothing is lost: MafHost sees the playlist as it was at the last successful check, and the site tries again. If the playlist is not found, pick another one or check it on YouTube."]
+          - ["Reconnect needed", "Google no longer accepts the site's access: the password changed or the access was revoked. Sync and track removal are paused. Press “Reconnect YouTube” and sign in to the same account — everything continues where it stopped."]
+        disconnect_title: "6. Disconnecting"
+        disconnect: "“Disconnect YouTube” revokes the site's access at Google and deletes the connection, the playlist and the change history on the site; track removals still waiting in line are cancelled. The YouTube playlist and the MafHost library stay as they are, there are simply no more changes. You can connect YouTube again at any time."
       obs-overlay:
         title: "OBS Overlay Setup"
         summary: "How to set up the game overlay as an OBS browser source"

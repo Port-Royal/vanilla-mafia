@@ -1,12 +1,13 @@
 class HelpController < ApplicationController
-  PAGES = %w[obs-overlay podcast-feed game-breakdown live-protocol mafhost].freeze
+  PAGES = %w[obs-overlay podcast-feed game-breakdown live-protocol mafhost music-sync].freeze
 
   # A page documenting a feature that is switched off would describe something the reader cannot reach,
   # so it is hidden with the feature, exactly like the menu entry.
   TOGGLED_PAGES = {
     "game-breakdown" => "game_breakdown",
     "live-protocol" => "live_protocol",
-    "mafhost" => "live_protocol"
+    "mafhost" => "live_protocol",
+    "music-sync" => "music_sync"
   }.freeze
 
   helper_method :page_available?

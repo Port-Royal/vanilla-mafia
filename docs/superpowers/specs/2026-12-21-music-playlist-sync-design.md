@@ -972,7 +972,9 @@ The profile's API token block becomes visible to users with music access (see "A
    (MafHost defers it anyway).
 7. **Telegram fallback frequency.** One DM per diff run with changes (at most three an hour while the host edits the
    playlist): confirm, or ask for a summarised window (needs a stored last-DM mark and a flush job).
-8. **Help page.** The epic has no help-page issue. Should the setup for the host (connect YouTube, start the bot for
-   the fallback, the PC download step) get one, as gh-1279 did for the live protocol?
+8. **Help page.** Resolved in gh-1465: `/help/music-sync` (toggled by `music_sync`, linked from the profile's music
+   panel) covers connecting YouTube, picking the playlist, the MafHost token, what MafHost does with added, removed
+   and deleted tracks, the panel states and disconnecting. Starting the bot for the Telegram fallback is left to
+   gh-1443, which builds the fallback.
 9. **Another database.** The cursor relies on SQLite's single writer. If the app ever moves to a database with
    concurrent writers, changes need a commit-ordered cursor (for example a sequence assigned under a lock).
