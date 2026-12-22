@@ -63,9 +63,16 @@ RSpec.describe Music::Connector::Base do
         expect { removing_class.new(source).remove("PL1", nil) }.to raise_error(NotImplementedError)
       end
 
-      it "hands the playlist and the track to the service's removal" do
-        removing_class.class_eval { def remove_track(playlist_external_id, track) = [ playlist_external_id, track ] }
-        expect(removing_class.new(source).remove("PL1", :track)).to eq([ "PL1", :track ])
+      context "with the service's removal" do
+        let(:implementing_class) do
+          Class.new(removing_class) do
+            def remove_track(playlist_external_id, track) = [ playlist_external_id, track ]
+          end
+        end
+
+        it "hands it the playlist and the track" do
+          expect(implementing_class.new(source).remove("PL1", :track)).to eq([ "PL1", :track ])
+        end
       end
     end
   end

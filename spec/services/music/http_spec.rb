@@ -20,15 +20,20 @@ RSpec.describe Music::Http do
   end
 
   describe ".delete" do
-    before { stub_request(:delete, "https://api.example.test/things?a=1").with(headers: { "Authorization" => "Bearer t" }).to_return(status: 204, body: "") }
+    context "with headers" do
+      before { stub_request(:delete, "https://api.example.test/things?a=1").with(headers: { "Authorization" => "Bearer t" }).to_return(status: 204, body: "") }
 
-    it "deletes" do
-      expect(described_class.delete(uri, headers: { "Authorization" => "Bearer t" }).code).to eq("204")
+      it "deletes" do
+        expect(described_class.delete(uri, headers: { "Authorization" => "Bearer t" }).code).to eq("204")
+      end
     end
 
-    it "deletes without extra headers" do
-      stub_request(:delete, "https://api.example.test/things?a=1").to_return(status: 204, body: "")
-      expect(described_class.delete(uri).code).to eq("204")
+    context "without headers" do
+      before { stub_request(:delete, "https://api.example.test/things?a=1").to_return(status: 204, body: "") }
+
+      it "deletes" do
+        expect(described_class.delete(uri).code).to eq("204")
+      end
     end
   end
 
