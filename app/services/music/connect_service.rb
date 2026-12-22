@@ -1,7 +1,7 @@
 module Music
   # Turns the code of an OAuth callback into a connected source. Reconnecting updates the same row (same user and
   # service); connecting another account of the service replaces it there, leaving the old account's playlists
-  # unfollowed.
+  # unfollowed. Removals that waited for the reconnect become due, for RetryRemovalsJob to pick up.
   class ConnectService
     def self.call(...) = new(...).call
 
@@ -28,12 +28,18 @@ module Music
       MusicSource.transaction do
         source.unfollow_playlists! if other_account
         source.update!(account_id: account.account_id, account_name: account.account_name, state: :active, last_error: nil)
+        resume_removals(source)
       end
       revoke_previous(source, previous_refresh_token) if other_account
       source
     end
 
     private
+
+    def resume_removals(source)
+      now = Time.current
+      MusicRemoval.pending.of_source(source).where(next_attempt_at: nil).update_all(next_attempt_at: now, updated_at: now)
+    end
 
     # Only the grant of a replaced account: Google revokes the whole grant of a user and client, so revoking the
     # previous token of the same account would revoke the new one too. Best effort, as on disconnect.

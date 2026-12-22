@@ -15,4 +15,16 @@ RSpec.describe "config/recurring.yml" do # rubocop:disable RSpec/DescribeClass
       expect(Fugit.parse(task.fetch("schedule")).rough_frequency).to eq(20.minutes.to_i)
     end
   end
+
+  describe "music removal retries" do
+    let(:task) { production.fetch("music_retry_removals") }
+
+    it "runs Music::RetryRemovalsJob" do
+      expect(task.fetch("class").constantize).to eq(Music::RetryRemovalsJob)
+    end
+
+    it "runs every 5 minutes" do
+      expect(Fugit.parse(task.fetch("schedule")).rough_frequency).to eq(5.minutes.to_i)
+    end
+  end
 end

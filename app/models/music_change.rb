@@ -7,4 +7,10 @@ class MusicChange < ApplicationRecord
 
   enum :kind, { added: "added", gone: "gone" }, prefix: true, validate: true
   enum :cause, { playlist: "playlist", removal: "removal" }, prefix: true, validate: true
+
+  # The highest id ever issued, also after the newest rows were deleted (a disconnect): ids come from AUTOINCREMENT,
+  # whose counter SQLite keeps in sqlite_sequence. 0 before the first change.
+  def self.last_issued_id
+    connection.select_value(sanitize_sql([ "SELECT seq FROM sqlite_sequence WHERE name = ?", table_name ])).to_i
+  end
 end

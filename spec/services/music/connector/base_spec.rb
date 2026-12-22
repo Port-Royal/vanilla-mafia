@@ -32,6 +32,12 @@ RSpec.describe Music::Connector::Base do
       end
     end
 
+    %i[track_url playlist_url].each do |name|
+      it "leaves .#{name} to the service" do
+        expect { described_class.public_send(name, "id") }.to raise_error(NotImplementedError)
+      end
+    end
+
     it "leaves #list_playlists to the service" do
       expect { connector.list_playlists }.to raise_error(NotImplementedError)
     end

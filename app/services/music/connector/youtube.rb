@@ -20,6 +20,8 @@ module Music
       def self.oauth = GoogleOauth.new
       # Read-only is not enough to delete playlist items.
       def self.scope = "https://www.googleapis.com/auth/youtube"
+      def self.track_url(external_id) = "https://music.youtube.com/watch?v=#{external_id}"
+      def self.playlist_url(external_id) = "https://music.youtube.com/playlist?list=#{external_id}"
 
       # The daily quota resets at midnight Pacific time.
       def self.quota_reset_after(time)

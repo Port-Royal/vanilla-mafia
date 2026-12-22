@@ -589,7 +589,8 @@ The snapshot: what MafHost reads on first connection and after `410 cursor_expir
 
 - `since`: a cursor from `playlists`, from a previous `next_cursor`, or omitted / empty / `"0"` for every retained
   change. A value that is not a non-negative decimal integer: `422 invalid_parameter` (`{parameter: "since"}`).
-- `limit`: 1..500, default 200; otherwise `422 invalid_parameter` (`{parameter: "limit"}`). `since` is checked first.
+- `limit`: 1..500, default 200 when omitted or empty; otherwise `422 invalid_parameter` (`{parameter: "limit"}`).
+  `since` is checked first, then `limit`, then `410 cursor_expired` (no `details`).
 - A track appears with each change, so one key can show up several times (`added`, `gone`, `added`). The client
   applies changes in order.
 - How MafHost reads them (its inbox): `added` for a key without audio → "waiting for audio"; `added` for a key it has →
@@ -615,8 +616,9 @@ Response `200`:
 ```
 
 - `keys`: an array of strings, at most 20,000 (`422 inventory_too_large`, `{limit: 20000}`). Every element must be a
-  well-formed key (`422 inventory_invalid`, `{index, key}`, for the first bad one); nothing is stored then.
-  Duplicates are dropped. Keys of services the user has not connected are stored as they are.
+  well-formed key (`422 inventory_invalid`, `{index, key}`, for the first bad one, `key` as sent); nothing is stored
+  then. Duplicates are dropped; `reported` counts the distinct keys. Keys of services the user has not connected are
+  stored as they are. `keys` missing or not an array: `400 bad_request`, as for any parameter of the wrong shape.
 - `missing`: `present` tracks of the followed playlists whose key is not in the set, ordered by
   `first_seen_at, id`. This is
   what the host still has to download. `unavailable` tracks are never missing (there is nothing to download).
@@ -638,8 +640,8 @@ One removal per request: the app's outbound queue (T16.1.4) sends items one by o
 | New request, track known | `202` | `{removal}`, `status: "pending"`; the removal job is enqueued |
 | New request, track already `gone` | `202` | `{removal}`, `status: "done"`, `outcome: "already_gone"`; no connector call, no change recorded |
 | Known `client_id` (a retry) | `200` | the stored `{removal}` as it is now, whatever the body says |
-| `client_id` missing, empty, longer than 64 characters, or not a string | `422` | `removal_invalid`, `{errors: {client_id: [...]}}` |
-| `key` missing or malformed | `422` | `removal_invalid`, `{errors: {key: [...]}}` |
+| `client_id` missing, empty, longer than 64 characters, or not a string | `422` | `removal_invalid`, `{errors: {client_id: [...]}}`: `blank`, `too_long`, `invalid` |
+| `key` missing or malformed | `422` | `removal_invalid`, `{errors: {key: [...]}}`: `blank`, `invalid` |
 | `key` well formed but not a track of any playlist the user follows | `422` | `unknown_track`, `{key}` |
 | The track's service cannot remove | `409` | `removal_not_supported`, `{service}` |
 
@@ -696,7 +698,8 @@ One removal per request: the app's outbound queue (T16.1.4) sends items one by o
 
 `Music::RetryRemovalsJob` runs every 5 minutes from `config/recurring.yml` and enqueues `RemoveTrackJob` for pending
 removals whose `next_attempt_at` is due (users with `music_sync_access?` only), so a lost job or a restart never strands a removal. Reconnecting a source sets
-`next_attempt_at: now` on its waiting removals.
+`next_attempt_at: now` on its waiting removals. The sweeper is the only retry path: a failed attempt only moves
+`next_attempt_at`, so a retry runs within 5 minutes after it is due.
 
 The removal does not re-read the playlist before deleting: it uses the `item_ids` of the last diff (at most 20 minutes
 old). An item id that no longer exists is "already gone"; a copy re-added in between comes back as `added` on the next

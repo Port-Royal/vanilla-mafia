@@ -14,6 +14,9 @@ module Music
       def self.oauth = raise(NotImplementedError)
       # The OAuth scope the connector needs.
       def self.scope = raise(NotImplementedError)
+      # The public pages of a track and a playlist at the service, for the host.
+      def self.track_url(_external_id) = raise(NotImplementedError)
+      def self.playlist_url(_external_id) = raise(NotImplementedError)
 
       attr_reader :source
 
