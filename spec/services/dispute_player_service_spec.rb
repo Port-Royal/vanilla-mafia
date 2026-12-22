@@ -2,120 +2,275 @@ require "rails_helper"
 
 RSpec.describe DisputePlayerService do
   describe ".call" do
-    let(:user) { create(:user) }
-    let(:player) { create(:player) }
+    subject(:result) do
+      described_class.call(user: user, player: player, evidence: evidence, selfie: selfie, documents: documents)
+    end
+
+    let_it_be(:player) { create(:player) }
+    let_it_be(:owner) { create(:user, player: player) }
+    let_it_be(:other_player) { create(:player) }
+    let_it_be(:user) { create(:user) }
+
     let(:evidence) { "This is my profile, here is proof." }
+    let(:selfie) { nil }
+    let(:documents) { nil }
 
-    context "when evidence is blank" do
-      let(:owner) { create(:user, player: player) }
+    shared_examples "a rejected dispute" do |error|
+      it "returns a failure with the #{error} error" do
+        expect(result).to eq(described_class::Result.new(success: false, claim: nil, error: error))
+      end
 
-      before { owner }
+      it "files no claim" do
+        expect { result }.not_to change(PlayerClaim, :count)
+      end
 
-      it "returns failure with :evidence_blank error" do
-        result = described_class.call(user: user, player: player, evidence: "")
-
-        expect(result.success).to be false
-        expect(result.claim).to be_nil
-        expect(result.error).to eq(:evidence_blank)
+      it "sends no email" do
+        expect { result }.not_to have_enqueued_mail(DisputeMailer, :dispute_filed)
       end
     end
 
-    context "when user already has a claimed player" do
-      let(:existing_player) { create(:player) }
-      let(:user) { create(:user, player: existing_player) }
-      let(:owner) { create(:user, player: player) }
+    shared_examples "a dispute rejected before locking" do |error|
+      before { allow(user).to receive(:lock!).and_call_original }
 
-      before { owner }
+      it_behaves_like "a rejected dispute", error
 
-      it "returns failure with :already_has_player error" do
-        result = described_class.call(user: user, player: player, evidence: evidence)
+      it "takes no row lock" do
+        result
 
-        expect(result.success).to be false
-        expect(result.claim).to be_nil
-        expect(result.error).to eq(:already_has_player)
+        expect(user).not_to have_received(:lock!)
       end
     end
 
-    context "when player is not claimed" do
-      it "returns failure with :player_not_claimed error" do
-        result = described_class.call(user: user, player: player, evidence: evidence)
+    shared_examples "a filed dispute" do
+      it "returns a success with the claim" do
+        expect(result).to have_attributes(success: true, claim: an_instance_of(PlayerClaim), error: nil)
+      end
 
-        expect(result.success).to be false
-        expect(result.claim).to be_nil
-        expect(result.error).to eq(:player_not_claimed)
+      it "files one claim" do
+        expect { result }.to change(PlayerClaim, :count).by(1)
+      end
+
+      it "files a pending dispute by the user for the player against its holder" do
+        expect(result.claim.reload).to have_attributes(
+          user: user, player: player, status: "pending", dispute: true, disputed_user: owner, evidence: evidence
+        )
+      end
+
+      it "emails the dispute" do
+        expect { result }.to have_enqueued_mail(DisputeMailer, :dispute_filed).with(an_instance_of(PlayerClaim))
       end
     end
 
-    context "when user already has a pending dispute" do
-      let(:other_player) { create(:player) }
-      let(:owner) { create(:user, player: player) }
+    it_behaves_like "a filed dispute"
 
+    it "attaches no selfie" do
+      expect(result.claim.selfie).not_to be_attached
+    end
+
+    it "attaches no documents" do
+      expect(result.claim.documents).not_to be_attached
+    end
+
+    context "with a selfie" do
+      let(:selfie) { fixture_file_upload(Rails.root.join("spec/fixtures/files/selfie.jpg"), "image/jpeg") }
+
+      it_behaves_like "a filed dispute"
+
+      it "attaches the selfie" do
+        expect(result.claim.reload.selfie.filename.to_s).to eq("selfie.jpg")
+      end
+    end
+
+    context "with documents" do
+      let(:documents) do
+        [
+          fixture_file_upload(Rails.root.join("spec/fixtures/files/document.pdf"), "application/pdf"),
+          fixture_file_upload(Rails.root.join("spec/fixtures/files/selfie.jpg"), "image/jpeg")
+        ]
+      end
+
+      it_behaves_like "a filed dispute"
+
+      it "attaches the documents" do
+        expect(result.claim.reload.documents.map { |doc| doc.filename.to_s }).to contain_exactly("document.pdf", "selfie.jpg")
+      end
+    end
+
+    context "with an empty documents list" do
+      let(:documents) { [] }
+
+      it_behaves_like "a filed dispute"
+
+      it "attaches no documents" do
+        expect(result.claim.documents).not_to be_attached
+      end
+    end
+
+    context "when called without attachments" do
+      subject(:result) { described_class.call(user: user, player: player, evidence: evidence) }
+
+      it_behaves_like "a filed dispute"
+
+      it "attaches no selfie" do
+        expect(result.claim.selfie).not_to be_attached
+      end
+
+      it "attaches no documents" do
+        expect(result.claim.documents).not_to be_attached
+      end
+    end
+
+    context "when the user has a rejected claim for another player" do
+      before { create(:player_claim, user: user, player: other_player, status: "rejected") }
+
+      it_behaves_like "a filed dispute"
+    end
+
+    context "when another user's dispute for the player was settled" do
+      before { create(:player_claim, :dispute, player: player, status: "rejected") }
+
+      it_behaves_like "a filed dispute"
+    end
+
+    context "when evidence is empty" do
+      let(:evidence) { "" }
+
+      it_behaves_like "a dispute rejected before locking", :evidence_blank
+    end
+
+    context "when evidence is only whitespace" do
+      let(:evidence) { "   " }
+
+      it_behaves_like "a dispute rejected before locking", :evidence_blank
+    end
+
+    context "when evidence is missing" do
+      let(:evidence) { nil }
+
+      it_behaves_like "a dispute rejected before locking", :evidence_blank
+    end
+
+    context "when the user already holds a player" do
+      let(:user) { create(:user, player: other_player) }
+
+      it_behaves_like "a dispute rejected before locking", :already_has_player
+    end
+
+    context "when the player is free" do
+      let(:player) { other_player }
+
+      it_behaves_like "a dispute rejected before locking", :player_not_claimed
+    end
+
+    context "when the user already has a pending dispute" do
       before do
-        owner
         create(:user, player: other_player)
         create(:player_claim, :dispute, user: user, player: other_player, status: "pending")
       end
 
-      it "returns failure with :already_pending error" do
-        result = described_class.call(user: user, player: player, evidence: evidence)
+      it_behaves_like "a dispute rejected before locking", :already_pending
+    end
 
-        expect(result.success).to be false
-        expect(result.claim).to be_nil
-        expect(result.error).to eq(:already_pending)
+    context "when the user already disputed the player" do
+      before { create(:player_claim, :dispute, user: user, player: player, status: "rejected") }
+
+      it_behaves_like "a dispute rejected before locking", :dispute_already_exists
+    end
+
+    shared_examples "a dispute rejected under the lock" do |error|
+      before { allow(PlayerClaim).to receive(:create!).and_call_original }
+
+      it_behaves_like "a rejected dispute", error
+
+      it "does not attempt the insert" do
+        result
+
+        expect(PlayerClaim).not_to have_received(:create!)
       end
     end
 
-    context "when user+player dispute already exists" do
-      let(:owner) { create(:user, player: player) }
+    # The checks are repeated under the row locks: the records the service got may be stale by then.
+    context "when the user takes a player before the lock" do
+      let(:user) { create(:user) }
+
+      before { User.where(id: user.id).update_all(player_id: other_player.id) }
+
+      it_behaves_like "a dispute rejected under the lock", :already_has_player
+    end
+
+    context "when the player is freed before the lock" do
+      let(:player) { Player.find(other_player.id) }
 
       before do
-        owner
+        create(:user, player: other_player)
+        player.user
+        User.where(player_id: other_player.id).update_all(player_id: nil)
+      end
+
+      it_behaves_like "a dispute rejected under the lock", :player_not_claimed
+    end
+
+    context "when the user files another dispute before the lock" do
+      before { allow(user).to receive(:pending_dispute?).and_return(false, true) }
+
+      it_behaves_like "a dispute rejected under the lock", :already_pending
+    end
+
+    context "when the user's dispute for the player is recorded before the insert" do
+      before do
         create(:player_claim, :dispute, user: user, player: player, status: "rejected")
+        allow(PlayerClaim).to receive(:exists?).and_return(false)
       end
 
-      it "returns failure with :dispute_already_exists error" do
-        result = described_class.call(user: user, player: player, evidence: evidence)
+      it_behaves_like "a rejected dispute", :dispute_already_exists
+    end
 
-        expect(result.success).to be false
-        expect(result.claim).to be_nil
-        expect(result.error).to eq(:dispute_already_exists)
+    context "when the insert hits the unique index" do
+      before { allow(PlayerClaim).to receive(:create!).and_raise(ActiveRecord::RecordNotUnique) }
+
+      it_behaves_like "a rejected dispute", :dispute_already_exists
+    end
+
+    context "when the insert fails for another reason" do
+      before { allow(PlayerClaim).to receive(:create!).and_raise(ActiveRecord::StatementInvalid) }
+
+      it "lets the error through" do
+        expect { result }.to raise_error(ActiveRecord::StatementInvalid)
       end
     end
 
-    context "when all preconditions are met" do
-      let(:owner) { create(:user, player: player) }
+    # A failed insert rolls back the service's transaction, so a concurrent change has to land after it, when the
+    # service locks the rows again to tell why the insert failed.
+    context "when the insert is invalid" do
+      let(:lock_calls) { Hash.new(0) }
 
-      before { owner }
+      before { allow(PlayerClaim).to receive(:create!).and_raise(ActiveRecord::RecordInvalid) }
 
-      it "creates a pending dispute claim with the evidence" do
-        result = described_class.call(user: user, player: player, evidence: evidence)
+      it_behaves_like "a rejected dispute", :dispute_already_exists
 
-        expect(result.success).to be true
-        expect(result.claim).to be_a(PlayerClaim)
-        expect(result.claim.status).to eq("pending")
-        expect(result.claim.dispute).to be true
-        expect(result.claim.evidence).to eq(evidence)
-        expect(result.error).to be_nil
-      end
-
-      context "when the dispute is filed" do
-        subject(:result) { described_class.call(user: user, player: player, evidence: evidence) }
-
-        it "records the holder the dispute is filed against" do
-          expect(result.claim.reload.disputed_user).to eq(owner)
+      context "when the user has taken a player since" do
+        before do
+          allow(user).to receive(:lock!).and_wrap_original do |original, *args|
+            lock_calls[:user] += 1
+            User.where(id: user.id).update_all(player_id: other_player.id) if lock_calls[:user] == 2
+            original.call(*args)
+          end
         end
+
+        it_behaves_like "a rejected dispute", :already_has_player
       end
 
-      it "enqueues a DisputeMailer.dispute_filed email" do
-        expect { described_class.call(user: user, player: player, evidence: evidence) }
-          .to have_enqueued_mail(DisputeMailer, :dispute_filed)
+      context "when the player has been freed since" do
+        before do
+          allow(player).to receive(:lock!).and_wrap_original do |original, *args|
+            lock_calls[:player] += 1
+            User.where(player_id: player.id).update_all(player_id: nil) if lock_calls[:player] == 2
+            original.call(*args)
+          end
+        end
+
+        it_behaves_like "a rejected dispute", :player_not_claimed
       end
-    end
-
-    it "returns a Result" do
-      result = described_class.call(user: user, player: player, evidence: evidence)
-
-      expect(result).to be_a(described_class::Result)
     end
   end
 end
