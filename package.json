@@ -13,7 +13,7 @@
     "@rails/actioncable": "^8.1.401",
     "@stryker-mutator/core": "^10.1.1",
     "@stryker-mutator/vitest-runner": "^10.1.1",
-    "jsdom": "^31.2.0",
+    "jsdom": "^31.3.0",
     "vitest": "^5.1.2"
   }
 }
