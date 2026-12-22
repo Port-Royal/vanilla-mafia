@@ -1,0 +1,15 @@
+{
+  "error": {
+    "code": 404,
+    "message": "Playlist item not found.",
+    "errors": [
+      {
+        "message": "Playlist item not found.",
+        "domain": "youtube.playlistItem",
+        "reason": "playlistItemNotFound",
+        "location": "id",
+        "locationType": "parameter"
+      }
+    ]
+  }
+}

@@ -1,0 +1,89 @@
+{
+  "kind": "youtube#playlistItemListResponse",
+  "etag": "Hq4mWc2yR8nT1vB6kD3sF9gJ0lA",
+  "nextPageToken": "EAAaBlBUOkNBTQ",
+  "items": [
+    {
+      "kind": "youtube#playlistItem",
+      "etag": "pL1aY2bZ3cX4dW5eV6fU7gT8hS9",
+      "id": "UExtYWZpYS4wMQ",
+      "snippet": {
+        "publishedAt": "2026-10-04T18:25:02Z",
+        "channelId": "UCownerChannel0000000001",
+        "title": "Smooth Criminal",
+        "description": "Provided to YouTube by Epic",
+        "channelTitle": "Ведущий Иван",
+        "playlistId": "PLmafiaEvening",
+        "position": 0,
+        "resourceId": {
+          "kind": "youtube#video",
+          "videoId": "h_D3VFfhvs4"
+        },
+        "videoOwnerChannelTitle": "Michael Jackson - Topic",
+        "videoOwnerChannelId": "UCa1ArtistTopic000000001"
+      },
+      "contentDetails": {
+        "videoId": "h_D3VFfhvs4",
+        "videoPublishedAt": "2018-08-17T09:12:44Z"
+      },
+      "status": {
+        "privacyStatus": "public"
+      }
+    },
+    {
+      "kind": "youtube#playlistItem",
+      "etag": "pL2aY2bZ3cX4dW5eV6fU7gT8hS9",
+      "id": "UExtYWZpYS4wMg",
+      "snippet": {
+        "publishedAt": "2026-10-04T18:26:15Z",
+        "channelId": "UCownerChannel0000000001",
+        "title": "Кино - Группа крови",
+        "description": "",
+        "channelTitle": "Ведущий Иван",
+        "playlistId": "PLmafiaEvening",
+        "position": 1,
+        "resourceId": {
+          "kind": "youtube#video",
+          "videoId": "B9VSGjaAWX8"
+        },
+        "videoOwnerChannelTitle": "Kino Official",
+        "videoOwnerChannelId": "UCa2Uploader000000000002"
+      },
+      "contentDetails": {
+        "videoId": "B9VSGjaAWX8",
+        "videoPublishedAt": "2013-05-20T11:00:01Z"
+      },
+      "status": {
+        "privacyStatus": "public"
+      }
+    },
+    {
+      "kind": "youtube#playlistItem",
+      "etag": "pL3aY2bZ3cX4dW5eV6fU7gT8hS9",
+      "id": "UExtYWZpYS4wMw",
+      "snippet": {
+        "publishedAt": "2026-10-05T20:01:37Z",
+        "channelId": "UCownerChannel0000000001",
+        "title": "Private video",
+        "description": "This video is private.",
+        "channelTitle": "Ведущий Иван",
+        "playlistId": "PLmafiaEvening",
+        "position": 2,
+        "resourceId": {
+          "kind": "youtube#video",
+          "videoId": "pRiVaTe0001"
+        }
+      },
+      "contentDetails": {
+        "videoId": "pRiVaTe0001"
+      },
+      "status": {
+        "privacyStatus": "private"
+      }
+    }
+  ],
+  "pageInfo": {
+    "totalResults": 6,
+    "resultsPerPage": 50
+  }
+}
