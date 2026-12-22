@@ -1,0 +1,52 @@
+{
+  "kind": "youtube#videoListResponse",
+  "etag": "Vd8kPq2wN5zR1tY7mC4xB0sL3gH",
+  "items": [
+    {
+      "kind": "youtube#video",
+      "etag": "vA1bC2dE3fG4hI5jK6lM7nO8pQ9",
+      "id": "h_D3VFfhvs4",
+      "contentDetails": {
+        "duration": "PT4M18S",
+        "dimension": "2d",
+        "definition": "hd",
+        "caption": "false",
+        "licensedContent": true,
+        "contentRating": {},
+        "projection": "rectangular"
+      }
+    },
+    {
+      "kind": "youtube#video",
+      "etag": "vB1bC2dE3fG4hI5jK6lM7nO8pQ9",
+      "id": "B9VSGjaAWX8",
+      "contentDetails": {
+        "duration": "PT4M47S",
+        "dimension": "2d",
+        "definition": "sd",
+        "caption": "false",
+        "licensedContent": false,
+        "contentRating": {},
+        "projection": "rectangular"
+      }
+    },
+    {
+      "kind": "youtube#video",
+      "etag": "vC1bC2dE3fG4hI5jK6lM7nO8pQ9",
+      "id": "wfF0zHeU3Zs",
+      "contentDetails": {
+        "duration": "PT2M55S",
+        "dimension": "2d",
+        "definition": "hd",
+        "caption": "false",
+        "licensedContent": true,
+        "contentRating": {},
+        "projection": "rectangular"
+      }
+    }
+  ],
+  "pageInfo": {
+    "totalResults": 3,
+    "resultsPerPage": 3
+  }
+}

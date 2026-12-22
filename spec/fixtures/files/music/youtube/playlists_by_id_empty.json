@@ -1,0 +1,9 @@
+{
+  "kind": "youtube#playlistListResponse",
+  "etag": "zZ1yY2xX3wW4vV5uU6tT7sS8rR9",
+  "pageInfo": {
+    "totalResults": 0,
+    "resultsPerPage": 5
+  },
+  "items": []
+}

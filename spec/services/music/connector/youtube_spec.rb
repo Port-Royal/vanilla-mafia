@@ -6,6 +6,13 @@ RSpec.describe Music::Connector::Youtube do
   let(:api) { "https://www.googleapis.com/youtube/v3" }
   let(:auth) { { "Authorization" => "Bearer ya29.live" } }
 
+  def recorded(name) = file_fixture("music/youtube/#{name}.json").read
+
+  def items_url(playlist_id, page_token = nil)
+    url = "#{api}/playlistItems?part=snippet,contentDetails,status&playlistId=#{playlist_id}&maxResults=50"
+    page_token ? "#{url}&pageToken=#{page_token}" : url
+  end
+
   describe "class" do
     it "serves youtube" do
       expect(described_class.service).to eq("youtube")
@@ -92,7 +99,9 @@ RSpec.describe Music::Connector::Youtube do
     context "when a page token comes back" do
       before do
         stub_request(:get, list_url).to_return(status: 200, body: { items: [], nextPageToken: "p2" }.to_json)
+        # Answered once: a connector that asked again would loop forever.
         stub_request(:get, "#{list_url}&pageToken=p2").to_return(status: 200, body: { items: [], nextPageToken: "p2" }.to_json)
+          .then.to_raise(RuntimeError.new("asked for p2 again"))
       end
 
       it "raises an incomplete read" do
@@ -180,6 +189,352 @@ RSpec.describe Music::Connector::Youtube do
       it "refreshes and reads again" do
         expect(connector.list_playlists.map(&:external_id)).to eq(%w[PL1])
       end
+    end
+  end
+
+  describe "#read_playlist" do
+    let(:title_url) { "#{api}/playlists?part=snippet&id=PLmafiaEvening" }
+    let(:videos_query) { { part: "contentDetails", id: "h_D3VFfhvs4,B9VSGjaAWX8,pRiVaTe0001,dElEtEd0001,wfF0zHeU3Zs" } }
+    let(:snapshot) { connector.read_playlist("PLmafiaEvening") }
+
+    def item(video_id, item_ids, artist, title, duration_ms, playable: true)
+      Music::Connector::Item.new(key: "youtube:#{video_id}", external_id: video_id, item_ids:, artist:, title:, duration_ms:, isrc: nil, playable:)
+    end
+
+    def with_entry(fixture_name, index, &)
+      JSON.parse(recorded(fixture_name)).tap { |page| yield page.fetch("items").fetch(index) }.to_json
+    end
+
+    before do
+      stub_request(:get, title_url).with(headers: auth).to_return(status: 200, body: recorded("playlists_by_id"))
+      stub_request(:get, items_url("PLmafiaEvening")).with(headers: auth).to_return(status: 200, body: recorded("playlist_items_page_1"))
+      stub_request(:get, items_url("PLmafiaEvening", "EAAaBlBUOkNBTQ")).with(headers: auth).to_return(status: 200, body: recorded("playlist_items_page_2"))
+      stub_request(:get, "#{api}/videos").with(query: videos_query, headers: auth).to_return(status: 200, body: recorded("videos_content_details"))
+    end
+
+    context "with a recorded playlist of two pages" do
+      it "returns the playlist with one item per video, in playlist order, read now" do
+        freeze_time do
+          expect(snapshot).to eq(Music::Connector::Snapshot.new(
+            external_id: "PLmafiaEvening", title: "Вечер мафии", read_at: Time.current,
+            items: [
+              item("h_D3VFfhvs4", %w[UExtYWZpYS4wMQ UExtYWZpYS4wNQ], "Michael Jackson", "Smooth Criminal", 258_000),
+              item("B9VSGjaAWX8", %w[UExtYWZpYS4wMg], "Кино", "Группа крови", 287_000),
+              item("pRiVaTe0001", %w[UExtYWZpYS4wMw], nil, "Private video", nil, playable: false),
+              item("dElEtEd0001", %w[UExtYWZpYS4wNA], nil, "Deleted video", nil, playable: false),
+              item("wfF0zHeU3Zs", %w[UExtYWZpYS4wNg], "Ludwig van Beethoven", "Für Elise - Remastered", 175_000)
+            ]
+          ))
+        end
+      end
+
+      it "does not log a count mismatch" do
+        allow(Rails.logger).to receive(:warn)
+        snapshot
+        expect(Rails.logger).not_to have_received(:warn)
+      end
+    end
+
+    context "when totalResults counts more than the pages list" do
+      before do
+        page = JSON.parse(recorded("playlist_items_page_1")).deep_merge("pageInfo" => { "totalResults" => 7 })
+        stub_request(:get, items_url("PLmafiaEvening")).to_return(status: 200, body: page.to_json)
+        allow(Rails.logger).to receive(:warn)
+      end
+
+      it "logs the mismatch" do
+        snapshot
+        expect(Rails.logger).to have_received(:warn).with("YouTube playlist PLmafiaEvening: read 6 items, totalResults 7")
+      end
+
+      it "still returns the complete read" do
+        expect(snapshot.items.size).to eq(5)
+      end
+    end
+
+    context "without pageInfo" do
+      before do
+        page = JSON.parse(recorded("playlist_items_page_1")).except("pageInfo")
+        stub_request(:get, items_url("PLmafiaEvening")).to_return(status: 200, body: page.to_json)
+        allow(Rails.logger).to receive(:warn)
+      end
+
+      it "logs nothing" do
+        snapshot
+        expect(Rails.logger).not_to have_received(:warn)
+      end
+    end
+
+    context "with a private video whose owner is still known" do
+      before do
+        body = with_entry("playlist_items_page_1", 2) { |entry| entry["snippet"]["videoOwnerChannelTitle"] = "Someone" }
+        stub_request(:get, items_url("PLmafiaEvening")).to_return(status: 200, body:)
+      end
+
+      it "is not playable" do
+        expect(snapshot.items.find { _1.external_id == "pRiVaTe0001" }.playable).to be(false)
+      end
+    end
+
+    context "with a Topic channel title that looks like Artist - Title" do
+      it "keeps the title whole and takes the artist from the channel" do
+        expect(snapshot.items.last).to have_attributes(artist: "Ludwig van Beethoven", title: "Für Elise - Remastered")
+      end
+    end
+
+    context "with a title of three parts on an ordinary channel" do
+      before do
+        body = with_entry("playlist_items_page_1", 1) { |entry| entry["snippet"]["title"] = "Кино - Группа крови - Live" }
+        stub_request(:get, items_url("PLmafiaEvening")).to_return(status: 200, body:)
+      end
+
+      it "splits at the first dash" do
+        expect(snapshot.items.second).to have_attributes(artist: "Кино", title: "Группа крови - Live")
+      end
+    end
+
+    context "with an ordinary channel and a plain title" do
+      before do
+        body = with_entry("playlist_items_page_1", 1) { |entry| entry["snippet"]["title"] = "Группа крови" }
+        stub_request(:get, items_url("PLmafiaEvening")).to_return(status: 200, body:)
+      end
+
+      it "takes the artist from the channel" do
+        expect(snapshot.items.second).to have_attributes(artist: "Kino Official", title: "Группа крови")
+      end
+    end
+
+    context "with a channel named like a Topic in the middle" do
+      before do
+        body = with_entry("playlist_items_page_1", 1) do |entry|
+          entry["snippet"].merge!("title" => "Группа крови", "videoOwnerChannelTitle" => "Kino - Topic fans")
+        end
+        stub_request(:get, items_url("PLmafiaEvening")).to_return(status: 200, body:)
+      end
+
+      it "keeps the channel name" do
+        expect(snapshot.items.second.artist).to eq("Kino - Topic fans")
+      end
+    end
+
+    context "when some durations are known" do
+      let(:videos_query) { { part: "contentDetails", id: "h_D3VFfhvs4,dElEtEd0001" } }
+
+      let(:snapshot) { connector.read_playlist("PLmafiaEvening", known_durations: Set["B9VSGjaAWX8", "pRiVaTe0001", "wfF0zHeU3Zs"]) }
+
+      before do
+        body = JSON.parse(recorded("videos_content_details")).tap { |page| page["items"].select! { _1["id"] == "h_D3VFfhvs4" } }
+        stub_request(:get, "#{api}/videos").with(query: videos_query).to_return(status: 200, body: body.to_json)
+      end
+
+      it "asks only for the others" do
+        expect(snapshot.items.map(&:duration_ms)).to eq([ 258_000, nil, nil, nil, nil ])
+      end
+    end
+
+    context "when every duration is known" do
+      let(:snapshot) { connector.read_playlist("PLmafiaEvening", known_durations: Set.new(videos_query[:id].split(","))) }
+
+      it "does not call videos.list" do
+        snapshot
+        expect(a_request(:get, %r{/videos})).not_to have_been_made
+      end
+    end
+
+    context "with more than 50 videos" do
+      let(:entries) { Array.new(51) { |n| { id: "item#{n}", snippet: { title: "T", videoOwnerChannelTitle: "C" }, contentDetails: { videoId: format("v%010d", n) }, status: { privacyStatus: "public" } } } }
+      let(:ids) { entries.map { _1.dig(:contentDetails, :videoId) } }
+
+      before do
+        stub_request(:get, items_url("PLmafiaEvening")).to_return(status: 200, body: { items: entries }.to_json)
+        stub_request(:get, "#{api}/videos").with(query: { part: "contentDetails", id: ids.first(50).join(",") })
+          .to_return(status: 200, body: { items: [ { id: ids.first, contentDetails: { duration: "PT1S" } } ] }.to_json)
+        stub_request(:get, "#{api}/videos").with(query: { part: "contentDetails", id: ids.last })
+          .to_return(status: 200, body: { items: [ { id: ids.last, contentDetails: { duration: "PT2S" } } ] }.to_json)
+      end
+
+      it "asks for 50 at a time" do
+        expect(snapshot.items.values_at(0, 50).map(&:duration_ms)).to eq([ 1000, 2000 ])
+      end
+    end
+
+    describe "durations" do
+      def stub_duration(duration)
+        stub_request(:get, "#{api}/videos").with(query: videos_query)
+          .to_return(status: 200, body: { items: [ { id: "h_D3VFfhvs4", contentDetails: { duration: } } ] }.to_json)
+      end
+
+      it "reads hours" do
+        stub_duration("PT1H2M3S")
+        expect(snapshot.items.first.duration_ms).to eq(3_723_000)
+      end
+
+      it "keeps fractions of a second" do
+        stub_duration("PT1.5S")
+        expect(snapshot.items.first.duration_ms).to eq(1500)
+      end
+
+      it "leaves an unreadable duration unknown" do
+        stub_duration("forever")
+        expect(snapshot.items.first.duration_ms).to be_nil
+      end
+
+      it "leaves a missing duration unknown" do
+        stub_request(:get, "#{api}/videos").with(query: videos_query)
+          .to_return(status: 200, body: { items: [ { id: "h_D3VFfhvs4", contentDetails: {} } ] }.to_json)
+        expect(snapshot.items.first.duration_ms).to be_nil
+      end
+    end
+
+    context "when the durations call fails" do
+      before { stub_request(:get, "#{api}/videos").with(query: videos_query).to_return(status: 503, body: "") }
+
+      it "fails the read" do
+        expect { snapshot }.to raise_error(Music::Connector::Transient, "HTTP 503")
+      end
+    end
+
+    context "when a page token comes back" do
+      before do
+        stub_request(:get, items_url("PLmafiaEvening", "EAAaBlBUOkNBTQ")).to_return(status: 200, body: { items: [], nextPageToken: "EAAaBlBUOkNBTQ" }.to_json)
+          .then.to_raise(RuntimeError.new("asked for the page again"))
+      end
+
+      it "raises an incomplete read" do
+        expect { snapshot }.to raise_error(Music::Connector::Transient) { |e| expect(e.code).to eq("incomplete_read") }
+      end
+    end
+
+    context "when the playlist is not among the account's playlists" do
+      before { stub_request(:get, title_url).to_return(status: 200, body: recorded("playlists_by_id_empty")) }
+
+      it "raises PlaylistNotFound" do
+        expect { snapshot }.to raise_error(Music::Connector::PlaylistNotFound, "playlist PLmafiaEvening not found") { |e| expect(e.code).to eq("playlist_not_found") }
+      end
+    end
+
+    describe "errors" do
+      it "maps playlistNotFound to PlaylistNotFound" do
+        stub_request(:get, items_url("PLmafiaEvening")).to_return(status: 404, body: recorded("playlist_not_found"))
+        expect { snapshot }.to raise_error(Music::Connector::PlaylistNotFound, "HTTP 404 playlistNotFound") { |e| expect(e.code).to eq("playlist_not_found") }
+      end
+
+      it "maps playlistItemsNotAccessible to PlaylistNotFound" do
+        stub_request(:get, items_url("PLmafiaEvening")).to_return(status: 403, body: recorded("playlist_items_not_accessible"))
+        expect { snapshot }.to raise_error(Music::Connector::PlaylistNotFound, "HTTP 403 playlistItemsNotAccessible")
+      end
+
+      it "maps forbidden on a read to a plain error" do
+        stub_request(:get, items_url("PLmafiaEvening")).to_return(status: 403, body: recorded("forbidden"))
+        expect { snapshot }.to raise_error(Music::Connector::Error) { |e| expect([ e.class, e.code ]).to eq([ Music::Connector::Error, "forbidden" ]) }
+      end
+
+      it "maps quotaExceeded to QuotaExceeded until midnight in Los Angeles" do
+        stub_request(:get, items_url("PLmafiaEvening", "EAAaBlBUOkNBTQ")).to_return(status: 403, body: recorded("quota_exceeded"))
+        travel_to Time.utc(2026, 7, 1, 6, 59) do
+          expect { snapshot }.to raise_error(Music::Connector::QuotaExceeded) { |e| expect(e.retry_at).to eq(Time.utc(2026, 7, 1, 7)) }
+        end
+      end
+    end
+  end
+
+  describe "#remove" do
+    let(:track) { Music::Connector::Item.new(key: "youtube:h_D3VFfhvs4", external_id: "h_D3VFfhvs4", item_ids: %w[UExtYWZpYS4wMQ UExtYWZpYS4wNQ], artist: nil, title: "T", duration_ms: nil, isrc: nil, playable: true) }
+    let(:remove) { connector.remove("PLmafiaEvening", track) }
+
+    def delete_url(item_id) = "#{api}/playlistItems?id=#{item_id}"
+
+    context "when both occurrences are there" do
+      before do
+        stub_request(:delete, delete_url("UExtYWZpYS4wMQ")).with(headers: auth).to_return(status: 204, body: "")
+        stub_request(:delete, delete_url("UExtYWZpYS4wNQ")).with(headers: auth).to_return(status: 204, body: "")
+      end
+
+      it "deletes each playlist item" do
+        expect(remove).to eq(Music::Connector::RemoveResult.new(outcome: :removed, removed_item_ids: %w[UExtYWZpYS4wMQ UExtYWZpYS4wNQ]))
+      end
+    end
+
+    describe "errors" do
+      before { stub_request(:delete, delete_url("UExtYWZpYS4wNQ")).to_return(status: 204, body: "") }
+
+      it "maps forbidden to Forbidden" do
+        stub_request(:delete, delete_url("UExtYWZpYS4wMQ")).to_return(status: 403, body: recorded("forbidden"))
+        expect { remove }.to raise_error(Music::Connector::Forbidden, "HTTP 403 forbidden") { |e| expect(e.code).to eq("forbidden") }
+      end
+
+      it "maps playlistItemsNotAccessible to Forbidden" do
+        stub_request(:delete, delete_url("UExtYWZpYS4wMQ")).to_return(status: 403, body: recorded("playlist_items_not_accessible"))
+        expect { remove }.to raise_error(Music::Connector::Forbidden, "HTTP 403 playlistItemsNotAccessible")
+      end
+
+      it "maps quotaExceeded to QuotaExceeded" do
+        stub_request(:delete, delete_url("UExtYWZpYS4wMQ")).to_return(status: 403, body: recorded("quota_exceeded"))
+        travel_to Time.utc(2026, 12, 22, 8) do
+          expect { remove }.to raise_error(Music::Connector::QuotaExceeded) { |e| expect(e.retry_at).to eq(Time.utc(2026, 12, 23, 8)) }
+        end
+      end
+
+      it "maps another 404 to a plain error" do
+        stub_request(:delete, delete_url("UExtYWZpYS4wMQ")).to_return(status: 404, body: recorded("playlist_not_found"))
+        expect { remove }.to raise_error(Music::Connector::Error, "HTTP 404 playlistNotFound") { |e| expect(e.class).to eq(Music::Connector::Error) }
+      end
+
+      it "maps 5xx to Transient" do
+        stub_request(:delete, delete_url("UExtYWZpYS4wMQ")).to_return(status: 500, body: "")
+        expect { remove }.to raise_error(Music::Connector::Transient, "HTTP 500")
+      end
+    end
+
+    context "when the access token was refused" do
+      let(:oauth) { instance_double(Music::GoogleOauth) }
+
+      before do
+        allow(described_class).to receive(:oauth).and_return(oauth)
+        allow(oauth).to receive(:refresh).and_return(
+          Music::Connector::Token.new(access_token: "ya29.next", refresh_token: nil, expires_at: 1.hour.from_now, scopes: "s")
+        )
+        stub_request(:delete, delete_url("UExtYWZpYS4wMQ")).with(headers: auth).to_return(status: 401, body: "")
+        stub_request(:delete, delete_url("UExtYWZpYS4wMQ")).with(headers: { "Authorization" => "Bearer ya29.next" }).to_return(status: 204, body: "")
+        stub_request(:delete, delete_url("UExtYWZpYS4wNQ")).with(headers: { "Authorization" => "Bearer ya29.next" }).to_return(status: 204, body: "")
+      end
+
+      it "refreshes and deletes again" do
+        expect(remove.removed_item_ids).to eq(%w[UExtYWZpYS4wMQ UExtYWZpYS4wNQ])
+      end
+    end
+  end
+
+  it_behaves_like "a music connector" do
+    def stub_read(playlist_id, entries)
+      stub_request(:get, "#{api}/playlists?part=snippet&id=#{playlist_id}").to_return(status: 200, body: { items: [ { id: playlist_id, snippet: { title: "P" } } ] }.to_json)
+      pages = entries.each_slice(2).to_a.presence || [ [] ]
+      pages.each_with_index do |page, index|
+        next_token = "t#{index + 1}" if index < pages.size - 1
+        stub_request(:get, items_url(playlist_id, ("t#{index}" unless index.zero?))).to_return(status: 200, body: items_page(page, next_token))
+      end
+      stub_request(:get, %r{\A#{api}/videos\?}).to_return(status: 200, body: { items: [] }.to_json)
+    end
+
+    def stub_failed_page(playlist_id)
+      stub_read(playlist_id, [ %w[i1 v1], %w[i2 v2], %w[i3 v3] ])
+      stub_request(:get, items_url(playlist_id, "t1")).to_return(status: 503, body: "")
+    end
+
+    def stub_removal(item_id, gone:)
+      response = gone ? { status: 404, body: recorded("playlist_item_not_found") } : { status: 204, body: "" }
+      stub_request(:delete, "#{api}/playlistItems?id=#{item_id}").to_return(response)
+    end
+
+    def stub_unauthorized
+      stub_request(:any, %r{\A#{api}/}).to_return(status: 401, body: "")
+    end
+
+    def items_page(entries, next_token)
+      items = entries.map do |item_id, video_id|
+        { id: item_id, snippet: { title: "T", videoOwnerChannelTitle: "C" }, contentDetails: { videoId: video_id }, status: { privacyStatus: "public" } }
+      end
+      { items:, nextPageToken: next_token }.compact.to_json
     end
   end
 
