@@ -690,8 +690,8 @@ protocol spec stay and the API adds nothing to it but the host state:
 - The writer claim (who leads, since when) is judge information and never goes to `GameProtocolChannel`. The read-only
   web page (gh-1277) needs live journal and writer updates; they go through a new channel that requires a signed-in
   user with `can_manage_protocols?` and the `live_protocol` toggle, never through `GameProtocolChannel`.
-- Every API response is `Cache-Control: private, no-store`: reads, writes and errors, the 429 of the rate limit
-  included.
+- Every response of the API controllers (reads, writes and the errors they answer in the envelope) and the 429 of
+  the rate limit are `Cache-Control: private, no-store`.
 - Tokens are bearer secrets: the value is shown once, only a digest is stored, they are never logged (filter the
   `Authorization` header and any `token` parameter), and they work only over HTTPS in production.
 - Specs prove it: a request spec that a write broadcasts no event, journal or role to `GameProtocolChannel` while
