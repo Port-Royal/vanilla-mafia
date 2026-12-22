@@ -108,18 +108,27 @@ module Music
 
       def video_id(entry) = entry.dig("contentDetails", "videoId")
 
-      # Every page, or an error: a page token seen twice is an incomplete read.
+      # Every page, or an error: a page token seen twice, or a later page that fails, is an incomplete read.
       def pages(resource, **params)
         pages = []
         seen = Set.new
         page_token = nil
         loop do
-          pages << get(resource, **params, maxResults: PAGE_SIZE, pageToken: page_token)
+          pages << page(resource, params, page_token)
           page_token = pages.last["nextPageToken"]
           break if page_token.blank?
           raise Transient.new("page token #{page_token} seen twice", code: "incomplete_read") unless seen.add?(page_token)
         end
         pages
+      end
+
+      # Quota, rate limit and token errors keep their class: callers wait on them differently.
+      def page(resource, params, page_token)
+        get(resource, **params, maxResults: PAGE_SIZE, pageToken: page_token)
+      rescue Transient => e
+        raise if page_token.nil?
+
+        raise Transient.new(e.message, code: "incomplete_read")
       end
 
       def items_of(pages) = pages.flat_map { _1.fetch("items", []) }
