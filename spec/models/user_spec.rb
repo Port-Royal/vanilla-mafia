@@ -8,6 +8,8 @@ RSpec.describe User, type: :model do
     it { is_expected.to have_many(:grants).through(:user_grants) }
     it { is_expected.to have_many(:api_tokens).dependent(:destroy) }
     it { is_expected.to have_many(:music_sources).dependent(:destroy) }
+    it { is_expected.to have_many(:music_changes).dependent(:delete_all) }
+    it { is_expected.to have_many(:music_removals).dependent(:delete_all) }
     it { is_expected.to have_many(:game_writers).dependent(:delete_all) }
     it { is_expected.to have_many(:game_breakdowns).with_foreign_key(:author_id).inverse_of(:author).dependent(:nullify) }
     it { is_expected.to have_many(:news).with_foreign_key(:author_id).inverse_of(:author).dependent(:nullify) }

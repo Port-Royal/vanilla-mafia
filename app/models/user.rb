@@ -27,6 +27,8 @@ class User < ApplicationRecord
   has_one :podcast_feed_token, dependent: :destroy
   has_many :api_tokens, dependent: :destroy
   has_many :music_sources, dependent: :destroy
+  has_many :music_changes, dependent: :delete_all
+  has_many :music_removals, dependent: :delete_all
   has_many :game_writers, dependent: :delete_all
 
   enum :datetime_format, {
