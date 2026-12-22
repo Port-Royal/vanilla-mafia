@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_21_100100) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_22_100100) do
   create_table "action_text_rich_texts", force: :cascade do |t|
     t.text "body"
     t.datetime "created_at", null: false
@@ -386,6 +386,39 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_21_100100) do
     t.index ["code"], name: "index_grants_on_code", unique: true
   end
 
+  create_table "music_playlists", force: :cascade do |t|
+    t.integer "music_source_id", null: false
+    t.string "external_id", null: false
+    t.string "title", null: false
+    t.datetime "followed_at", null: false
+    t.datetime "unfollowed_at"
+    t.string "state", default: "ok", null: false
+    t.datetime "last_synced_at"
+    t.datetime "last_read_failed_at"
+    t.string "last_read_error"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["music_source_id", "external_id"], name: "index_music_playlists_on_music_source_id_and_external_id", unique: true
+    t.index ["music_source_id"], name: "index_music_playlists_one_followed_per_source", unique: true, where: "unfollowed_at IS NULL"
+  end
+
+  create_table "music_sources", force: :cascade do |t|
+    t.integer "user_id", null: false
+    t.string "service", null: false
+    t.string "account_id", null: false
+    t.string "account_name"
+    t.text "access_token"
+    t.text "refresh_token", null: false
+    t.datetime "access_token_expires_at"
+    t.string "scopes", null: false
+    t.string "state", default: "active", null: false
+    t.datetime "state_changed_at", null: false
+    t.string "last_error"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["user_id", "service"], name: "index_music_sources_on_user_id_and_service", unique: true
+  end
+
   create_table "news", force: :cascade do |t|
     t.integer "author_id"
     t.integer "competition_id"
@@ -619,6 +652,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_21_100100) do
   add_foreign_key "game_writers", "games"
   add_foreign_key "game_writers", "users"
   add_foreign_key "games", "competitions"
+  add_foreign_key "music_playlists", "music_sources", on_delete: :cascade
+  add_foreign_key "music_sources", "users", on_delete: :cascade
   add_foreign_key "news", "competitions"
   add_foreign_key "news", "games"
   add_foreign_key "news", "users", column: "author_id"

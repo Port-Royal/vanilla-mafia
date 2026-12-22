@@ -7,6 +7,7 @@ RSpec.describe User, type: :model do
     it { is_expected.to have_many(:user_grants).dependent(:destroy) }
     it { is_expected.to have_many(:grants).through(:user_grants) }
     it { is_expected.to have_many(:api_tokens).dependent(:destroy) }
+    it { is_expected.to have_many(:music_sources).dependent(:destroy) }
     it { is_expected.to have_many(:game_writers).dependent(:delete_all) }
     it { is_expected.to have_many(:game_breakdowns).with_foreign_key(:author_id).inverse_of(:author).dependent(:nullify) }
     it { is_expected.to have_many(:news).with_foreign_key(:author_id).inverse_of(:author).dependent(:nullify) }
@@ -467,6 +468,75 @@ RSpec.describe User, type: :model do
 
       it "is false for a judge" do
         expect(judge.live_protocol_access?).to be(false)
+      end
+    end
+  end
+
+  describe "#music_sync_access?" do
+    let_it_be(:judge) { create(:user, :judge) }
+    let_it_be(:admin) { create(:user, :admin) }
+    let_it_be(:user) { create(:user) }
+
+    context "when the music_sync toggle is on" do
+      before { create(:feature_toggle, key: "music_sync", enabled: true) }
+
+      it "is true for a judge" do
+        expect(judge.music_sync_access?).to be(true)
+      end
+
+      it "is true for an admin" do
+        expect(admin.music_sync_access?).to be(true)
+      end
+
+      it "is false for a user without a protocol grant" do
+        expect(user.music_sync_access?).to be(false)
+      end
+    end
+
+    context "when the music_sync toggle is off" do
+      before { create(:feature_toggle, key: "music_sync", enabled: false) }
+
+      it "is false for a judge" do
+        expect(judge.music_sync_access?).to be(false)
+      end
+    end
+
+    context "when only the live_protocol toggle is on" do
+      before { create(:feature_toggle, key: "live_protocol", enabled: true) }
+
+      it "is false for a judge" do
+        expect(judge.music_sync_access?).to be(false)
+      end
+    end
+  end
+
+  describe "#api_token_access?" do
+    let_it_be(:judge) { create(:user, :judge) }
+    let_it_be(:user) { create(:user) }
+
+    context "when only the live_protocol toggle is on" do
+      before { create(:feature_toggle, key: "live_protocol", enabled: true) }
+
+      it "is true for a judge" do
+        expect(judge.api_token_access?).to be(true)
+      end
+    end
+
+    context "when only the music_sync toggle is on" do
+      before { create(:feature_toggle, key: "music_sync", enabled: true) }
+
+      it "is true for a judge" do
+        expect(judge.api_token_access?).to be(true)
+      end
+
+      it "is false for a user without a protocol grant" do
+        expect(user.api_token_access?).to be(false)
+      end
+    end
+
+    context "when both toggles are off" do
+      it "is false for a judge" do
+        expect(judge.api_token_access?).to be(false)
       end
     end
   end
