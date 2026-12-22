@@ -41,6 +41,30 @@ RSpec.describe Music::Fcm do
       end
     end
 
+    context "with a key that is not JSON" do
+      let(:service_account) { "{ not json" }
+
+      it "raises a credentials error" do
+        expect { account }.to raise_error(Music::Fcm::CredentialsError, "service account: JSON::ParserError")
+      end
+    end
+
+    context "with a key without a client email" do
+      let(:service_account) { json.except(:client_email).to_json }
+
+      it "raises a credentials error" do
+        expect { account }.to raise_error(Music::Fcm::CredentialsError, "service account: KeyError")
+      end
+    end
+
+    context "with a private key that cannot be read" do
+      let(:service_account) { json.merge(private_key: "not a key").to_json }
+
+      it "raises a credentials error" do
+        expect { account }.to raise_error(Music::Fcm::CredentialsError, "service account: OpenSSL::PKey::PKeyError")
+      end
+    end
+
     context "without a project id" do
       let(:project_id) { nil }
 

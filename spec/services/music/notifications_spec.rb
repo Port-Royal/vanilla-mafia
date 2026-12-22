@@ -100,6 +100,29 @@ RSpec.describe Music::Notifications do
     end
   end
 
+  describe "a user who reads English" do
+    let_it_be(:reader) { create(:user, locale: "en") }
+    let_it_be(:english_playlist) { create(:music_playlist, music_source: create(:music_source, user: reader), title: "Night") }
+    let_it_be(:device) { create(:music_device, api_token: create(:api_token, user: reader)) }
+
+    let(:text) { enqueued_jobs.last["arguments"][1]["text"] }
+
+    it "gets the change DM in English" do
+      described_class.changes(english_playlist, [ create(:music_change, music_track: create(:music_track, music_playlist: english_playlist)) ])
+      expect(text).to eq("Playlist “Night”: 1 new track")
+    end
+
+    it "gets the reminder in English" do
+      described_class.missing(device, 3)
+      expect(text).to eq("Waiting for download: 3 tracks")
+    end
+
+    it "leaves the locale of the caller" do
+      described_class.missing(device, 3)
+      expect(I18n.locale).to eq(:ru)
+    end
+  end
+
   describe ".removal_failed" do
     subject(:notify) { described_class.removal_failed(removal) }
 

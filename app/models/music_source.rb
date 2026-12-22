@@ -35,7 +35,8 @@ class MusicSource < ApplicationRecord
       else
         current.update!(unfollowed_at: Time.current) if current
         music_playlists.find_or_initialize_by(external_id: ref.external_id).tap do |playlist|
-          playlist.update!(title: ref.title, followed_at: Time.current, unfollowed_at: nil)
+          # A new follow gets its own day before a failing sync is reported again.
+          playlist.update!(title: ref.title, followed_at: Time.current, unfollowed_at: nil, stale_notified_at: nil)
         end
       end
     end

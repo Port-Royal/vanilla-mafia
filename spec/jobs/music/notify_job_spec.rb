@@ -59,6 +59,42 @@ RSpec.describe Music::NotifyJob do
     end
   end
 
+  context "when a push breaks on one device" do
+    before do
+      allow(Rails.logger).to receive(:error)
+      allow(Music::Fcm::Sender).to receive(:call) do |device, sent|
+        pushed << [ device.id, sent ]
+        raise ArgumentError, "bug" if device == phone
+
+        results.fetch(device.id)
+      end
+    end
+
+    it "still pushes to the other devices" do
+      perform
+      expect(pushed.map(&:first)).to eq([ phone.id, tablet.id ])
+    end
+
+    it "logs the error" do
+      perform
+      expect(Rails.logger).to have_received(:error)
+        .with({ event: "music.notification.push_failed", user_id: user.id, device_id: phone.id, error: "ArgumentError: bug" }.to_json)
+    end
+
+    context "when no other device is reached" do
+      let(:results) { { tablet.id => :failed } }
+
+      it "sends the DM" do
+        perform
+        expect(Telegram::BotDmService).to have_received(:call).with(chat_id: 555_001, text: "Ждут загрузки")
+      end
+
+      it "does not try the broken device again" do
+        expect { perform }.not_to have_enqueued_job(described_class)
+      end
+    end
+  end
+
   context "when the message is for some devices" do
     let(:options) { { device_ids: [ tablet.id, silent.id, strangers.id ] } }
 

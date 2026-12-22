@@ -155,7 +155,7 @@ RSpec.describe MusicSource do
     context "when the playlist was followed before" do
       let!(:former) do
         create(:music_playlist, :unfollowed, music_source: source, external_id: "PLnew", title: "Старое имя",
-                                             followed_at: 3.days.ago)
+                                             followed_at: 3.days.ago, stale_notified_at: 2.days.ago)
       end
 
       before { source.follow!(ref) }
@@ -170,6 +170,11 @@ RSpec.describe MusicSource do
 
       it "stamps the new follow" do
         expect(former.reload.followed_at).to be_within(5.seconds).of(Time.current)
+      end
+
+      # The new follow gets its own day before a failing sync is reported again.
+      it "forgets the sync-failing notice of the former follow" do
+        expect(former.reload.stale_notified_at).to be_nil
       end
     end
 

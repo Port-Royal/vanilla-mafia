@@ -16,7 +16,7 @@ module Music
 
       retry_ids = []
       devices(user, message, device_ids).each do |device|
-        case Fcm::Sender.call(device, message)
+        case push(user, device, message)
         when :sent then reached = true
         when :retry then retry_ids << device.id
         end
@@ -30,6 +30,15 @@ module Music
     end
 
     private
+
+    # A push that breaks counts as not reached: raising would skip the DM, and a re-run would push again to the devices
+    # already reached.
+    def push(user, device, message)
+      Fcm::Sender.call(device, message)
+    rescue StandardError => e
+      Rails.logger.error({ event: "music.notification.push_failed", user_id: user.id, device_id: device.id, error: "#{e.class}: #{e.message}" }.to_json)
+      :failed
+    end
 
     def devices(user, message, device_ids)
       return [] unless message.key?("data")

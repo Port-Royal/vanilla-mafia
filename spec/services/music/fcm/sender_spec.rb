@@ -227,6 +227,18 @@ RSpec.describe Music::Fcm::Sender do
     end
   end
 
+  context "when the service account cannot be read" do
+    before { allow(Music::Fcm).to receive(:service_account).and_raise(Music::Fcm::CredentialsError, "service account: bad key") }
+
+    it_behaves_like "a kept token", :failed
+
+    it "logs an error" do
+      deliver
+      expect(Rails.logger).to have_received(:error)
+        .with({ event: "music.fcm.credentials_refused", device_id: device.id, detail: "service account: bad key" }.to_json)
+    end
+  end
+
   context "when FCM is not configured" do
     before { allow(Music::Fcm).to receive(:service_account).and_return(nil) }
 

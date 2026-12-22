@@ -29,6 +29,7 @@ RSpec.describe Music::Fcm::AccessToken do
   describe "the assertion" do
     let(:form) { sent_form.first }
     let(:segments) { form.fetch("assertion").split(".") }
+    let(:signature) { Base64.urlsafe_decode64(segments[2]) }
 
     before do
       freeze_time
@@ -56,7 +57,6 @@ RSpec.describe Music::Fcm::AccessToken do
     end
 
     it "is signed with the account's key" do
-      signature = Base64.urlsafe_decode64(segments[2])
       expect(fcm_key.public_key.verify(OpenSSL::Digest.new("SHA256"), signature, segments.first(2).join("."))).to be(true)
     end
   end
