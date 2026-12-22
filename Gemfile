@@ -94,4 +94,5 @@ group :test do
   gem "database_cleaner-active_record"
   gem "evilution"
   gem "test-prof"
+  gem "webmock", require: false
 end

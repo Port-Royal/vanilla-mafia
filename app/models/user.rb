@@ -1,5 +1,6 @@
 class User < ApplicationRecord
   LIVE_PROTOCOL_FEATURE = "live_protocol".freeze
+  MUSIC_SYNC_FEATURE = "music_sync".freeze
   RANDOM_PASSWORD_SYMBOLS = "!@#$%^&*-_".freeze
 
   devise :database_authenticatable, :registerable, :recoverable, :rememberable, :validatable,
@@ -25,6 +26,7 @@ class User < ApplicationRecord
   has_many :announcement_dismissals, dependent: :destroy
   has_one :podcast_feed_token, dependent: :destroy
   has_many :api_tokens, dependent: :destroy
+  has_many :music_sources, dependent: :destroy
   has_many :game_writers, dependent: :delete_all
 
   enum :datetime_format, {
@@ -115,6 +117,16 @@ class User < ApplicationRecord
   # The live protocol and its API: judge or admin grant, behind the `live_protocol` feature toggle.
   def live_protocol_access?
     can_manage_protocols? && FeatureToggle.enabled?(LIVE_PROTOCOL_FEATURE)
+  end
+
+  # Music playlist sync for MafHost: judge or admin grant, behind the `music_sync` feature toggle.
+  def music_sync_access?
+    can_manage_protocols? && FeatureToggle.enabled?(MUSIC_SYNC_FEATURE)
+  end
+
+  # A token is one token: it reaches each API only while the user has that API's access.
+  def api_token_access?
+    live_protocol_access? || music_sync_access?
   end
 
   def can_manage_news?

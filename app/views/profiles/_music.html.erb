@@ -1,0 +1,99 @@
+<%# Music for MafHost: connect YouTube, pick the followed playlist, see how its sync goes. One panel, four looks by
+    panel.state; a failed last read adds the alert box under the followed playlist. %>
+<% source = panel.source %>
+<section id="music" class="vm-panel mt-6 space-y-4 p-6" aria-labelledby="music-title">
+  <div class="space-y-1">
+    <h2 id="music-title" class="text-sm font-semibold text-ink"><%= t("music.panel.title") %></h2>
+    <% case panel.state %>
+    <% when :disconnected %>
+      <p class="text-xs text-ink-muted">
+        <%= t("music.panel.hint_disconnected") %>
+        <%= link_to t("music.panel.help_link"), help_path(slug: "mafhost"), class: "vm-link" %>
+      </p>
+    <% when :pick %>
+      <p class="text-xs text-ink-muted"><%= t("music.panel.hint_pick") %></p>
+    <% when :followed %>
+      <p class="text-xs text-ink-muted"><%= t("music.panel.hint_followed") %></p>
+    <% end %>
+  </div>
+
+  <% if panel.state == :disconnected %>
+    <%= button_to t("music.panel.connect"), profile_music_youtube_path,
+          form: { data: { turbo: false } }, class: "vm-btn vm-btn--primary w-full" %>
+    <p class="text-[11px] text-ink-muted"><%= t("music.panel.connect_note") %></p>
+  <% else %>
+    <div class="flex items-center gap-3 border-y border-line-soft py-2.5">
+      <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span class="text-sm font-semibold break-words text-ink"><%= t("music.panel.account", name: source.account_name.presence || source.account_id) %></span>
+        <% if panel.state == :needs_reconnect %>
+          <span class="text-[11px] text-ink-muted"><%= t("music.panel.lost_on", date: format_date(source.state_changed_at)) %></span>
+        <% else %>
+          <span class="text-[11px] text-ink-muted"><%= t("music.panel.connected_on", date: format_date(source.state_changed_at)) %></span>
+        <% end %>
+      </div>
+      <% if panel.state == :needs_reconnect %>
+        <span class="vm-pill vm-pill--alert shrink-0"><%= t("music.panel.reconnect_pill") %></span>
+      <% else %>
+        <span class="vm-pill vm-pill--gold shrink-0"><%= t("music.panel.connected_pill") %></span>
+      <% end %>
+    </div>
+
+    <% if panel.state == :needs_reconnect %>
+      <p class="text-xs text-ink"><%= t("music.panel.reconnect_text") %></p>
+      <% if panel.connect_available? %>
+        <%= button_to t("music.panel.reconnect"), profile_music_youtube_path,
+              form: { data: { turbo: false } }, class: "vm-btn vm-btn--primary w-full" %>
+      <% end %>
+    <% else %>
+      <% if panel.state == :followed %>
+        <% playlist = panel.followed_playlist %>
+        <div class="space-y-1 rounded-lg border border-line p-3.5">
+          <span class="vm-field-label"><%= t("music.panel.playlist_label") %></span>
+          <p class="text-sm font-semibold break-words text-ink"><%= playlist.title %></p>
+          <p class="text-[11px] text-ink-muted">
+            <% if playlist.last_synced_at %>
+              <%= t("music.panel.last_sync", time: music_moment(playlist.last_synced_at)) %>
+            <% else %>
+              <%= t("music.panel.never_synced") %>
+            <% end %>
+          </p>
+        </div>
+        <% if playlist.last_read_error.present? %>
+          <div role="status" class="space-y-1 rounded-lg bg-alert-soft p-3.5 text-alert-ink">
+            <p class="text-sm font-semibold"><%= t("music.panel.read_failed_title") %></p>
+            <p class="text-xs"><%= music_read_error(playlist) %></p>
+            <% if playlist.last_read_failed_at %>
+              <p class="text-[11px]"><%= music_moment(playlist.last_read_failed_at) %></p>
+            <% end %>
+          </div>
+        <% end %>
+      <% end %>
+
+      <% if panel.playlists_error %>
+        <p class="text-xs text-ink-muted"><%= t("music.panel.playlists_unavailable") %></p>
+      <% elsif panel.state == :pick && panel.choices.empty? %>
+        <p class="text-xs text-ink-muted"><%= t("music.panel.no_playlists") %></p>
+      <% elsif panel.state == :pick %>
+        <%= form_with url: profile_music_youtube_playlist_path, method: :patch, class: "space-y-1.5" do %>
+          <%= label_tag :external_id, t("music.panel.playlist_label"), class: "vm-field-label" %>
+          <%= select_tag :external_id, options_for_select(panel.choices.map { |choice| [ music_playlist_option(choice), choice.external_id ] }),
+                class: "vm-input" %>
+          <%= button_tag t("music.panel.follow"), type: "submit", class: "vm-btn vm-btn--primary w-full" %>
+        <% end %>
+      <% elsif panel.choices.any? %>
+        <details class="space-y-1.5">
+          <summary class="vm-link cursor-pointer text-xs"><%= t("music.panel.change") %></summary>
+          <%= form_with url: profile_music_youtube_playlist_path, method: :patch, class: "space-y-1.5" do %>
+            <%= select_tag :external_id, options_for_select(panel.choices.map { |choice| [ music_playlist_option(choice), choice.external_id ] }),
+                  class: "vm-input mt-1.5", aria: { label: t("music.panel.playlist_label") } %>
+            <%= button_tag t("music.panel.follow_this"), type: "submit", class: "vm-btn vm-btn--ghost w-full" %>
+          <% end %>
+        </details>
+      <% end %>
+    <% end %>
+
+    <%= button_to t("music.panel.disconnect"), profile_music_youtube_path, method: :delete,
+          form: { data: { turbo_confirm: t("music.panel.disconnect_confirm") } },
+          class: "vm-btn vm-btn--danger w-full" %>
+  <% end %>
+</section>
