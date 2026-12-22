@@ -31,11 +31,11 @@ module Music
       # => Account, the connected account, for the profile
       def account = raise(NotImplementedError)
 
-      # => RemoveResult, or raises
+      # track: key and item_ids. => RemoveResult, or raises
       def remove(playlist_external_id, track)
         raise Unsupported unless self.class.capabilities.remove
 
-        raise NotImplementedError
+        remove_track(playlist_external_id, track)
       end
 
       def revoke
@@ -43,6 +43,9 @@ module Music
       end
 
       private
+
+      # Removes every occurrence of the track; called only when the service can remove.
+      def remove_track(...) = raise(NotImplementedError)
 
       # Yields a usable access token. A 401 (Unauthorized) gets one refresh and one more call; a second 401 means the
       # grant is gone.

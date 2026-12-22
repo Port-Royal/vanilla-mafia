@@ -19,6 +19,19 @@ RSpec.describe Music::Http do
     end
   end
 
+  describe ".delete" do
+    before { stub_request(:delete, "https://api.example.test/things?a=1").with(headers: { "Authorization" => "Bearer t" }).to_return(status: 204, body: "") }
+
+    it "deletes" do
+      expect(described_class.delete(uri, headers: { "Authorization" => "Bearer t" }).code).to eq("204")
+    end
+
+    it "deletes without extra headers" do
+      stub_request(:delete, "https://api.example.test/things?a=1").to_return(status: 204, body: "")
+      expect(described_class.delete(uri).code).to eq("204")
+    end
+  end
+
   describe "timeouts" do
     let(:http) { instance_double(Net::HTTP, request: Net::HTTPOK.new("1.1", "200", "OK")) }
 

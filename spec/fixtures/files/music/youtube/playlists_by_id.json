@@ -1,0 +1,26 @@
+{
+  "kind": "youtube#playlistListResponse",
+  "etag": "qX9tK2vLmA3cZ1yN0bR7sD4fE6g",
+  "pageInfo": {
+    "totalResults": 1,
+    "resultsPerPage": 5
+  },
+  "items": [
+    {
+      "kind": "youtube#playlist",
+      "etag": "aB3dE5fG7hJ9kL1mN3pQ5rS7tU9",
+      "id": "PLmafiaEvening",
+      "snippet": {
+        "publishedAt": "2026-10-04T18:22:41Z",
+        "channelId": "UCownerChannel0000000001",
+        "title": "Вечер мафии",
+        "description": "",
+        "channelTitle": "Ведущий Иван",
+        "localized": {
+          "title": "Вечер мафии",
+          "description": ""
+        }
+      }
+    }
+  ]
+}
