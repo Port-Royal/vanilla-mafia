@@ -10,6 +10,7 @@ RSpec.describe "Game overlay host state" do
   let(:age) { 0.seconds }
   let(:settings) { {} }
   let(:payloads) { [] }
+  let!(:started_at) { monotonic_now }
   let(:controller_js) do
     'window.Stimulus.getControllerForElementAndIdentifier(document.getElementById("game-overlay"), "game-overlay")'
   end
@@ -33,9 +34,14 @@ RSpec.describe "Game overlay host state" do
   end
 
   context "with a running speech timer" do
+    # The clock counts down in real time from when the state was received, so it may show any second between 42 and
+    # what is left after all the time since the state was created; the hash reads the clock before the time it took.
+    let(:reading) { { clock: plate["clock"], elapsed: monotonic_now - started_at } }
+    let(:clocks_since_start) { (42 - reading[:elapsed].ceil..42).map { |seconds| format("%d:%02d", seconds / 60, seconds % 60) } }
+
     it "shows the phase and the mode in capitals with the time left", :aggregate_failures do
       expect(plate["label"]).to eq("ДЕНЬ · РЕЧЬ")
-      expect(plate["clock"]).to match(/\A0:4[12]\z/)
+      expect(reading[:clock]).to be_in(clocks_since_start)
     end
 
     it "centres the plate in the header, level with the info block" do
@@ -103,6 +109,10 @@ RSpec.describe "Game overlay host state" do
     it "shows the phase alone" do
       expect(plate.values_at("shown", "label")).to eq([ true, "ДЕНЬ" ])
     end
+  end
+
+  def monotonic_now
+    Process.clock_gettime(Process::CLOCK_MONOTONIC)
   end
 
   def plate
