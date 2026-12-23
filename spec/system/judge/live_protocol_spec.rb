@@ -17,6 +17,15 @@ RSpec.describe "Live protocol console" do
     end
   end
 
+  # Finishing the game sends it to the server first and opens its protocol only then: the protocol page is there
+  # once its own controller has connected.
+  let(:expect_protocol_page) do
+    lambda do
+      expect_controller_connected("[data-protocol-autosave-connected]")
+      expect(page).to have_current_path(edit_judge_protocol_path(game))
+    end
+  end
+
   before do
     sign_in admin
     visit live_judge_protocol_path(game)
@@ -39,7 +48,7 @@ RSpec.describe "Live protocol console" do
     press_keys("x", "1", "x", "4")
     expect(page).to have_text(I18n.t("live_protocols.screen.results.peace_victory"))
     press_keys("q")
-    expect(page).to have_current_path(edit_judge_protocol_path(game))
+    expect_protocol_page.call
     expect(game.reload.result).to eq("peace_victory")
   end
 
@@ -70,7 +79,7 @@ RSpec.describe "Live protocol console" do
       start_game.call
       press_keys("s", "4", :return)
       press_keys([ :shift, "d" ])
-      expect(page).to have_current_path(edit_judge_protocol_path(game))
+      expect_protocol_page.call
       visit live_judge_protocol_path(game)
       expect_controller_connected("#live-protocol[data-live-protocol-connected]")
       expect(page).to have_text(I18n.t("live_protocols.screen.finish.done"))
@@ -178,7 +187,7 @@ RSpec.describe "Live protocol console" do
   it "opens a finished game read-only with everything revealed" do
     start_game.call
     press_keys([ :shift, "d" ])
-    expect(page).to have_current_path(edit_judge_protocol_path(game))
+    expect_protocol_page.call
     visit live_judge_protocol_path(game)
     expect_controller_connected("#live-protocol[data-live-protocol-connected]")
     expect(page).to have_css("[data-role='don']")
@@ -191,7 +200,7 @@ RSpec.describe "Live protocol console" do
     expect(page).to have_css(".lp-entry", text: "5")
     expect(page).to have_no_css(".lp-sn")
     press_keys([ :shift, "d" ])
-    expect(page).to have_current_path(edit_judge_protocol_path(game))
+    expect_protocol_page.call
     visit live_judge_protocol_path(game)
     expect_controller_connected("#live-protocol[data-live-protocol-connected]")
     expect(page).to have_css(".lp-a .lp-sn--black", exact_text: "1")
@@ -215,7 +224,7 @@ RSpec.describe "Live protocol console" do
       expect(page.evaluate_script("document.activeElement.id")).to eq("lp-will")
       find_by_id("lp-will").send_keys("стреляйте в 4", :return)
       expect(page).to have_css(".lp-entry", text: will_entry)
-      expect(page).to have_css(".lp-status", exact_text: I18n.t("live_protocols.screen.connection.saved"))
+      expect(page).to have_css(".lp-status", exact_text: I18n.t("live_protocols.screen.connection.saved"), wait: StimulusHelpers::SERVER_ANSWER_WAIT)
     end
 
     it "saves its parts" do
@@ -248,7 +257,7 @@ RSpec.describe "Live protocol console" do
   it "types the roles as the don, two mafia and the sheriff" do
     start_game.call
     press_keys([ :shift, "d" ])
-    expect(page).to have_current_path(edit_judge_protocol_path(game))
+    expect_protocol_page.call
     expect(seats.first(4).map { |seat| seat.reload.role_code }).to eq(%w[don sheriff mafia mafia])
   end
 

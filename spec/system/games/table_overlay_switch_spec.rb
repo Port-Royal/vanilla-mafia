@@ -17,7 +17,13 @@ RSpec.describe "Table overlay switching games" do
   end
 
   context "when the next game at the table starts" do
-    before { create(:game, table_number: 2, played_on: Date.current, judge: "Второй") }
+    # The reload is a page load like the first visit: a mark on the old page tells the new one apart, and the new
+    # page counts as loaded once its controller has subscribed again.
+    before do
+      page.execute_script("document.documentElement.dataset.beforeReload = 'true'")
+      create(:game, table_number: 2, played_on: Date.current, judge: "Второй")
+      expect_controller_connected("html:not([data-before-reload]) #table-overlay[data-subscribed]")
+    end
 
     it "reloads onto the new game" do
       expect(page).to have_css("#overlay-judge", text: "Второй")
