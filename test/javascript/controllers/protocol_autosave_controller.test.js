@@ -1,6 +1,6 @@
 import { Application } from "@hotwired/stimulus"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { teardown } from "../support/stimulus.js"
+import { stopApplication, teardown } from "../support/stimulus.js"
 import ProtocolAutosaveController from "../../../app/javascript/controllers/protocol_autosave_controller.js"
 
 describe("ProtocolAutosaveController", () => {
@@ -951,6 +951,20 @@ describe("ProtocolAutosaveController", () => {
     it("sends the whole seat number", () => {
       expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual(
         { scope: "participation", seat: "10", field: "plus", value: "1" })
+    })
+  })
+
+  describe("when connected", () => {
+    const element = () => document.querySelector("[data-controller='protocol-autosave']")
+
+    it("marks its element as connected", () => {
+      expect(element().dataset.protocolAutosaveConnected).toBe("true")
+    })
+
+    it("clears the mark on disconnect", () => {
+      stopApplication(application)
+
+      expect(element().dataset.protocolAutosaveConnected).toBeUndefined()
     })
   })
 })

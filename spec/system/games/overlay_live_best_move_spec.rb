@@ -1,7 +1,7 @@
 require "rails_helper"
 
-# The test cable adapter never reaches the browser, so the specs hand a broadcast payload
-# straight to the overlay controller, exactly as GameProtocolChannel would deliver it.
+# The page hears GameProtocolChannel for real, but the specs hand a broadcast payload straight to the overlay
+# controller, exactly as the channel would deliver it, to test each payload without the protocol change behind it.
 RSpec.describe "Game overlay live best move strip" do
   let_it_be(:roles) { %w[sheriff don mafia peace].map { |code| create(:role, code: code) } }
   let_it_be(:game) { create(:game) }
@@ -25,9 +25,7 @@ RSpec.describe "Game overlay live best move strip" do
   end
   before do
     visit overlay_game_path(game)
-    page.document.synchronize do
-      raise Capybara::ExpectationNotMet, "overlay controller is not connected" unless page.evaluate_script("!!#{controller_js}")
-    end
+    expect_controller_connected("#game-overlay[data-game-overlay-connected]")
     page.execute_script("arguments[0].forEach((payload) => #{controller_js}.handleUpdate(payload))", payloads)
   end
 

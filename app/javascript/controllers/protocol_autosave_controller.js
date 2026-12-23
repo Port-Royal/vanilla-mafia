@@ -1,5 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 
+// data-protocol-autosave-connected marks a protocol that can save: a click or a change made before it is set is lost.
 export default class extends Controller {
   static targets = ["status", "toggle"]
   static values = {
@@ -35,11 +36,13 @@ export default class extends Controller {
     }
     window.addEventListener("pagehide", this.pageLeft)
     document.addEventListener("visibilitychange", this.visibilityChanged)
+    this.element.dataset.protocolAutosaveConnected = "true"
   }
 
   // Requests in flight finish on their own: they are sent with keepalive, and a value waiting for one of them follows
   // it, as the page itself stays loaded when the controller disconnects.
   disconnect() {
+    delete this.element.dataset.protocolAutosaveConnected
     window.removeEventListener("pagehide", this.pageLeft)
     document.removeEventListener("visibilitychange", this.visibilityChanged)
     clearTimeout(this.savedTimer)

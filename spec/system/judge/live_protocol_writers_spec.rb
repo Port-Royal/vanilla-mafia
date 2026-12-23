@@ -52,7 +52,8 @@ RSpec.describe "Live protocol: one writer per game" do
 
   context "when the web leads and MafHost takes over" do
     before do
-      expect(page).to have_css("#lp-work")
+      # A take over broadcast before the subscription is confirmed is not heard by a page that writes.
+      expect_controller_connected("#live-protocol[data-live-protocol-subscribed] #lp-work")
       start_game.call
     end
 
@@ -104,6 +105,7 @@ RSpec.describe "Live protocol: one writer per game" do
     before do
       mafhost_claims(take_over: false)
       visit live_judge_protocol_path(game)
+      expect_controller_connected("#live-protocol[data-live-protocol-connected]")
     end
 
     it "shows who leads, follows the journal, and writes after a take over" do
@@ -167,12 +169,13 @@ RSpec.describe "Live protocol: one writer per game" do
 
   context "when the web reloads with unsent actions" do
     before do
-      expect(page).to have_css("#lp-work")
+      expect_controller_connected("#live-protocol[data-live-protocol-connected] #lp-work")
       start_game.call
       page.execute_script("window.fetch = () => Promise.reject(new TypeError('offline'))")
       press_keys("n", "5")
       expect(page).to have_css(".lp-status--bad")
       visit live_judge_protocol_path(game)
+      expect_controller_connected("#live-protocol[data-live-protocol-connected]")
     end
 
     it "resumes as the same writer and sends its queue" do

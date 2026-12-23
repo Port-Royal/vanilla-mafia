@@ -20,7 +20,7 @@ RSpec.describe "Live protocol console" do
   before do
     sign_in admin
     visit live_judge_protocol_path(game)
-    expect(page).to have_css("#lp-work")
+    expect_controller_connected("#live-protocol[data-live-protocol-connected] #lp-work")
   end
 
   it "plays a short game from the keyboard" do
@@ -72,6 +72,7 @@ RSpec.describe "Live protocol console" do
       press_keys([ :shift, "d" ])
       expect(page).to have_current_path(edit_judge_protocol_path(game))
       visit live_judge_protocol_path(game)
+      expect_controller_connected("#live-protocol[data-live-protocol-connected]")
       expect(page).to have_text(I18n.t("live_protocols.screen.finish.done"))
     end
 
@@ -179,6 +180,7 @@ RSpec.describe "Live protocol console" do
     press_keys([ :shift, "d" ])
     expect(page).to have_current_path(edit_judge_protocol_path(game))
     visit live_judge_protocol_path(game)
+    expect_controller_connected("#live-protocol[data-live-protocol-connected]")
     expect(page).to have_css("[data-role='don']")
     expect(page).to have_text(I18n.t("live_protocols.screen.finish.done"))
   end
@@ -191,6 +193,7 @@ RSpec.describe "Live protocol console" do
     press_keys([ :shift, "d" ])
     expect(page).to have_current_path(edit_judge_protocol_path(game))
     visit live_judge_protocol_path(game)
+    expect_controller_connected("#live-protocol[data-live-protocol-connected]")
     expect(page).to have_css(".lp-a .lp-sn--black", exact_text: "1")
     expect(page).to have_css(".lp-entry .lp-sn--red", exact_text: "5")
   end
@@ -221,6 +224,7 @@ RSpec.describe "Live protocol console" do
 
     it "shows it again after a reload" do
       visit live_judge_protocol_path(game)
+      expect_controller_connected("#live-protocol[data-live-protocol-connected]")
       expect(page).to have_css(".lp-entry", text: will_entry)
     end
   end
@@ -253,6 +257,7 @@ RSpec.describe "Live protocol console" do
       { 1 => "don", 2 => "sheriff", 3 => "mafia", 4 => "mafia" }.each { |seat, code| seats[seat - 1].update!(role_code: code) }
       seats[4..].each { |seat| seat.update!(role_code: "peace") }
       visit live_judge_protocol_path(game)
+      expect_controller_connected("#live-protocol[data-live-protocol-connected]")
     end
 
     it "keeps them after confirm and Ctrl+Z" do

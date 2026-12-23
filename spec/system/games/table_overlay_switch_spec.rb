@@ -12,7 +12,8 @@ RSpec.describe "Table overlay switching games" do
 
   before do
     visit table_overlay_path(number: 2)
-    expect(page).to have_css("#table-overlay[data-subscribed] #overlay-judge", text: "Первый")
+    expect_controller_connected("#table-overlay[data-subscribed]")
+    expect(page).to have_css("#overlay-judge", text: "Первый")
   end
 
   context "when the next game at the table starts" do

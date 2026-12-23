@@ -77,6 +77,8 @@ RSpec.describe "Game overlay name bar" do
   before do
     resize_to(*viewport_size)
     visit overlay_game_path(game)
+    # The controller fits the names in connect().
+    expect_controller_connected("#game-overlay[data-game-overlay-connected]")
   end
 
   after { page.driver.browser.execute_cdp("Emulation.clearDeviceMetricsOverride") }

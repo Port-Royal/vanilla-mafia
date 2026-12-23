@@ -20,6 +20,7 @@ RSpec.describe "Breakdown mafia acquaintance autosave" do
   before do
     sign_in admin
     visit edit_judge_breakdown_path(breakdown)
+    expect_controller_connected("form[data-autosave-form-connected] ##{field_id}")
     page.execute_script("window.typedField = document.getElementById(arguments[0])", field_id)
     find("##{field_id}").fill_in(with: "Стреляем 3, 7, 1")
   end

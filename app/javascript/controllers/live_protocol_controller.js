@@ -64,12 +64,30 @@ export default class extends Controller {
     if (!this.readOnly) this.queue.flush()
     this.subscription = createConsumer().subscriptions.create(
       { channel: "LiveProtocolChannel", game_id: this.gameIdValue },
-      // A (re)subscription hears nothing of what changed before it, so a page that only shows reads the journal again.
-      { connected: () => { if (this.readOnly) this.refresh() }, received: (data) => this.received(data) }
+      {
+        connected: () => this.subscribed(),
+        disconnected: () => this.unmarkSubscribed(),
+        received: (data) => this.received(data)
+      }
     )
+    // Marks a console that is drawn and answers the keys; data-live-protocol-subscribed follows once it also hears
+    // the channel: a broadcast made before that is not heard.
+    this.element.dataset.liveProtocolConnected = "true"
+  }
+
+  // A (re)subscription hears nothing of what changed before it, so a page that only shows reads the journal again.
+  subscribed() {
+    this.element.dataset.liveProtocolSubscribed = "true"
+    if (this.readOnly) this.refresh()
+  }
+
+  unmarkSubscribed() {
+    delete this.element.dataset.liveProtocolSubscribed
   }
 
   disconnect() {
+    delete this.element.dataset.liveProtocolConnected
+    this.unmarkSubscribed()
     this.subscription.unsubscribe()
     document.removeEventListener("keydown", this.onKeydown)
     document.removeEventListener("keyup", this.onKeyup)

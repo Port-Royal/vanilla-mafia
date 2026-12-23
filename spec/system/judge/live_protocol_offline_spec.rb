@@ -15,7 +15,7 @@ RSpec.describe "Live protocol send queue" do
   before do
     sign_in admin
     visit live_judge_protocol_path(game)
-    expect(page).to have_css("#lp-work")
+    expect_controller_connected("#live-protocol[data-live-protocol-connected] #lp-work")
     press_keys(:return)
     expect(page).to have_text(I18n.t("live_protocols.screen.roles.title"))
     press_keys("1", "3", "4", "2", :return)
@@ -32,6 +32,7 @@ RSpec.describe "Live protocol send queue" do
     expect(page).to have_css(".lp-chip", text: "5")
     expect(page).to have_css(".lp-status", exact_text: saved_text)
     visit live_judge_protocol_path(game)
+    expect_controller_connected("#live-protocol[data-live-protocol-connected]")
     expect(page).to have_css(".lp-chip", text: "5")
   end
 
@@ -56,6 +57,7 @@ RSpec.describe "Live protocol send queue" do
     press_keys("n", "5")
     expect(page).to have_css(".lp-status--bad")
     visit live_judge_protocol_path(game)
+    expect_controller_connected("#live-protocol[data-live-protocol-connected]")
     expect(page).to have_css(".lp-chip", count: 1, text: "5")
     expect(page).to have_css(".lp-status", exact_text: saved_text, wait: 10)
     expect(journal_kinds.call).to eq(%w[deal roles nominate])
