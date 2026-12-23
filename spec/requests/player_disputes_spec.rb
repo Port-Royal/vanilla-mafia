@@ -61,6 +61,19 @@ RSpec.describe PlayerDisputesController do
         expect(response.body).to include(I18n.t("player_disputes.new.files_disclaimer"))
       end
     end
+
+    context "when signed in and the player does not exist" do
+      let(:user) { create(:user) }
+
+      before do
+        sign_in user
+        get new_player_dispute_path(player_slug: "no-such-player")
+      end
+
+      it "returns not found" do
+        expect(response).to have_http_status(:not_found)
+      end
+    end
   end
 
   describe "POST /players/:player_id/dispute" do
@@ -72,18 +85,72 @@ RSpec.describe PlayerDisputesController do
       end
     end
 
+    context "when signed in and the player does not exist" do
+      let(:user) { create(:user) }
+      let(:request_dispute) do
+        post player_dispute_path(player_slug: "no-such-player"), params: { dispute: { evidence: "This is my profile" } }
+      end
+
+      before { sign_in user }
+
+      it "returns not found" do
+        request_dispute
+
+        expect(response).to have_http_status(:not_found)
+      end
+
+      it "files no dispute" do
+        expect { request_dispute }.not_to change(PlayerClaim, :count)
+      end
+    end
+
+    context "when the evidence is sent as a nested hash" do
+      let(:user) { create(:user) }
+      let(:owner) { create(:user, player: player) }
+      let(:request_dispute) do
+        post player_dispute_path(player), params: { dispute: { evidence: { text: "This is my profile" } } }
+      end
+
+      before do
+        owner
+        sign_in user
+      end
+
+      it "files no dispute" do
+        expect { request_dispute }.not_to change(PlayerClaim, :count)
+      end
+
+      it "treats the evidence as blank" do
+        request_dispute
+
+        assert_select ".vm-errors p", text: I18n.t("player_disputes.create.errors.evidence_blank")
+      end
+    end
+
     context "when player is claimed by another user and params are valid" do
       let(:user) { create(:user) }
       let(:owner) { create(:user, player: player) }
 
-      before { owner }
+      let(:request_dispute) do
+        post player_dispute_path(player), params: { dispute: { evidence: "This is my profile" } }
+      end
+
+      before do
+        owner
+        sign_in user
+      end
 
       it "redirects to the player page with a success notice" do
-        sign_in user
-        post player_dispute_path(player), params: { dispute: { evidence: "This is my profile" } }
+        request_dispute
 
         expect(response).to redirect_to(player_path(player))
         expect(flash[:notice]).to eq(I18n.t("player_disputes.create.pending"))
+      end
+
+      it "stores the entered evidence on the dispute claim" do
+        request_dispute
+
+        expect(PlayerClaim.last.evidence).to eq("This is my profile")
       end
     end
 
