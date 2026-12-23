@@ -53,8 +53,8 @@ RSpec.describe "Profile music panel", :youtube_oauth do
       )
     end
 
-    it "links to the MafHost help page" do
-      expect(panel.at_css("h2 + p a")["href"]).to eq(help_path(slug: "mafhost"))
+    it "links to the music sync help page" do
+      expect(panel.at_css("h2 + p a")["href"]).to eq(help_path(slug: "music-sync"))
     end
 
     it "offers to connect YouTube outside Turbo" do
@@ -74,8 +74,26 @@ RSpec.describe "Profile music panel", :youtube_oauth do
     end
   end
 
+  # The music sync help page goes with the music_sync toggle, not with the live protocol of the MafHost page.
   context "when the MafHost help page is off with the live protocol" do
     before { get edit_profile_path }
+
+    it "still links to the music sync help page" do
+      expect(panel.at_css("h2 + p a")).to have_attributes(text: "Как это работает")
+        .and(satisfy { |link| link["href"] == help_path(slug: "music-sync") })
+    end
+
+    it "links the token panel to no help page" do
+      expect(css_select("#api-tokens a[href='#{help_path(slug: "mafhost")}']")).to be_empty
+    end
+  end
+
+  context "when the music sync help page is not available" do
+    before do
+      allow(HelpController).to receive(:page_available?).and_call_original
+      allow(HelpController).to receive(:page_available?).with("music-sync").and_return(false)
+      get edit_profile_path
+    end
 
     it "keeps the explanation" do
       expect(panel.at_css("h2 + p").text.squish).to eq(
@@ -84,11 +102,7 @@ RSpec.describe "Profile music panel", :youtube_oauth do
     end
 
     it "links to no help page" do
-      expect(panel.css("a[href='#{help_path(slug: "mafhost")}']")).to be_empty
-    end
-
-    it "links the token panel to no help page either" do
-      expect(css_select("#api-tokens a[href='#{help_path(slug: "mafhost")}']")).to be_empty
+      expect(panel.css("a")).to be_empty
     end
   end
 
