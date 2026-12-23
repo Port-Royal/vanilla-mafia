@@ -735,7 +735,7 @@ RSpec.describe "Help pages" do
 
       it "describes who runs the game in a table" do
         expect(document.css("#help-body table.vm-table td.font-medium").map { |cell| cell.text.strip })
-          .to eq([ "Игру ведёт MafHost", "«Взять ведение»", "Телефон сел или потерян" ])
+          .to eq([ "Игру ведёт MafHost", "«Забрать игру»", "Телефон сел или потерян" ])
       end
 
       it "renders the closing paragraph" do

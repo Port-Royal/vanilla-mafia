@@ -364,6 +364,10 @@ describe("LiveProtocolController and the writer of the game", () => {
           expect([banner(), document.querySelector("#lp-work") !== null]).toEqual([null, true])
         })
 
+        it("closes the question", () => {
+          expect([document.querySelector("[role='dialog']"), controller.confirming, controller.taking]).toEqual([null, false, false])
+        })
+
         it("clears an old hint", () => {
           expect(document.querySelector(".lp-flash")).toBeNull()
         })
@@ -468,6 +472,10 @@ describe("LiveProtocolController and the writer of the game", () => {
         it("stays read-only", () => {
           expect(document.querySelector("#lp-work")).toBeNull()
         })
+
+        it("closes the question", () => {
+          expect(document.querySelector("[role='dialog']")).toBeNull()
+        })
       })
 
       describe("and confirming, with the channel's journal read still on its way when the answer comes", () => {
@@ -505,19 +513,154 @@ describe("LiveProtocolController and the writer of the game", () => {
         })
       })
 
-      describe("and the take over fails", () => {
+      describe("and confirming, while the answers are on their way", () => {
+        let answer
+        let read
+        const dialog = () => document.querySelector("[role='dialog']")
+        const confirm = () => document.querySelector("[data-writer='confirm']")
+
         beforeEach(async () => {
-          respond = () => Promise.reject(new TypeError("offline"))
+          answer = deferred()
+          read = deferred()
+          respond = (url) => {
+            if (url === "/writer") return answer.promise
+            if (url === "/journal") return read.promise
+            return new Promise(() => {})
+          }
           click("[data-writer='confirm']")
           await flushPromises()
         })
 
-        it("stays read-only and says so", () => {
-          expect([banner() !== null, document.querySelector(".lp-flash").textContent]).toEqual([true, "connection.offline"])
+        it("keeps the question open and busy", () => {
+          expect([dialog().getAttribute("aria-busy"), confirm().textContent, confirm().disabled]).toEqual(["true", "writer.taking_over", true])
         })
 
-        it("closes the question", () => {
-          expect(document.querySelector("[role='dialog']")).toBeNull()
+        it("moves the focus into the dialog", () => {
+          expect(document.activeElement).toBe(dialog())
+        })
+
+        it("sends the take over once on a second confirm", async () => {
+          controller.writerAction("confirm")
+          await flushPromises()
+
+          expect(sent("/writer")).toHaveLength(1)
+        })
+
+        it("keeps the question open on Escape", () => {
+          press("Escape")
+
+          expect([dialog().getAttribute("aria-busy"), controller.confirming]).toEqual(["true", true])
+        })
+
+        it("keeps the question open on cancel", () => {
+          controller.writerAction("cancel")
+
+          expect([dialog().getAttribute("aria-busy"), controller.taking]).toEqual(["true", true])
+        })
+
+        it("stays busy after the take over until the journal is read", async () => {
+          answer.resolve(new Response(JSON.stringify({ writer: me }), { status: 200 }))
+          await flushPromises()
+
+          expect([sent("/journal").length, dialog().getAttribute("aria-busy")]).toEqual([1, "true"])
+        })
+
+        it("stays busy when the journal changes meanwhile", async () => {
+          cable.callbacks.received({ scope: "journal" })
+          read.resolve(new Response(JSON.stringify({ players, events: deal, writer: mafhost }), { status: 200 }))
+          await flushPromises()
+
+          expect([controller.events, dialog().getAttribute("aria-busy"), document.activeElement]).toEqual([deal, "true", dialog()])
+        })
+
+        it("closes the question once the journal is read", async () => {
+          answer.resolve(new Response(JSON.stringify({ writer: me }), { status: 200 }))
+          await flushPromises()
+          read.resolve(new Response(JSON.stringify({ players, events: deal, writer: me }), { status: 200 }))
+          await flushPromises()
+
+          expect([dialog(), banner(), document.querySelector("#lp-work") !== null]).toEqual([null, null, true])
+        })
+      })
+
+      describe("and the take over fails", () => {
+        beforeEach(async () => {
+          respond = () => Promise.reject(new TypeError("offline"))
+          controller.hint = "old hint"
+          click("[data-writer='confirm']")
+          await flushPromises()
+        })
+
+        it("stays read-only and says so in the question", () => {
+          expect([banner() !== null, document.querySelector("[role='dialog'] [role='alert']").textContent]).toEqual([true, "writer.take_over_offline"])
+        })
+
+        it("is no longer busy and offers to try again with the focus on it", () => {
+          expect([document.querySelector("[role='dialog']").hasAttribute("aria-busy"), document.querySelector("[data-writer='confirm']").disabled, document.activeElement])
+            .toEqual([false, false, document.querySelector("[data-writer='confirm']")])
+        })
+
+        it("leaves the old hint alone", () => {
+          expect(document.querySelector(".lp-flash").textContent).toBe("old hint")
+        })
+
+        it("closes the question and forgets the failure on Escape", () => {
+          press("Escape")
+          click("[data-writer='take_over']")
+
+          expect([document.querySelectorAll("[role='dialog']").length, document.querySelector("[role='dialog'] [role='alert']")]).toEqual([1, null])
+        })
+
+        it("closes the question on cancel", () => {
+          click("[data-writer='cancel']")
+
+          expect([document.querySelector("[role='dialog']"), controller.takeOverError]).toEqual([null, null])
+        })
+
+        describe("and succeeds on the next try", () => {
+          beforeEach(async () => {
+            respond = (url) => {
+              if (url === "/writer") return json(200, { writer: me })
+              if (url === "/journal") return json(200, { players, events: deal, writer: me })
+              return new Promise(() => {})
+            }
+            click("[data-writer='confirm']")
+            await flushPromises()
+          })
+
+          it("writes without the question", () => {
+            expect([document.querySelector("[role='dialog']"), document.querySelector("#lp-work") !== null]).toEqual([null, true])
+          })
+        })
+      })
+
+      describe("and confirming again while the failure is shown", () => {
+        beforeEach(async () => {
+          respond = () => Promise.reject(new TypeError("offline"))
+          click("[data-writer='confirm']")
+          await flushPromises()
+          respond = () => new Promise(() => {})
+          click("[data-writer='confirm']")
+        })
+
+        it("hides the failure while busy", () => {
+          expect([document.querySelector("[role='alert']"), document.querySelector("[role='dialog']").getAttribute("aria-busy")]).toEqual([null, "true"])
+        })
+      })
+
+      describe("and the game is finished", () => {
+        beforeEach(async () => {
+          respond = () => json(409)
+          click("[data-writer='confirm']")
+          await flushPromises()
+        })
+
+        it("says so in the question and offers only to cancel, with the focus on it", () => {
+          expect([
+            document.querySelector("[role='dialog'] [role='alert']").textContent,
+            document.querySelector("[data-writer='confirm']"),
+            document.activeElement
+          ]).toEqual(["writer.take_over_finished", null, document.querySelector("[data-writer='cancel']")])
         })
       })
 
@@ -528,8 +671,272 @@ describe("LiveProtocolController and the writer of the game", () => {
           await flushPromises()
         })
 
-        it("stays read-only and says so", () => {
-          expect([banner() !== null, document.querySelector(".lp-flash").textContent]).toEqual([true, "connection.rejected"])
+        it("stays read-only and says so in the question", () => {
+          expect([banner() !== null, document.querySelector("[role='dialog'] [role='alert']").textContent]).toEqual([true, "writer.take_over_failed"])
+        })
+      })
+
+      describe("and the server fails", () => {
+        beforeEach(async () => {
+          respond = () => json(500)
+          click("[data-writer='confirm']")
+          await flushPromises()
+        })
+
+        it("says the server refused", () => {
+          expect(document.querySelector("[role='dialog'] [role='alert']").textContent).toBe("writer.take_over_failed")
+        })
+      })
+
+      describe("and the journal cannot be read after the take over", () => {
+        beforeEach(async () => {
+          respond = (url) => (url === "/writer" ? json(200, { writer: me }) : json(500))
+          click("[data-writer='confirm']")
+          await flushPromises()
+        })
+
+        it("says the protocol did not load and stays read-only", () => {
+          expect([document.querySelector("[role='dialog'] [role='alert']").textContent, document.querySelector("#lp-work")]).toEqual(["writer.take_over_unread", null])
+        })
+
+        it("offers to try again", () => {
+          expect(document.querySelector("[data-writer='confirm']").disabled).toBe(false)
+        })
+
+        describe("and the next try reads it", () => {
+          beforeEach(async () => {
+            respond = (url) => (url === "/writer" ? json(200, { writer: me }) : json(200, { players, events: deal, writer: me }))
+            click("[data-writer='confirm']")
+            await flushPromises()
+          })
+
+          it("takes over again and writes", () => {
+            expect([sent("/writer").length, sent("/journal").length, document.querySelector("[role='dialog']"), controller.events]).toEqual([2, 2, null, deal])
+          })
+        })
+      })
+
+      describe("and the journal read throws after the take over", () => {
+        beforeEach(async () => {
+          respond = (url) => (url === "/writer" ? json(200, { writer: me }) : Promise.reject(new TypeError("offline")))
+          click("[data-writer='confirm']")
+          await flushPromises()
+        })
+
+        it("says the protocol did not load", () => {
+          expect(document.querySelector("[role='dialog'] [role='alert']").textContent).toBe("writer.take_over_unread")
+        })
+      })
+
+      describe("and confirming, with a read for the channel overtaking the take over's own read", () => {
+        let own
+
+        beforeEach(async () => {
+          own = deferred()
+          const reads = [own, { promise: json(200, { players, events: deal, writer: mafhost }) }]
+          respond = (url) => (url === "/writer" ? json(200, { writer: me }) : reads.shift().promise)
+          click("[data-writer='confirm']")
+          await flushPromises()
+          cable.callbacks.received({ scope: "journal" })
+          await flushPromises()
+          own.resolve(new Response(JSON.stringify({ players, events, writer: me }), { status: 200 }))
+          await flushPromises()
+        })
+
+        it("keeps the newer journal, closes the question and tells of no failure", () => {
+          expect([controller.events, controller.takeOverError, document.querySelector("[role='dialog']"), banner() !== null]).toEqual([deal, null, null, true])
+        })
+      })
+
+      describe("and confirming, with the channel's news of the take over arriving after the answer, while its own read is out", () => {
+        let own
+        let newer
+        const dialog = () => document.querySelector("[role='dialog']")
+
+        beforeEach(async () => {
+          own = deferred()
+          newer = deferred()
+          const reads = [own, newer]
+          respond = (url) => (url === "/writer" ? json(200, { writer: me }) : reads.shift().promise)
+          click("[data-writer='confirm']")
+          await flushPromises()
+          cable.callbacks.received({ scope: "writer", writer: me })
+          own.resolve(new Response(JSON.stringify({ players, events, writer: me }), { status: 200 }))
+          await flushPromises()
+        })
+
+        it("stays busy until the newer read lands", () => {
+          expect([dialog().getAttribute("aria-busy"), document.querySelector("#lp-work")]).toEqual(["true", null])
+        })
+
+        it("writes once the newer read lands", async () => {
+          newer.resolve(new Response(JSON.stringify({ players, events: deal, writer: me }), { status: 200 }))
+          await flushPromises()
+
+          expect([dialog(), controller.events, document.querySelector("#lp-work") !== null]).toEqual([null, deal, true])
+        })
+
+        it("says the protocol did not load when the newer read fails", async () => {
+          newer.resolve(new Response("", { status: 500 }))
+          await flushPromises()
+
+          expect(dialog().querySelector(".lp-dialog-error").textContent).toBe("writer.take_over_unread")
+        })
+      })
+
+      describe("and confirming, with its own read failing while a newer read is out", () => {
+        let newer
+
+        beforeEach(async () => {
+          const own = deferred()
+          newer = deferred()
+          const reads = [own, newer]
+          respond = (url) => (url === "/writer" ? json(200, { writer: me }) : reads.shift().promise)
+          click("[data-writer='confirm']")
+          await flushPromises()
+          cable.callbacks.received({ scope: "journal" })
+          own.resolve(new Response("", { status: 500 }))
+          await flushPromises()
+        })
+
+        it("waits for the newer read instead of failing", () => {
+          expect([controller.takeOverError, document.querySelector("[role='dialog']").getAttribute("aria-busy")]).toEqual([null, "true"])
+        })
+
+        it("writes once the newer read lands", async () => {
+          newer.resolve(new Response(JSON.stringify({ players, events: deal, writer: me }), { status: 200 }))
+          await flushPromises()
+
+          expect([document.querySelector("[role='dialog']"), document.querySelector("#lp-work") !== null]).toEqual([null, true])
+        })
+      })
+
+      describe("and the page becomes the writer by the channel after a failure", () => {
+        beforeEach(async () => {
+          respond = (url) => (url === "/writer" ? json(200, { writer: me }) : json(500))
+          click("[data-writer='confirm']")
+          await flushPromises()
+          respond = (url) => (url === "/journal" ? json(200, { players, events: deal, writer: me }) : new Promise(() => {}))
+          cable.callbacks.received({ scope: "journal" })
+          await flushPromises()
+        })
+
+        it("forgets the question", () => {
+          expect([controller.confirming, controller.takeOverError, document.querySelector("#lp-work") !== null]).toEqual([false, null, true])
+        })
+
+        it("does not bring the question back when the game is lost again", async () => {
+          respond = (url) => (url === "/journal" ? json(200, { players, events: deal, writer: mafhost }) : new Promise(() => {}))
+          cable.callbacks.received({ scope: "writer", writer: mafhost })
+          await flushPromises()
+
+          expect([document.querySelector(".lp-writer--lost") !== null, document.querySelector("[role='dialog']")]).toEqual([true, null])
+        })
+      })
+
+      describe("and the page becomes the writer by the channel while the question is open", () => {
+        beforeEach(async () => {
+          const released = { ...mafhost, released_at: "2026-12-02T16:00:00.000Z" }
+          respond = (url) => (url === "/journal" ? json(200, { players, events, writer: released }) : new Promise(() => {}))
+          cable.callbacks.received({ scope: "writer", writer: released })
+          await flushPromises()
+        })
+
+        it("forgets the question", () => {
+          expect([controller.confirming, document.querySelector("#lp-work") !== null]).toEqual([false, true])
+        })
+      })
+
+      describe("and the journal changes while a failure is shown", () => {
+        beforeEach(async () => {
+          respond = () => Promise.reject(new TypeError("offline"))
+          click("[data-writer='confirm']")
+          await flushPromises()
+          document.querySelector("[data-writer='cancel']").focus()
+          respond = (url) => (url === "/journal" ? json(200, { players, events: deal, writer: mafhost }) : new Promise(() => {}))
+          cable.callbacks.received({ scope: "journal" })
+          await flushPromises()
+        })
+
+        it("keeps the focus where the judge put it", () => {
+          expect([controller.events, document.activeElement]).toEqual([deal, document.querySelector("[data-writer='cancel']")])
+        })
+
+        it("still shows the failure without announcing it again", () => {
+          const error = document.querySelector(".lp-dialog-error")
+
+          expect([error.textContent, error.hasAttribute("role")]).toEqual(["writer.take_over_offline", false])
+        })
+      })
+
+      describe("and the answers never come", () => {
+        const hang = (_url, options) => new Promise((_resolve, reject) => {
+          options.signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")))
+        })
+
+        beforeEach(() => {
+          vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+        })
+
+        afterEach(() => {
+          vi.useRealTimers()
+        })
+
+        it("waits up to 20 seconds for the take over", async () => {
+          respond = hang
+          click("[data-writer='confirm']")
+          await vi.advanceTimersByTimeAsync(19999)
+
+          expect(document.querySelector("[role='dialog']").getAttribute("aria-busy")).toBe("true")
+        })
+
+        it("gives up on the take over after 20 seconds and offers to try again", async () => {
+          respond = hang
+          click("[data-writer='confirm']")
+          await vi.advanceTimersByTimeAsync(20000)
+          await flushPromises()
+
+          expect([document.querySelector(".lp-dialog-error").textContent, document.querySelector("[data-writer='confirm']").disabled]).toEqual(["writer.take_over_offline", false])
+        })
+
+        it("gives up on the journal after 20 seconds in all", async () => {
+          respond = (url) => (url === "/writer" ? json(200, { writer: me }) : new Promise(() => {}))
+          click("[data-writer='confirm']")
+          await vi.advanceTimersByTimeAsync(20000)
+          await flushPromises()
+
+          expect(document.querySelector(".lp-dialog-error").textContent).toBe("writer.take_over_unread")
+        })
+
+        it("leaves no timer behind once the take over is done", async () => {
+          respond = (url) => (url === "/writer" ? json(200, { writer: me }) : json(200, { players, events: deal, writer: me }))
+          click("[data-writer='confirm']")
+          await flushPromises()
+
+          expect([document.querySelector("#lp-work") !== null, vi.getTimerCount()]).toEqual([true, 0])
+        })
+      })
+
+      describe("and confirming, with the channel's news of the take over arriving before a failed answer", () => {
+        let answer
+
+        beforeEach(async () => {
+          answer = deferred()
+          const claimed = { ...me, claimed_at: "2026-12-02T16:20:00.000Z" }
+          respond = (url) => {
+            if (url === "/writer") return answer.promise
+            if (url === "/journal") return json(200, { players, events: [], writer: claimed })
+            return new Promise(() => {})
+          }
+          click("[data-writer='confirm']")
+          cable.callbacks.received({ scope: "writer", writer: claimed })
+          await flushPromises()
+          answer.resolve(new Response("", { status: 500 }))
+          await flushPromises()
+        })
+
+        it("writes and forgets the question", () => {
+          expect([controller.confirming, controller.taking, controller.takeOverError, document.querySelector("#lp-work") !== null]).toEqual([false, false, null, true])
         })
       })
     })

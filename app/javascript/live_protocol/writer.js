@@ -54,12 +54,16 @@ export function writerName(writer, texts) {
   return writer.kind === "api_token" ? plain(texts.name_api, { device: writer.device }) : plain(texts.name_web, { user: writer.user })
 }
 
-function readOnlyBanner(writer, texts, options) {
+// The banner's button opens the dialog: off while a take over is on its way.
+const takeOverButton = (style, label, taking) =>
+  `<button type="button" class="vm-btn ${style}" data-writer="take_over"${taking ? " disabled" : ""}>${escapeHtml(label)}</button>`
+
+function readOnlyBanner(writer, texts, options, taking) {
   const values = { device: writer.device, user: writer.user, time: clock(writer.claimed_at, options) }
   const title = fill(writer.kind === "api_token" ? texts.read_only_api : texts.read_only_web, values)
   return `<div class="lp-writer" role="status">${PHONE_ICON}
     <div class="lp-writer-text"><span class="lp-writer-title">${title}</span><span class="lp-writer-hint">${escapeHtml(texts.read_only_hint)}</span></div>
-    <button type="button" class="vm-btn vm-btn--primary" data-writer="take_over">${escapeHtml(texts.take_over)}</button>
+    ${takeOverButton("vm-btn--primary", texts.take_over, taking)}
   </div>`
 }
 
@@ -68,26 +72,36 @@ function droppedText(count, texts, locale) {
   return fill(form, { count })
 }
 
-function lostBanner({ writer, dropped }, texts, options) {
+function lostBanner({ writer, dropped }, texts, options, taking) {
   const title = fill(texts.lost, { writer: writerName(writer, texts), time: clock(writer.claimed_at, options) })
   const hint = dropped > 0 ? `<span class="lp-writer-hint">${droppedText(dropped, texts, options.locale)}</span>` : ""
   return `<div class="lp-writer lp-writer--lost" role="alert"><span class="lp-writer-title">${title}</span>${hint}
-    <div><button type="button" class="vm-btn vm-btn--danger" data-writer="take_over">${escapeHtml(texts.take_back)}</button></div>
+    <div>${takeOverButton("vm-btn--danger", texts.take_back, taking)}</div>
   </div>`
 }
 
-function takeOverDialog(writer, texts) {
-  return `<div class="lp-dialog-backdrop"><div class="lp-dialog vm-panel vm-panel--raised" role="dialog" aria-modal="true" aria-labelledby="lp-dialog-title">
+// While the take over is on its way both buttons are off: the request cannot be called back. A disabled button
+// takes no focus, so the dialog itself does. A failure is told in the dialog; a finished game cannot be taken over
+// whatever the judge tries, so it offers only to close.
+function takeOverDialog(writer, texts, { taking, error, announce }) {
+  const busy = taking ? ' aria-busy="true"' : ""
+  const disabled = taking ? " disabled" : ""
+  const label = taking ? `<span class="vm-spinner" aria-hidden="true"></span>${escapeHtml(texts.taking_over)}` : escapeHtml(texts.take_over)
+  const confirm = error === "finished" ? "" : `<button type="button" class="vm-btn vm-btn--primary" data-writer="confirm"${disabled}${busy}>${label}</button>`
+  const alert = error ? `<div id="lp-dialog-error" class="lp-dialog-error"${announce ? ' role="alert"' : ""}>${escapeHtml(texts[`take_over_${error}`])}</div>` : ""
+  return `<div class="lp-dialog-backdrop"><div class="lp-dialog vm-panel vm-panel--raised" role="dialog" aria-modal="true" aria-labelledby="lp-dialog-title"${error ? ' aria-describedby="lp-dialog-error"' : ""}${busy} tabindex="-1">
     <h2 id="lp-dialog-title">${escapeHtml(texts.confirm_title)}</h2>
     <p>${fill(texts.confirm_text, { writer: writerName(writer, texts) })}</p>
-    <div class="lp-dialog-actions"><button type="button" class="vm-btn vm-btn--ghost" data-writer="cancel">${escapeHtml(texts.cancel)}</button><button type="button" class="vm-btn vm-btn--primary" data-writer="confirm">${escapeHtml(texts.take_over)}</button></div>
+    ${alert}<div class="lp-dialog-actions"><button type="button" class="vm-btn vm-btn--ghost" data-writer="cancel"${disabled}>${escapeHtml(texts.cancel)}</button>${confirm}</div>
   </div></div>`
 }
 
 // What the page shows above the console: nothing while it writes; who leads while it only shows; the alert
-// after another writer took the game from it; and the confirmation of a take over.
-export function writerHtml({ writer, readOnly, lost, confirming }, texts, options) {
+// after another writer took the game from it; and the confirmation of a take over, busy while it is on its way
+// (`taking`) and with the reason it failed (`error`: offline, finished, failed or unread), as an alert only when
+// `announce`: a screen reader would read the failure again on every rebuild.
+export function writerHtml({ writer, readOnly, lost, confirming, taking = false, error = null, announce = true }, texts, options) {
   if (!readOnly) return ""
-  const banner = lost ? lostBanner(lost, texts, options) : readOnlyBanner(writer, texts, options)
-  return banner + (confirming ? takeOverDialog(writer, texts) : "")
+  const banner = lost ? lostBanner(lost, texts, options, taking) : readOnlyBanner(writer, texts, options, taking)
+  return banner + (confirming ? takeOverDialog(writer, texts, { taking, error, announce }) : "")
 }

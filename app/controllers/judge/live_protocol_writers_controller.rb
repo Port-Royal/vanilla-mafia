@@ -1,5 +1,5 @@
 # The web live protocol claims a game for this browser: before its first write when the game's last writer was another
-# one (`take_over: false`, refused while someone leads), and with «Взять ведение» (`take_over: true`). A finished game
+# one (`take_over: false`, refused while someone leads), and with «Забрать игру» (`take_over: true`). A finished game
 # answers a bare 409, as a write does.
 class Judge::LiveProtocolWritersController < Judge::LiveProtocolBaseController
   before_action :require_writer_id!

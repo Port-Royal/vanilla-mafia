@@ -65,7 +65,7 @@ RSpec.describe "Live protocol: one writer per game" do
     it "switches to view only as soon as the channel says MafHost took over" do
       expect(mafhost_claims(take_over: true).first).to eq(200)
 
-      expect(page).to have_css(".lp-writer--lost[role='alert']", text: /Ведение перехватил MafHost «Pixel 8» в \d{1,2}:\d{2}/)
+      expect(page).to have_css(".lp-writer--lost[role='alert']", text: /Игру забрал MafHost «Pixel 8» в \d{1,2}:\d{2}/)
       expect(page).to have_no_css(".lp-writer--lost .lp-writer-hint")
       expect(page).to have_no_css("#lp-work")
     end
@@ -75,7 +75,7 @@ RSpec.describe "Live protocol: one writer per game" do
       expect(mafhost_claims(take_over: true).first).to eq(200)
 
       press_keys("n", "5")
-      expect(page).to have_css(".lp-writer--lost[role='alert']", text: /Ведение перехватил MafHost «Pixel 8» в \d{1,2}:\d{2}/, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+      expect(page).to have_css(".lp-writer--lost[role='alert']", text: /Игру забрал MafHost «Pixel 8» в \d{1,2}:\d{2}/, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
       expect(page).to have_css(".lp-writer--lost .lp-writer-hint", text: "1 действие не успело сохраниться и отброшено. Страница перешла в режим просмотра.")
       expect(page).to have_no_css("#lp-work")
       expect(page).to have_no_css(".lp-chip", text: "5")
@@ -128,7 +128,7 @@ RSpec.describe "Live protocol: one writer per game" do
       expect(mafhost_writes(note.call(2)).first).to eq(409)
     end
 
-    # The page's own answer to «Взять ведение» held back until the channel's news of the take over was handled
+    # The page's own answer to «Забрать игру» held back until the channel's news of the take over was handled
     # and the keys began a step (#1322): that late answer must not read the journal again and undo the step.
     it "keeps the keys pressed when the channel tells of the take over before its answer" do
       expect(mafhost_writes(note.call(1)).first).to eq(200)
@@ -156,6 +156,67 @@ RSpec.describe "Live protocol: one writer per game" do
       expect(page).to have_css(".lp-seat--speaking", text: "1")
       expect(page).to have_css(".lp-status", exact_text: saved_text, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
       expect(journal_kinds.call).to eq(%w[note deal roles])
+    end
+
+    it "shows the take over as busy until the server answers, then writes" do
+      # The request itself is held back, so the channel cannot tell of the take over before the page answers.
+      page.execute_script(<<~JS)
+        const fetch = window.fetch
+        window.fetch = (url, options = {}) => {
+          if (!String(url).endsWith("/writer")) return fetch(url, options)
+          return new Promise((resolve) => { window.releaseWriterRequest = () => resolve(fetch(url, options)) })
+        }
+      JS
+
+      click_button texts[:take_over]
+      within("[role='dialog']") { click_button texts[:take_over] }
+      expect(page).to have_css("[role='dialog'][aria-busy='true'] button[aria-busy='true']:disabled", exact_text: texts[:taking_over])
+      expect(page).to have_button(texts[:cancel], disabled: true)
+      press_keys(:escape)
+      expect(page).to have_css("[role='dialog'][aria-busy='true']")
+
+      page.execute_script("window.releaseWriterRequest()")
+      expect(page).to have_no_css("[role='dialog']", wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+      expect(page).to have_no_css(".lp-writer")
+      expect(page).to have_css("#lp-work")
+    end
+
+    it "keeps the question open and says why when the take over cannot reach the server" do
+      page.execute_script(<<~JS)
+        const fetch = window.fetch
+        window.fetch = (url, options = {}) => String(url).endsWith("/writer") ? Promise.reject(new TypeError("offline")) : fetch(url, options)
+      JS
+
+      click_button texts[:take_over]
+      within("[role='dialog']") { click_button texts[:take_over] }
+
+      within("[role='dialog']") do
+        expect(page).to have_css("[role='alert']", exact_text: texts[:take_over_offline])
+        expect(page).to have_button(texts[:take_over], disabled: false)
+        click_button texts[:cancel]
+      end
+      expect(page).to have_no_css("[role='dialog']")
+      expect(page).to have_css(".lp-writer[role='status']")
+      expect(game.reload.game_writer.api_token).to eq(token)
+    end
+
+    # The take over gets the server's bare 409 for a finished game (spec/requests/judge/live_protocol_writers_spec.rb)
+    # in the browser. Finishing the game for real would race the read the page makes once its channel subscribes: a
+    # finished game's journal names no writer, so that read turns the page into a writer and closes the question.
+    it "says the game is finished and offers only to cancel" do
+      page.execute_script(<<~JS)
+        const fetch = window.fetch
+        window.fetch = (url, options = {}) => String(url).endsWith("/writer") ? Promise.resolve(new Response("", { status: 409 })) : fetch(url, options)
+      JS
+
+      click_button texts[:take_over]
+      within("[role='dialog']") { click_button texts[:take_over] }
+
+      within("[role='dialog']") do
+        expect(page).to have_css("[role='alert']", exact_text: texts[:take_over_finished], wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+        expect(page).to have_no_button(texts[:take_over])
+        expect(page).to have_button(texts[:cancel])
+      end
     end
 
     it "keeps MafHost as the writer when the take over is cancelled" do

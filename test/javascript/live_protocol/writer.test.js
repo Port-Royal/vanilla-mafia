@@ -12,14 +12,19 @@ const texts = {
   read_only_api: "API %{device} (%{user}) с %{time}",
   read_only_web: "WEB %{user} с %{time}",
   read_only_hint: "только просмотр",
-  take_over: "Взять ведение",
-  take_back: "Взять ведение обратно",
-  confirm_title: "Взять ведение игры?",
+  take_over: "Забрать игру",
+  take_back: "Забрать игру обратно",
+  confirm_title: "Забрать игру?",
+  taking_over: "Забираю игру…",
+  take_over_offline: "нет связи <offline>",
+  take_over_finished: "игра завершена",
+  take_over_failed: "сервер не дал",
+  take_over_unread: "протокол не загрузился",
   confirm_text: "%{writer} перестанет записывать",
   cancel: "Отмена",
   name_api: "MafHost «%{device}»",
   name_web: "%{user}",
-  lost: "Перехватил %{writer} в %{time}",
+  lost: "Игру забрал %{writer} в %{time}",
   dropped_one: "%{count} действие",
   dropped_few: "%{count} действия",
   dropped_many: "%{count} действий",
@@ -155,7 +160,7 @@ describe("writerHtml", () => {
     })
 
     it("offers to take over", () => {
-      expect(page().querySelector("button.vm-btn.vm-btn--primary[data-writer='take_over']").textContent).toBe("Взять ведение")
+      expect(page().querySelector("button.vm-btn.vm-btn--primary[data-writer='take_over']").textContent).toBe("Забрать игру")
     })
 
     it("shows a phone", () => {
@@ -181,7 +186,7 @@ describe("writerHtml", () => {
     const dialog = () => html({ writer: mafhost, readOnly: true, lost: null, confirming: true }).querySelector(".lp-dialog-backdrop [role='dialog'][aria-modal='true']")
 
     it("asks", () => {
-      expect(dialog().querySelector("h2").textContent).toBe("Взять ведение игры?")
+      expect(dialog().querySelector("h2").textContent).toBe("Забрать игру?")
     })
 
     it("names who stops writing", () => {
@@ -194,7 +199,111 @@ describe("writerHtml", () => {
 
     it("offers to cancel and to confirm", () => {
       expect([...dialog().querySelectorAll("button")].map((button) => [button.className, button.dataset.writer, button.textContent]))
-        .toEqual([["vm-btn vm-btn--ghost", "cancel", "Отмена"], ["vm-btn vm-btn--primary", "confirm", "Взять ведение"]])
+        .toEqual([["vm-btn vm-btn--ghost", "cancel", "Отмена"], ["vm-btn vm-btn--primary", "confirm", "Забрать игру"]])
+    })
+  })
+
+  describe("while confirming the take over, before confirming", () => {
+    const page = () => html({ writer: mafhost, readOnly: true, lost: null, confirming: true })
+
+    it("is not busy", () => {
+      expect([page().querySelector("[role='dialog']").hasAttribute("aria-busy"), page().querySelectorAll("button:disabled").length]).toEqual([false, 0])
+    })
+
+    it("shows no error", () => {
+      expect([page().querySelector("[role='alert']"), page().querySelector("[role='dialog']").hasAttribute("aria-describedby")]).toEqual([null, false])
+    })
+
+    it("has no other attributes on the dialog and its buttons", () => {
+      const names = (element) => [...element.attributes].map((attribute) => attribute.name)
+
+      expect([names(page().querySelector("[role='dialog']")), ...[...page().querySelectorAll("[role='dialog'] button")].map(names)]).toEqual([
+        ["class", "role", "aria-modal", "aria-labelledby", "tabindex"], ["type", "class", "data-writer"], ["type", "class", "data-writer"]
+      ])
+    })
+
+    it("says nothing but the question and the buttons", () => {
+      expect(page().querySelector("[role='dialog']").textContent.replace(/\s+/g, " ").trim()).toBe("Забрать игру? MafHost «Pixel <8>» перестанет записывать ОтменаЗабрать игру")
+    })
+  })
+
+  describe("while taking over", () => {
+    const page = () => html({ writer: mafhost, readOnly: true, lost: null, confirming: true, taking: true })
+    const dialog = () => page().querySelector("[role='dialog']")
+    const confirm = () => dialog().querySelector("[data-writer='confirm']")
+
+    it("is busy", () => {
+      expect(dialog().getAttribute("aria-busy")).toBe("true")
+    })
+
+    it("can take the focus", () => {
+      expect(dialog().getAttribute("tabindex")).toBe("-1")
+    })
+
+    it("says it is taking over on the busy confirm button", () => {
+      expect([confirm().textContent, confirm().disabled, confirm().getAttribute("aria-busy")]).toEqual(["Забираю игру…", true, "true"])
+    })
+
+    it("shows a spinner hidden from screen readers", () => {
+      expect(confirm().querySelector(".vm-spinner").getAttribute("aria-hidden")).toBe("true")
+    })
+
+    it("disables cancel", () => {
+      expect(dialog().querySelector("[data-writer='cancel']").disabled).toBe(true)
+    })
+
+    it("disables the take over in the banner", () => {
+      expect(page().querySelector(".lp-writer [data-writer='take_over']").disabled).toBe(true)
+    })
+
+    it("shows no error", () => {
+      expect(dialog().querySelector("[role='alert']")).toBeNull()
+    })
+  })
+
+  describe("after a take over fails", () => {
+    const page = (error) => html({ writer: mafhost, readOnly: true, lost: null, confirming: true, taking: false, error })
+    const dialog = (error = "offline") => page(error).querySelector("[role='dialog']")
+
+    it("says why in an alert above the buttons", () => {
+      expect([...dialog().children].map((child) => child.className).slice(-2)).toEqual(["lp-dialog-error", "lp-dialog-actions"])
+    })
+
+    it("names the alert", () => {
+      expect([dialog().querySelector(".lp-dialog-error").getAttribute("role"), dialog().querySelector(".lp-dialog-error").id]).toEqual(["alert", "lp-dialog-error"])
+    })
+
+    it("is described by the alert", () => {
+      expect(dialog().getAttribute("aria-describedby")).toBe("lp-dialog-error")
+    })
+
+    it("shows the failure without announcing it again when told so", () => {
+      const error = html({ writer: mafhost, readOnly: true, lost: null, confirming: true, error: "offline", announce: false }).querySelector(".lp-dialog-error")
+
+      expect([[...error.attributes].map((attribute) => attribute.name), error.textContent]).toEqual([["id", "class"], "нет связи <offline>"])
+    })
+
+    it("escapes the text", () => {
+      expect(dialog().querySelector(".lp-dialog-error").innerHTML).toBe("нет связи &lt;offline&gt;")
+    })
+
+    it("has a text for each failure", () => {
+      expect(["finished", "failed", "unread"].map((error) => dialog(error).querySelector(".lp-dialog-error").textContent))
+        .toEqual(["игра завершена", "сервер не дал", "протокол не загрузился"])
+    })
+
+    it("is not busy and offers to try again", () => {
+      expect([dialog().hasAttribute("aria-busy"), [...dialog().querySelectorAll("button")].map((button) => [button.dataset.writer, button.disabled, button.textContent])])
+        .toEqual([false, [["cancel", false, "Отмена"], ["confirm", false, "Забрать игру"]]])
+    })
+
+    it("offers only to cancel once the game is finished", () => {
+      expect([[...dialog("finished").querySelectorAll("button")].map((button) => button.dataset.writer), dialog("finished").querySelector(".lp-dialog-actions").textContent])
+        .toEqual([["cancel"], "Отмена"])
+    })
+
+    it("keeps the take over in the banner enabled", () => {
+      expect(page("offline").querySelector(".lp-writer [data-writer='take_over']").disabled).toBe(false)
     })
   })
 
@@ -202,7 +311,7 @@ describe("writerHtml", () => {
     const page = () => html({ writer: mafhost, readOnly: true, lost: { writer: mafhost, dropped: 2 }, confirming: false })
 
     it("alerts who took over and when", () => {
-      expect(page().querySelector(".lp-writer.lp-writer--lost[role='alert'] .lp-writer-title").textContent).toBe("Перехватил MafHost «Pixel <8>» в 18:00")
+      expect(page().querySelector(".lp-writer.lp-writer--lost[role='alert'] .lp-writer-title").textContent).toBe("Игру забрал MafHost «Pixel <8>» в 18:00")
     })
 
     it("says how many actions are dropped", () => {
@@ -210,7 +319,11 @@ describe("writerHtml", () => {
     })
 
     it("offers to take it back", () => {
-      expect(page().querySelector("button.vm-btn.vm-btn--danger[data-writer='take_over']").textContent).toBe("Взять ведение обратно")
+      expect(page().querySelector("button.vm-btn.vm-btn--danger[data-writer='take_over']").textContent).toBe("Забрать игру обратно")
+    })
+
+    it("disables taking it back while taking over", () => {
+      expect(html({ writer: mafhost, readOnly: true, lost: { writer: mafhost, dropped: 2 }, confirming: true, taking: true }).querySelector(".lp-writer--lost [data-writer='take_over']").disabled).toBe(true)
     })
 
     it("shows no read-only banner besides", () => {
@@ -225,7 +338,7 @@ describe("writerHtml", () => {
 
     it("says only who took the game and offers it back", () => {
       expect(html({ writer: mafhost, readOnly: true, lost: { writer: mafhost, dropped: 0 }, confirming: false }).textContent.replace(/\s+/g, " ").trim())
-        .toBe("Перехватил MafHost «Pixel <8>» в 18:00 Взять ведение обратно")
+        .toBe("Игру забрал MafHost «Pixel <8>» в 18:00 Забрать игру обратно")
     })
   })
 
