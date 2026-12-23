@@ -4,18 +4,19 @@
 <section id="music" class="vm-panel mt-6 space-y-4 p-6" aria-labelledby="music-title">
   <div class="space-y-1">
     <h2 id="music-title" class="text-sm font-semibold text-ink"><%= t("music.panel.title") %></h2>
-    <% case panel.state %>
-    <% when :disconnected %>
+    <% hint = case panel.state
+              when :disconnected then t("music.panel.hint_disconnected")
+              when :pick then t("music.panel.hint_pick")
+              when :followed then t("music.panel.hint_followed")
+              end %>
+    <% help = help_page_available?("music-sync") %>
+    <% if hint || help %>
       <p class="text-xs text-ink-muted">
-        <%= t("music.panel.hint_disconnected") %>
-        <% if help_page_available?("music-sync") %>
+        <%= hint %>
+        <% if help %>
           <%= link_to t("music.panel.help_link"), help_path(slug: "music-sync"), class: "vm-link" %>
         <% end %>
       </p>
-    <% when :pick %>
-      <p class="text-xs text-ink-muted"><%= t("music.panel.hint_pick") %></p>
-    <% when :followed %>
-      <p class="text-xs text-ink-muted"><%= t("music.panel.hint_followed") %></p>
     <% end %>
   </div>
 

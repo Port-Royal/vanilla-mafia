@@ -747,6 +747,7 @@ RSpec.describe "Help pages" do
       let(:table_rows) do
         document.css("#help-body table.vm-table").map { |table| table.css("td.font-medium").map { |cell| cell.text.strip } }
       end
+      let(:notification_rows) { document.css("#notifications-rows tbody tr").map { |row| row.css("td").map { |cell| cell.text.strip } } }
 
       before do
         toggle("music_sync")
@@ -762,18 +763,18 @@ RSpec.describe "Help pages" do
           .to start_with("Сайт следит за одним вашим плейлистом в YouTube и сообщает MafHost, какие треки в нём появились и какие пропали.")
       end
 
-      it "renders the six numbered sections in order" do
+      it "renders the seven numbered sections in order" do
         expect(section_headings.map { |heading| heading.text.strip })
           .to eq([ "1. Подключите YouTube", "2. Выберите плейлист", "3. Подключите MafHost", "4. Что делает MafHost",
-                   "5. Что показывает панель", "6. Отключение" ])
+                   "5. Уведомления", "6. Что показывает панель", "7. Отключение" ])
       end
 
       it "anchors the sections by their key" do
-        expect(section_headings.map { |heading| heading["id"] }).to eq(%w[connect playlist mafhost sync states disconnect])
+        expect(section_headings.map { |heading| heading["id"] }).to eq(%w[connect playlist mafhost sync notifications states disconnect])
       end
 
       it "lists the sections in the contents" do
-        expect(contents_links.map { |link| link["href"] }).to eq(%w[#connect #playlist #mafhost #sync #states #disconnect])
+        expect(contents_links.map { |link| link["href"] }).to eq(%w[#connect #playlist #mafhost #sync #notifications #states #disconnect])
       end
 
       it "links to the music panel and the API tokens of the profile" do
@@ -785,11 +786,41 @@ RSpec.describe "Help pages" do
         expect(document.css("#help-body ol").map { |list| list.css("li").size }).to eq([ 3, 2 ])
       end
 
-      it "describes what MafHost does with each change and every panel state in tables" do
+      it "describes what MafHost does with each change, every notification and every panel state in tables" do
         expect(table_rows).to eq([
           [ "Трек добавлен в плейлист", "Трек убран из плейлиста", "Трек удалён в MafHost" ],
+          [ "В плейлисте появились или пропали треки", "Треки ждут загрузки", "Нужно переподключить YouTube",
+            "Плейлист не обновляется сутки", "Трек не удалось убрать из плейлиста" ],
           [ "YouTube не подключён", "Плейлист не выбран", "Плейлист выбран", "Не удалось прочитать плейлист", "Нужно переподключить" ]
         ])
+      end
+
+      it "says MafHost registers for pushes that carry only counts" do
+        expect(document.at_css("h2#notifications + p").text).to eq(
+          "MafHost регистрируется на сайте для push-уведомлений, и сайт сам сообщает ему, что произошло. " \
+          "В push-уведомлении только числа, без названий треков: подробности MafHost забирает по API."
+        )
+      end
+
+      it "says when each notification comes, with the daily reminder of tracks to download" do
+        expect(notification_rows).to eq([
+          [ "В плейлисте появились или пропали треки", "После проверки, которая нашла изменения: сколько треков добавлено и сколько убрано." ],
+          [ "Треки ждут загрузки",
+            "Раз в день: сколько треков плейлиста ещё нет в библиотеке MafHost. Приходит, только если MafHost уже сообщил сайту, " \
+            "какие треки у него есть, и каждому подключённому MafHost отдельно." ],
+          [ "Нужно переподключить YouTube", "Один раз, когда Google перестаёт принимать доступ сайта." ],
+          [ "Плейлист не обновляется сутки", "Один раз, если плейлист не удаётся прочитать сутки." ],
+          [ "Трек не удалось убрать из плейлиста", "Только в Telegram, с названием трека: удалите его в YouTube вручную." ]
+        ])
+      end
+
+      it "explains the Telegram fallback and that the bot has to be started" do
+        expect(document.at_css("#notifications-rows + [data-part='telegram']").text.squish).to eq(
+          "Если push-уведомление не дошло ни до одного MafHost — MafHost не подключён, push в нём не включён или не прошёл, — " \
+          "сайт пишет вам в Telegram от бота клуба. Push, который не прошёл из-за сбоя, сайт пробует отправить ещё через 1 и 5 минут " \
+          "и только потом пишет в Telegram. Сообщение дойдёт, если администратор связал ваш Telegram-аккаунт с вашим профилем " \
+          "на сайте и вы начали диалог с ботом (кнопка «Запустить» или Start). Иначе сайт написать вам не сможет."
+        )
       end
 
       it "asks for the YouTube video id in the downloaded file name" do
