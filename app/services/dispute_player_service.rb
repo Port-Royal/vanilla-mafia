@@ -35,9 +35,7 @@ class DisputePlayerService
   end
 
   def create_dispute
-    claim = nil
-
-    ActiveRecord::Base.transaction do
+    claim = ActiveRecord::Base.transaction do
       @user.lock!
       @player.lock!
 
@@ -45,7 +43,7 @@ class DisputePlayerService
       return Result.new(success: false, claim: nil, error: :player_not_claimed) unless @player.claimed?
       return Result.new(success: false, claim: nil, error: :already_pending) if @user.pending_dispute?
 
-      claim = PlayerClaim.create!(
+      PlayerClaim.create!(
         user: @user,
         player: @player,
         status: "pending",
@@ -70,7 +68,6 @@ class DisputePlayerService
 
       return :already_has_player if @user.claimed_player?
       return :player_not_claimed unless @player.claimed?
-      return :dispute_already_exists if dispute_exists?
 
       :dispute_already_exists
     end
