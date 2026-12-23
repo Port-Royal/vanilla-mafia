@@ -200,8 +200,14 @@ RSpec.describe "Live protocol: one writer per game" do
       expect(game.reload.game_writer.api_token).to eq(token)
     end
 
+    # The take over gets the server's bare 409 for a finished game (spec/requests/judge/live_protocol_writers_spec.rb)
+    # in the browser. Finishing the game for real would race the read the page makes once its channel subscribes: a
+    # finished game's journal names no writer, so that read turns the page into a writer and closes the question.
     it "says the game is finished and offers only to cancel" do
-      game.update_columns(result: "draw")
+      page.execute_script(<<~JS)
+        const fetch = window.fetch
+        window.fetch = (url, options = {}) => String(url).endsWith("/writer") ? Promise.resolve(new Response("", { status: 409 })) : fetch(url, options)
+      JS
 
       click_button texts[:take_over]
       within("[role='dialog']") { click_button texts[:take_over] }
