@@ -24,7 +24,7 @@ RSpec.describe "Live protocol: one writer per game" do
       expect(page).to have_text(I18n.t("live_protocols.screen.roles.title"))
       press_keys("1", "3", "4", "2", :return)
       expect(page).to have_css(".lp-seat--speaking", text: "1")
-      expect(page).to have_css(".lp-status", exact_text: saved_text)
+      expect(page).to have_css(".lp-status", exact_text: saved_text, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
     end
   end
 
@@ -75,7 +75,7 @@ RSpec.describe "Live protocol: one writer per game" do
       expect(mafhost_claims(take_over: true).first).to eq(200)
 
       press_keys("n", "5")
-      expect(page).to have_css(".lp-writer--lost[role='alert']", text: /Ведение перехватил MafHost «Pixel 8» в \d{1,2}:\d{2}/)
+      expect(page).to have_css(".lp-writer--lost[role='alert']", text: /Ведение перехватил MafHost «Pixel 8» в \d{1,2}:\d{2}/, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
       expect(page).to have_css(".lp-writer--lost .lp-writer-hint", text: "1 действие не успело сохраниться и отброшено. Страница перешла в режим просмотра.")
       expect(page).to have_no_css("#lp-work")
       expect(page).to have_no_css(".lp-chip", text: "5")
@@ -88,7 +88,7 @@ RSpec.describe "Live protocol: one writer per game" do
         expect(page).to have_text("MafHost «Pixel 8» перестанет записывать протокол этой игры.")
         click_button texts[:take_over]
       end
-      expect(page).to have_no_css(".lp-writer")
+      expect(page).to have_no_css(".lp-writer", wait: StimulusHelpers::SERVER_ANSWER_WAIT)
       expect(page).to have_css("#lp-work")
       expect(page).to have_css(".lp-log", text: "Заметка 1")
 
@@ -96,7 +96,7 @@ RSpec.describe "Live protocol: one writer per game" do
 
       press_keys("n", "5")
       expect(page).to have_css(".lp-chip", text: "5")
-      expect(page).to have_css(".lp-status", exact_text: saved_text)
+      expect(page).to have_css(".lp-status", exact_text: saved_text, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
       expect(journal_kinds.call).to eq(%w[deal roles note nominate])
     end
   end
@@ -117,11 +117,11 @@ RSpec.describe "Live protocol: one writer per game" do
       expect(journal_kinds.call).to eq([])
 
       expect(mafhost_writes(note.call(1)).first).to eq(200)
-      expect(page).to have_css(".lp-log", text: "Заметка 1")
+      expect(page).to have_css(".lp-log", text: "Заметка 1", wait: StimulusHelpers::SERVER_ANSWER_WAIT)
 
       click_button texts[:take_over]
       within("[role='dialog']") { click_button texts[:take_over] }
-      expect(page).to have_no_css(".lp-writer")
+      expect(page).to have_no_css(".lp-writer", wait: StimulusHelpers::SERVER_ANSWER_WAIT)
 
       start_game.call
       expect(journal_kinds.call).to eq(%w[note deal roles])
@@ -132,7 +132,7 @@ RSpec.describe "Live protocol: one writer per game" do
     # and the keys began a step (#1322): that late answer must not read the journal again and undo the step.
     it "keeps the keys pressed when the channel tells of the take over before its answer" do
       expect(mafhost_writes(note.call(1)).first).to eq(200)
-      expect(page).to have_css(".lp-log", text: "Заметка 1")
+      expect(page).to have_css(".lp-log", text: "Заметка 1", wait: StimulusHelpers::SERVER_ANSWER_WAIT)
       page.execute_script(<<~JS)
         const fetch = window.fetch
         window.fetch = (url, options = {}) => {
@@ -145,16 +145,16 @@ RSpec.describe "Live protocol: one writer per game" do
 
       click_button texts[:take_over]
       within("[role='dialog']") { click_button texts[:take_over] }
-      expect(page).to have_css("#lp-work")
+      expect(page).to have_css("#lp-work", wait: StimulusHelpers::SERVER_ANSWER_WAIT)
       press_keys(:return)
       expect(page).to have_text(I18n.t("live_protocols.screen.roles.title"))
       press_keys("1")
-      expect(page).to have_css("body[data-writer-answered]")
+      expect(page).to have_css("body[data-writer-answered]", wait: StimulusHelpers::SERVER_ANSWER_WAIT)
       page.execute_script("window.releaseWriterAnswer()")
 
       press_keys("3", "4", "2", :return)
       expect(page).to have_css(".lp-seat--speaking", text: "1")
-      expect(page).to have_css(".lp-status", exact_text: saved_text)
+      expect(page).to have_css(".lp-status", exact_text: saved_text, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
       expect(journal_kinds.call).to eq(%w[note deal roles])
     end
 
@@ -179,7 +179,7 @@ RSpec.describe "Live protocol: one writer per game" do
     end
 
     it "resumes as the same writer and sends its queue" do
-      expect(page).to have_css(".lp-status", exact_text: saved_text, wait: 10)
+      expect(page).to have_css(".lp-status", exact_text: saved_text, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
       expect(journal_kinds.call).to eq(%w[deal roles nominate])
       expect(page).to have_no_css(".lp-writer")
       expect(game.reload.game_writer.web_id).to eq(page.evaluate_script("localStorage.getItem('live_protocol_writer_#{game.id}')"))

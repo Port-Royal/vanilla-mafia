@@ -20,7 +20,7 @@ RSpec.describe "Live protocol send queue" do
     expect(page).to have_text(I18n.t("live_protocols.screen.roles.title"))
     press_keys("1", "3", "4", "2", :return)
     expect(page).to have_css(".lp-seat--speaking", text: "1")
-    expect(page).to have_css(".lp-status", exact_text: saved_text)
+    expect(page).to have_css(".lp-status", exact_text: saved_text, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
   end
 
   it "writes the journal and the roles to the server" do
@@ -30,7 +30,7 @@ RSpec.describe "Live protocol send queue" do
   it "comes back to the same stage after a reload" do
     press_keys("n", "5")
     expect(page).to have_css(".lp-chip", text: "5")
-    expect(page).to have_css(".lp-status", exact_text: saved_text)
+    expect(page).to have_css(".lp-status", exact_text: saved_text, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
     visit live_judge_protocol_path(game)
     expect_controller_connected("#live-protocol[data-live-protocol-connected]")
     expect(page).to have_css(".lp-chip", text: "5")
@@ -39,7 +39,7 @@ RSpec.describe "Live protocol send queue" do
   it "keeps the order of quick actions on the server" do
     press_keys("n", "5", :space, "n", "6", :space, "n", "7")
     expect(page).to have_css(".lp-chip", count: 3)
-    expect(page).to have_css(".lp-status", exact_text: saved_text)
+    expect(page).to have_css(".lp-status", exact_text: saved_text, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
     expect(game.game_protocol_events.order(:position).where(kind: "nominate").map { |event| event.target_seats.first }).to eq([ 5, 6, 7 ])
   end
 
@@ -48,7 +48,7 @@ RSpec.describe "Live protocol send queue" do
     press_keys("n", "5")
     expect(page).to have_css(".lp-status--bad", text: I18n.t("live_protocols.screen.connection.offline"))
     restore_connection.call
-    expect(page).to have_css(".lp-status", exact_text: saved_text, wait: 10)
+    expect(page).to have_css(".lp-status", exact_text: saved_text, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
     expect(journal_kinds.call).to eq(%w[deal roles nominate])
   end
 
@@ -59,7 +59,7 @@ RSpec.describe "Live protocol send queue" do
     visit live_judge_protocol_path(game)
     expect_controller_connected("#live-protocol[data-live-protocol-connected]")
     expect(page).to have_css(".lp-chip", count: 1, text: "5")
-    expect(page).to have_css(".lp-status", exact_text: saved_text, wait: 10)
+    expect(page).to have_css(".lp-status", exact_text: saved_text, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
     expect(journal_kinds.call).to eq(%w[deal roles nominate])
   end
 
@@ -70,7 +70,7 @@ RSpec.describe "Live protocol send queue" do
     press_keys([ :control, "z" ])
     expect(page).to have_css(".lp-seat--speaking", text: "1")
     restore_connection.call
-    expect(page).to have_css(".lp-status", exact_text: saved_text, wait: 10)
+    expect(page).to have_css(".lp-status", exact_text: saved_text, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
     expect(journal_kinds.call).to eq(%w[deal roles nominate])
   end
 
@@ -79,7 +79,7 @@ RSpec.describe "Live protocol send queue" do
     expect(page).to have_text(I18n.t("live_protocols.screen.roles.title"))
     press_keys([ :control, "z" ])
     expect(page).to have_text(I18n.t("live_protocols.screen.deal.title"))
-    expect(page).to have_css(".lp-status", exact_text: saved_text)
+    expect(page).to have_css(".lp-status", exact_text: saved_text, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
     expect([ journal_kinds.call, seats.first.reload.role_code ]).to eq([ [], nil ])
   end
 
