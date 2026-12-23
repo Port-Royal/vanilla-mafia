@@ -92,11 +92,14 @@ class AutosaveGameProtocolService
     Result.new(success: true, errors: [])
   end
 
+  # A player created by name is rolled back when the seat fails, so no seatless player is left behind.
   def upsert_participation(player_name)
-    player = Player.find_or_create_by!(name: player_name)
     participation = @game.game_participations.find_or_initialize_by(seat: @seat)
-    participation.player = player
-    if participation.save
+    saved = ActiveRecord::Base.transaction do
+      participation.player = Player.find_or_create_by!(name: player_name)
+      participation.save || raise(ActiveRecord::Rollback)
+    end
+    if saved
       Result.new(success: true, errors: [])
     else
       Result.new(success: false, errors: participation.errors.full_messages)
