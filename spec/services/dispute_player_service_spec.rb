@@ -106,6 +106,40 @@ RSpec.describe DisputePlayerService do
       end
     end
 
+    context "with a selfie of a type that is not accepted" do
+      let(:selfie) { fixture_file_upload(Rails.root.join("spec/fixtures/files/document.pdf"), "application/pdf") }
+
+      it_behaves_like "a rejected dispute", :invalid_selfie
+    end
+
+    context "with a document of a type that is not accepted" do
+      let(:documents) do
+        [
+          fixture_file_upload(Rails.root.join("spec/fixtures/files/document.pdf"), "application/pdf"),
+          fixture_file_upload(Rails.root.join("spec/fixtures/files/notes.txt"), "text/plain")
+        ]
+      end
+
+      it_behaves_like "a rejected dispute", :invalid_documents
+    end
+
+    context "with more documents than allowed" do
+      let(:documents) do
+        Array.new(PlayerClaim::MAX_DOCUMENTS + 1) do
+          fixture_file_upload(Rails.root.join("spec/fixtures/files/document.pdf"), "application/pdf")
+        end
+      end
+
+      it_behaves_like "a rejected dispute", :invalid_documents
+    end
+
+    context "with an invalid selfie and invalid documents" do
+      let(:selfie) { fixture_file_upload(Rails.root.join("spec/fixtures/files/document.pdf"), "application/pdf") }
+      let(:documents) { [ fixture_file_upload(Rails.root.join("spec/fixtures/files/notes.txt"), "text/plain") ] }
+
+      it_behaves_like "a rejected dispute", :invalid_selfie
+    end
+
     context "when called without attachments" do
       subject(:result) { described_class.call(user: user, player: player, evidence: evidence) }
 
@@ -244,7 +278,7 @@ RSpec.describe DisputePlayerService do
     context "when the insert is invalid" do
       let(:lock_calls) { Hash.new(0) }
 
-      before { allow(PlayerClaim).to receive(:create!).and_raise(ActiveRecord::RecordInvalid) }
+      before { allow(PlayerClaim).to receive(:create!).and_raise(ActiveRecord::RecordInvalid.new(PlayerClaim.new)) }
 
       it_behaves_like "a rejected dispute", :dispute_already_exists
 

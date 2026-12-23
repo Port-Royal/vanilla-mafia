@@ -1329,6 +1329,8 @@ en:
         player_not_claimed: "This profile is not claimed by anyone."
         already_pending: "You already have a pending dispute."
         dispute_already_exists: "A dispute for this player already exists."
+        invalid_selfie: "The selfie must be a JPEG, PNG or WebP image of up to 10 MB."
+        invalid_documents: "You can attach up to 5 documents in JPEG, PNG, WebP or PDF format, up to 10 MB each."
   players:
     show:
       awards: "Awards"

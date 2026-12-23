@@ -23,8 +23,8 @@ class DisputePlayerService
     create_dispute
   rescue ActiveRecord::RecordNotUnique
     Result.new(success: false, claim: nil, error: :dispute_already_exists)
-  rescue ActiveRecord::RecordInvalid
-    error = error_from_current_state
+  rescue ActiveRecord::RecordInvalid => e
+    error = attachment_error(e.record) || error_from_current_state
     Result.new(success: false, claim: nil, error: error)
   end
 
@@ -49,16 +49,21 @@ class DisputePlayerService
         status: "pending",
         dispute: true,
         disputed_user: @player.user,
-        evidence: @evidence
+        evidence: @evidence,
+        selfie: @selfie,
+        documents: @documents
       )
     end
-
-    claim.selfie.attach(@selfie) if @selfie
-    claim.documents.attach(@documents) if @documents.present?
 
     DisputeMailer.dispute_filed(claim).deliver_later
 
     Result.new(success: true, claim: claim, error: nil)
+  end
+
+  def attachment_error(claim)
+    return :invalid_selfie if claim.errors.include?(:selfie)
+
+    :invalid_documents if claim.errors.include?(:documents)
   end
 
   def error_from_current_state
