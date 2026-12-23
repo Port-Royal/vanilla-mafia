@@ -11,7 +11,9 @@
 <% if @error_message %>
   <div class="vm-errors mb-4 max-w-lg" role="alert">
     <p><%= @error_message %></p>
-    <p><%= t(".choose_files_again") %></p>
+    <% if @ask_to_reattach_files %>
+      <p><%= t(".choose_files_again") %></p>
+    <% end %>
   </div>
 <% end %>
 

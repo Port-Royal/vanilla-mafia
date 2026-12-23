@@ -3,6 +3,10 @@ require "rails_helper"
 RSpec.describe PlayerDisputesController do
   let_it_be(:player) { create(:player) }
 
+  describe "RESUBMITTABLE_ERRORS" do
+    it { expect(described_class::RESUBMITTABLE_ERRORS).to be_frozen }
+  end
+
   describe "GET /players/:player_id/dispute/new" do
     context "when not signed in" do
       before { get new_player_dispute_path(player) }
@@ -216,6 +220,10 @@ RSpec.describe PlayerDisputesController do
         assert_select ".vm-errors p", text: I18n.t("player_disputes.create.errors.already_has_player")
       end
 
+      it "does not ask to choose the files again" do
+        assert_select ".vm-errors", text: /#{Regexp.escape(I18n.t("player_disputes.new.choose_files_again"))}/, count: 0
+      end
+
       it "keeps the entered evidence" do
         assert_select "textarea[name='dispute[evidence]']", text: "This is my profile"
       end
@@ -236,6 +244,10 @@ RSpec.describe PlayerDisputesController do
 
       it "shows the error above the form" do
         assert_select ".vm-errors p", text: I18n.t("player_disputes.create.errors.player_not_claimed")
+      end
+
+      it "does not ask to choose the files again" do
+        assert_select ".vm-errors", text: /#{Regexp.escape(I18n.t("player_disputes.new.choose_files_again"))}/, count: 0
       end
 
       it "renders the form for the disputed player" do
@@ -261,6 +273,10 @@ RSpec.describe PlayerDisputesController do
       it "shows the blank evidence error" do
         assert_select ".vm-errors p", text: I18n.t("player_disputes.create.errors.evidence_blank")
       end
+
+      it "asks to choose the files again" do
+        assert_select ".vm-errors", text: /#{Regexp.escape(I18n.t("player_disputes.new.choose_files_again"))}/
+      end
     end
 
     context "when evidence is blank" do
@@ -279,6 +295,78 @@ RSpec.describe PlayerDisputesController do
 
       it "shows the error above the form" do
         assert_select ".vm-errors p", text: I18n.t("player_disputes.create.errors.evidence_blank")
+      end
+
+      it "asks to choose the files again" do
+        assert_select ".vm-errors", text: /#{Regexp.escape(I18n.t("player_disputes.new.choose_files_again"))}/
+      end
+    end
+
+    context "when user already has a pending dispute" do
+      let(:user) { create(:user) }
+      let(:owner) { create(:user, player: player) }
+      let(:other_player) { create(:player) }
+      let(:other_owner) { create(:user, player: other_player) }
+
+      before do
+        owner
+        other_owner
+        create(:player_claim, :dispute, user: user, player: other_player)
+        sign_in user
+        post player_dispute_path(player), params: { dispute: { evidence: "This is my profile" } }
+      end
+
+      it "re-renders the form with unprocessable content status" do
+        expect(response).to have_http_status(:unprocessable_content)
+      end
+
+      it "shows the error above the form" do
+        assert_select ".vm-errors p", text: I18n.t("player_disputes.create.errors.already_pending")
+      end
+
+      it "does not ask to choose the files again" do
+        assert_select ".vm-errors", text: /#{Regexp.escape(I18n.t("player_disputes.new.choose_files_again"))}/, count: 0
+      end
+    end
+
+    context "when user already disputed this player" do
+      let(:user) { create(:user) }
+      let(:owner) { create(:user, player: player) }
+
+      before do
+        owner
+        create(:player_claim, :dispute, user: user, player: player, status: "rejected")
+        sign_in user
+        post player_dispute_path(player), params: { dispute: { evidence: "This is my profile" } }
+      end
+
+      it "re-renders the form with unprocessable content status" do
+        expect(response).to have_http_status(:unprocessable_content)
+      end
+
+      it "shows the error above the form" do
+        assert_select ".vm-errors p", text: I18n.t("player_disputes.create.errors.dispute_already_exists")
+      end
+
+      it "does not ask to choose the files again" do
+        assert_select ".vm-errors", text: /#{Regexp.escape(I18n.t("player_disputes.new.choose_files_again"))}/, count: 0
+      end
+    end
+
+    context "when the entered evidence contains HTML" do
+      let(:user) { create(:user) }
+
+      before do
+        sign_in user
+        post player_dispute_path(player), params: { dispute: { evidence: "<b>x</b>" } }
+      end
+
+      it "keeps the evidence as escaped text" do
+        assert_select "textarea[name='dispute[evidence]']", text: "<b>x</b>"
+      end
+
+      it "renders no markup from the evidence" do
+        assert_select "textarea[name='dispute[evidence]'] b", count: 0
       end
     end
   end
