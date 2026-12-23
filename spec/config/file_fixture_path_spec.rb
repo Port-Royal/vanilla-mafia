@@ -18,7 +18,7 @@ RSpec.describe "spec fixture file paths", type: :model do # rubocop:disable RSpe
   end
 
   context "when a spec names a fixture by a path relative to the project root" do
-    let(:relative_fixture_path) { /(?<!join\(|glob\()["']spec\/fixtures\// }
+    let(:relative_fixture_path) { /(?<!Rails\.root\.join\(|Rails\.root\.glob\()["']spec\/fixtures\// }
     let(:offending_lines) do
       Rails.root.glob("spec/**/*.rb").flat_map do |file|
         file.each_line.with_index(1).filter_map do |line, number|
@@ -27,8 +27,27 @@ RSpec.describe "spec fixture file paths", type: :model do # rubocop:disable RSpe
       end
     end
 
+    # Built from parts so these sample lines do not trip the scan of this file.
+    let(:fixture_literal) { %("#{%w[spec fixtures].join('/')}/scraper/game.html") }
+
     it "finds none: use file_fixture or Rails.root.join" do
       expect(offending_lines).to be_empty
+    end
+
+    it "flags Dir.glob, which returns no files outside Rails.root" do
+      expect("Dir.glob(#{fixture_literal})").to match(relative_fixture_path)
+    end
+
+    it "flags File.join, which stays relative to the working directory" do
+      expect("File.join(#{fixture_literal})").to match(relative_fixture_path)
+    end
+
+    it "allows Rails.root.join" do
+      expect("Rails.root.join(#{fixture_literal})").not_to match(relative_fixture_path)
+    end
+
+    it "allows Rails.root.glob" do
+      expect("Rails.root.glob(#{fixture_literal})").not_to match(relative_fixture_path)
     end
   end
 end
