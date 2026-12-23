@@ -77,8 +77,8 @@ RSpec.describe PlayerDisputesController do
     context "when player is claimed and files are attached" do
       let(:user) { create(:user) }
       let(:owner) { create(:user, player: player) }
-      let(:selfie) { fixture_file_upload("spec/fixtures/files/selfie.jpg", "image/jpeg") }
-      let(:document) { fixture_file_upload("spec/fixtures/files/document.pdf", "application/pdf") }
+      let(:selfie) { fixture_file_upload("selfie.jpg", "image/jpeg") }
+      let(:document) { fixture_file_upload("document.pdf", "application/pdf") }
 
       before { owner }
 
