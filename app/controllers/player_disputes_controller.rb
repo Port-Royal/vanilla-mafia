@@ -21,7 +21,9 @@ class PlayerDisputesController < ApplicationController
     if result.success
       redirect_to player_path(@player), notice: t("player_disputes.create.pending")
     else
-      redirect_to player_path(@player), alert: t("player_disputes.create.errors.#{result.error}")
+      @evidence = dispute_params[:evidence]
+      @error_message = t("player_disputes.create.errors.#{result.error}")
+      render :new, status: :unprocessable_content
     end
   end
 end
