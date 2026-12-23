@@ -1328,6 +1328,7 @@ en:
         - "Your dispute will be reviewed by an administrator."
       selfie_label: "Selfie"
       documents_label: "Supporting documents"
+      choose_files_again: "If you attached files, choose them again."
       files_disclaimer: "All attached files are used solely to verify your identity and will be deleted after the dispute is resolved."
       submit: "Submit"
     create:

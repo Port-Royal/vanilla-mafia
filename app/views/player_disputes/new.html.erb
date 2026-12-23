@@ -8,20 +8,29 @@
   </ul>
 </div>
 
+<% if @error_message %>
+  <div class="vm-errors mb-4 max-w-lg" role="alert">
+    <p><%= @error_message %></p>
+    <% if @ask_to_reattach_files %>
+      <p><%= t(".choose_files_again") %></p>
+    <% end %>
+  </div>
+<% end %>
+
 <%= form_with url: player_dispute_path(@player), scope: :dispute, method: :post, multipart: true, class: "vm-panel max-w-lg space-y-4 p-6" do |f| %>
   <div>
     <%= f.label :evidence, t(".evidence_label"), class: "vm-field-label" %>
-    <%= f.text_area :evidence, required: true, rows: 5, class: "vm-input" %>
+    <%= f.text_area :evidence, value: @evidence, required: true, rows: 5, class: "vm-input" %>
   </div>
 
   <div>
     <%= f.label :selfie, t(".selfie_label"), class: "vm-field-label" %>
-    <%= f.file_field :selfie, accept: "image/*", class: "vm-file" %>
+    <%= f.file_field :selfie, accept: PlayerClaim::SELFIE_CONTENT_TYPES.join(","), class: "vm-file" %>
   </div>
 
   <div>
     <%= f.label :documents, t(".documents_label"), class: "vm-field-label" %>
-    <%= f.file_field :documents, multiple: true, class: "vm-file" %>
+    <%= f.file_field :documents, multiple: true, accept: PlayerClaim::DOCUMENT_CONTENT_TYPES.join(","), class: "vm-file" %>
   </div>
 
   <p class="text-xs text-ink-muted"><%= t(".files_disclaimer") %></p>

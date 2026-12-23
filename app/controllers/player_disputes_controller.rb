@@ -1,6 +1,9 @@
 # frozen_string_literal: true
 
 class PlayerDisputesController < ApplicationController
+  # Errors a resubmit can fix; for the rest, asking to re-attach files would be pointless.
+  RESUBMITTABLE_ERRORS = %i[evidence_blank invalid_selfie invalid_documents].freeze
+
   before_action :authenticate_user!
 
   def new
@@ -21,7 +24,10 @@ class PlayerDisputesController < ApplicationController
     if result.success
       redirect_to player_path(@player), notice: t("player_disputes.create.pending")
     else
-      redirect_to player_path(@player), alert: t("player_disputes.create.errors.#{result.error}")
+      @evidence = dispute_params[:evidence]
+      @error_message = t("player_disputes.create.errors.#{result.error}")
+      @ask_to_reattach_files = RESUBMITTABLE_ERRORS.include?(result.error)
+      render :new, status: :unprocessable_content
     end
   end
 end
