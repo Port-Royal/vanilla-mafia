@@ -1,5 +1,6 @@
 class DisputePlayerService
   Result = Data.define(:success, :claim, :error)
+  ATTACHMENT_ATTRIBUTES = %i[selfie documents].freeze
 
   def self.call(user:, player:, evidence:, selfie: nil, documents: nil)
     new(user, player, evidence, selfie, documents).call
@@ -61,6 +62,7 @@ class DisputePlayerService
   end
 
   def attachment_error(claim)
+    return unless (claim.errors.attribute_names - ATTACHMENT_ATTRIBUTES).empty?
     return :invalid_selfie if claim.errors.include?(:selfie)
 
     :invalid_documents if claim.errors.include?(:documents)
