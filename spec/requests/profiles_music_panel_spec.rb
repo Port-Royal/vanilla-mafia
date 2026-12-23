@@ -114,7 +114,11 @@ RSpec.describe "Profile music panel", :youtube_oauth do
     before { get edit_profile_path }
 
     it "asks to pick a playlist" do
-      expect(panel.at_css("h2 + p").text.strip).to eq("Выберите плейлист, за которым будет следить MafHost.")
+      expect(panel.at_css("h2 + p").text.squish).to eq("Выберите плейлист, за которым будет следить MafHost. Как это работает")
+    end
+
+    it "links to the music sync help page" do
+      expect(panel.at_css("h2 + p a")["href"]).to eq(help_path(slug: "music-sync"))
     end
 
     it "names the account" do
@@ -220,7 +224,11 @@ RSpec.describe "Profile music panel", :youtube_oauth do
     before { get edit_profile_path }
 
     it "says how often it is checked" do
-      expect(panel.at_css("h2 + p").text.strip).to eq("Плейлист проверяется каждые 20 минут.")
+      expect(panel.at_css("h2 + p").text.squish).to eq("Плейлист проверяется каждые 20 минут. Как это работает")
+    end
+
+    it "links to the music sync help page" do
+      expect(panel.at_css("h2 + p a")["href"]).to eq(help_path(slug: "music-sync"))
     end
 
     it "shows the followed playlist" do
@@ -291,6 +299,10 @@ RSpec.describe "Profile music panel", :youtube_oauth do
       expect(alert.at_css(".font-semibold").text.strip).to eq("Не удалось прочитать плейлист")
     end
 
+    it "links to the music sync help page" do
+      expect(panel.at_css("h2 + p a")["href"]).to eq(help_path(slug: "music-sync"))
+    end
+
     it "explains a missing playlist" do
       expect(alert.at_css(".text-xs").text.squish).to eq("Плейлист не найден или больше недоступен этому аккаунту. Выберите другой или проверьте его в YouTube.")
     end
@@ -351,6 +363,26 @@ RSpec.describe "Profile music panel", :youtube_oauth do
 
     it "marks it" do
       expect(texts(".vm-pill--alert")).to eq([ "нужно переподключить" ])
+    end
+
+    it "offers only the help link under the title" do
+      expect(panel.at_css("h2 + p").text.squish).to eq("Как это работает")
+    end
+
+    it "links to the music sync help page" do
+      expect(panel.at_css("h2 + p a")["href"]).to eq(help_path(slug: "music-sync"))
+    end
+
+    context "when the music sync help page is not available" do
+      before do
+        allow(HelpController).to receive(:page_available?).and_call_original
+        allow(HelpController).to receive(:page_available?).with("music-sync").and_return(false)
+        get edit_profile_path
+      end
+
+      it "leaves no empty line under the title" do
+        expect(panel.at_css("h2 + p")).to be_nil
+      end
     end
 
     it "says since when the access is lost" do

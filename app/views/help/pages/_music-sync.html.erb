@@ -23,12 +23,12 @@
 
 <p><%= t("mafhost_html", scope:, tokens: link_to(t("tokens_link", scope:), edit_profile_path(anchor: "api-tokens"), class: "vm-link")) %></p>
 
-<% %w[sync states].each do |section| %>
+<% %w[sync notifications states].each do |section| %>
   <%= help_heading section, t("#{section}_title", scope:) %>
 
   <p><%= t("#{section}_intro", scope:) %></p>
 
-  <div class="help-table vm-panel">
+  <div id="<%= section %>-rows" class="help-table vm-panel">
     <table class="vm-table">
       <tbody>
         <% t("#{section}_rows", scope:).each do |situation, outcome| %>
@@ -40,6 +40,10 @@
       </tbody>
     </table>
   </div>
+
+  <% if section == "notifications" %>
+    <p data-part="telegram" class="help-note"><%= t("notifications_telegram", scope:) %></p>
+  <% end %>
 <% end %>
 
 <%= help_heading "disconnect", t("disconnect_title", scope:) %>
