@@ -48,7 +48,7 @@ RSpec.describe "Live protocol send queue" do
     press_keys("n", "5")
     expect(page).to have_css(".lp-status--bad", text: I18n.t("live_protocols.screen.connection.offline"))
     restore_connection.call
-    expect(page).to have_css(".lp-status", exact_text: saved_text, wait: 10)
+    expect(page).to have_css(".lp-status", exact_text: saved_text, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
     expect(journal_kinds.call).to eq(%w[deal roles nominate])
   end
 
@@ -59,7 +59,7 @@ RSpec.describe "Live protocol send queue" do
     visit live_judge_protocol_path(game)
     expect_controller_connected("#live-protocol[data-live-protocol-connected]")
     expect(page).to have_css(".lp-chip", count: 1, text: "5")
-    expect(page).to have_css(".lp-status", exact_text: saved_text, wait: 10)
+    expect(page).to have_css(".lp-status", exact_text: saved_text, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
     expect(journal_kinds.call).to eq(%w[deal roles nominate])
   end
 
@@ -70,7 +70,7 @@ RSpec.describe "Live protocol send queue" do
     press_keys([ :control, "z" ])
     expect(page).to have_css(".lp-seat--speaking", text: "1")
     restore_connection.call
-    expect(page).to have_css(".lp-status", exact_text: saved_text, wait: 10)
+    expect(page).to have_css(".lp-status", exact_text: saved_text, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
     expect(journal_kinds.call).to eq(%w[deal roles nominate])
   end
 

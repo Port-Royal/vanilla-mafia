@@ -179,7 +179,7 @@ RSpec.describe "Live protocol: one writer per game" do
     end
 
     it "resumes as the same writer and sends its queue" do
-      expect(page).to have_css(".lp-status", exact_text: saved_text, wait: 10)
+      expect(page).to have_css(".lp-status", exact_text: saved_text, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
       expect(journal_kinds.call).to eq(%w[deal roles nominate])
       expect(page).to have_no_css(".lp-writer")
       expect(game.reload.game_writer.web_id).to eq(page.evaluate_script("localStorage.getItem('live_protocol_writer_#{game.id}')"))
