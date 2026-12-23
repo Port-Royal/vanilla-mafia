@@ -52,7 +52,8 @@ RSpec.describe "Live protocol: one writer per game" do
 
   context "when the web leads and MafHost takes over" do
     before do
-      expect_controller_connected("#live-protocol[data-live-protocol-connected] #lp-work")
+      # A take over broadcast before the subscription is confirmed is not heard by a page that writes.
+      expect_controller_connected("#live-protocol[data-live-protocol-subscribed] #lp-work")
       start_game.call
     end
 
