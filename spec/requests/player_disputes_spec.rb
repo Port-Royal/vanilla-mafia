@@ -94,6 +94,56 @@ RSpec.describe PlayerDisputesController do
       end
     end
 
+    context "when the selfie is of a type that is not accepted" do
+      let(:user) { create(:user) }
+      let(:owner) { create(:user, player: player) }
+      let(:selfie) { fixture_file_upload(Rails.root.join("spec/fixtures/files/document.pdf"), "application/pdf") }
+      let(:request_dispute) do
+        post player_dispute_path(player), params: { dispute: { evidence: "This is my profile", selfie: selfie } }
+      end
+
+      before do
+        owner
+        sign_in user
+      end
+
+      it "files no dispute" do
+        expect { request_dispute }.not_to change(PlayerClaim, :count)
+      end
+
+      it "redirects to the player page with an alert" do
+        request_dispute
+
+        expect(response).to redirect_to(player_path(player))
+        expect(flash[:alert]).to eq(I18n.t("player_disputes.create.errors.invalid_selfie"))
+      end
+    end
+
+    context "when a document is of a type that is not accepted" do
+      let(:user) { create(:user) }
+      let(:owner) { create(:user, player: player) }
+      let(:document) { fixture_file_upload(Rails.root.join("spec/fixtures/files/notes.txt"), "text/plain") }
+      let(:request_dispute) do
+        post player_dispute_path(player), params: { dispute: { evidence: "This is my profile", documents: [ document ] } }
+      end
+
+      before do
+        owner
+        sign_in user
+      end
+
+      it "files no dispute" do
+        expect { request_dispute }.not_to change(PlayerClaim, :count)
+      end
+
+      it "redirects to the player page with an alert" do
+        request_dispute
+
+        expect(response).to redirect_to(player_path(player))
+        expect(flash[:alert]).to eq(I18n.t("player_disputes.create.errors.invalid_documents"))
+      end
+    end
+
     context "when user already has a player" do
       let_it_be(:own_player) { create(:player) }
       let(:user) { create(:user, player: own_player) }

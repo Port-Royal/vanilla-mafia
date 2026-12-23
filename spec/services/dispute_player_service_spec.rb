@@ -1,6 +1,14 @@
 require "rails_helper"
 
 RSpec.describe DisputePlayerService do
+  # A copy of the fixture padded past PlayerClaim::MAX_FILE_SIZE, so its type is still recognised.
+  def oversized_upload(fixture, content_type)
+    file = Tempfile.new([ "oversized", File.extname(fixture) ])
+    IO.copy_stream(Rails.root.join("spec/fixtures/files", fixture).to_s, file)
+    file.truncate(PlayerClaim::MAX_FILE_SIZE + 1)
+    Rack::Test::UploadedFile.new(file.path, content_type, original_filename: fixture)
+  end
+
   describe ".call" do
     subject(:result) do
       described_class.call(user: user, player: player, evidence: evidence, selfie: selfie, documents: documents)
@@ -26,6 +34,14 @@ RSpec.describe DisputePlayerService do
 
       it "sends no email" do
         expect { result }.not_to have_enqueued_mail(DisputeMailer, :dispute_filed)
+      end
+
+      it "stores no file" do
+        expect { result }.not_to change(ActiveStorage::Blob, :count)
+      end
+
+      it "attaches no file" do
+        expect { result }.not_to change(ActiveStorage::Attachment, :count)
       end
     end
 
@@ -104,6 +120,52 @@ RSpec.describe DisputePlayerService do
       it "attaches no documents" do
         expect(result.claim.documents).not_to be_attached
       end
+    end
+
+    context "with a selfie of a type that is not accepted" do
+      let(:selfie) { fixture_file_upload(Rails.root.join("spec/fixtures/files/document.pdf"), "application/pdf") }
+
+      it_behaves_like "a rejected dispute", :invalid_selfie
+    end
+
+    context "with a document of a type that is not accepted" do
+      let(:documents) do
+        [
+          fixture_file_upload(Rails.root.join("spec/fixtures/files/document.pdf"), "application/pdf"),
+          fixture_file_upload(Rails.root.join("spec/fixtures/files/notes.txt"), "text/plain")
+        ]
+      end
+
+      it_behaves_like "a rejected dispute", :invalid_documents
+    end
+
+    context "with more documents than allowed" do
+      let(:documents) do
+        Array.new(PlayerClaim::MAX_DOCUMENTS + 1) do
+          fixture_file_upload(Rails.root.join("spec/fixtures/files/document.pdf"), "application/pdf")
+        end
+      end
+
+      it_behaves_like "a rejected dispute", :invalid_documents
+    end
+
+    context "with a selfie larger than allowed" do
+      let(:selfie) { oversized_upload("selfie.jpg", "image/jpeg") }
+
+      it_behaves_like "a rejected dispute", :invalid_selfie
+    end
+
+    context "with a document larger than allowed" do
+      let(:documents) { [ oversized_upload("document.pdf", "application/pdf") ] }
+
+      it_behaves_like "a rejected dispute", :invalid_documents
+    end
+
+    context "with an invalid selfie and invalid documents" do
+      let(:selfie) { fixture_file_upload(Rails.root.join("spec/fixtures/files/document.pdf"), "application/pdf") }
+      let(:documents) { [ fixture_file_upload(Rails.root.join("spec/fixtures/files/notes.txt"), "text/plain") ] }
+
+      it_behaves_like "a rejected dispute", :invalid_selfie
     end
 
     context "when called without attachments" do
@@ -225,6 +287,19 @@ RSpec.describe DisputePlayerService do
       it_behaves_like "a rejected dispute", :dispute_already_exists
     end
 
+    # An attachment error is reported only when it is the claim's only problem: fixing the file would not help
+    # otherwise.
+    context "when the user's dispute for the player is recorded before an insert with an invalid selfie" do
+      let(:selfie) { fixture_file_upload(Rails.root.join("spec/fixtures/files/document.pdf"), "application/pdf") }
+
+      before do
+        create(:player_claim, :dispute, user: user, player: player, status: "rejected")
+        allow(PlayerClaim).to receive(:exists?).and_return(false)
+      end
+
+      it_behaves_like "a rejected dispute", :dispute_already_exists
+    end
+
     context "when the insert hits the unique index" do
       before { allow(PlayerClaim).to receive(:create!).and_raise(ActiveRecord::RecordNotUnique) }
 
@@ -244,7 +319,7 @@ RSpec.describe DisputePlayerService do
     context "when the insert is invalid" do
       let(:lock_calls) { Hash.new(0) }
 
-      before { allow(PlayerClaim).to receive(:create!).and_raise(ActiveRecord::RecordInvalid) }
+      before { allow(PlayerClaim).to receive(:create!).and_raise(ActiveRecord::RecordInvalid.new(PlayerClaim.new)) }
 
       it_behaves_like "a rejected dispute", :dispute_already_exists
 

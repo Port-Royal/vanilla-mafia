@@ -671,6 +671,8 @@ ru:
         player_not_claimed: "Этот профиль не привязан ни к кому."
         already_pending: "У вас уже есть запрос на оспаривание на рассмотрении."
         dispute_already_exists: "Запрос на оспаривание этого игрока уже существует."
+        invalid_selfie: "Селфи должно быть изображением JPEG, PNG или WebP размером до 10 МБ."
+        invalid_documents: "Можно приложить до 5 документов в формате JPEG, PNG, WebP или PDF, каждый размером до 10 МБ."
   players:
     show:
       awards: "Награды"
