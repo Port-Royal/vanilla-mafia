@@ -24,6 +24,10 @@ RSpec.describe "Rack::Attack throttling", type: :request do
     Rails.application.config.middleware.delete(Rack::Attack) unless @middleware_was_installed
   end
 
+  # Throttles count in windows aligned to the epoch. Ten seconds into a minute, a five-minute window and an hour, every
+  # request of an example counts in the same window of each throttle, whatever the clock says when the suite runs.
+  before { travel_to(Time.utc(2026, 12, 22, 12, 0, 10)) }
+
   before { Rack::Attack.cache.store.clear }
 
   def ip_header(ip)
@@ -235,9 +239,6 @@ RSpec.describe "Rack::Attack throttling", type: :request do
   describe "throttled answers" do
     before { RackAttackConfig.install_throttles!(global_limit: 2) }
     after { RackAttackConfig.install_throttles! }
-
-    # Ten seconds into a five-minute window, so every request of an example counts in the same window.
-    around { |example| travel_to(Time.utc(2026, 12, 22, 12, 0, 10)) { example.run } }
 
     context "when API requests pass the global limit" do
       before { 3.times { get api_v1_me_path, headers: ip_header("2.2.2.2") } }
