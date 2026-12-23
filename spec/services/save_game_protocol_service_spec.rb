@@ -289,6 +289,43 @@ RSpec.describe SaveGameProtocolService do
       end
     end
 
+    # The players are created seat by seat, before their participations are saved: a failed submit must take back
+    # the players it created, or they stay in the list with no game.
+    context "when a later seat fails after a new player is seated" do
+      let(:participations_params) do
+        ActionController::Parameters.new(
+          "1" => { player_name: "Новичок Первый" },
+          "2" => { player_name: "Новичок Второй", minus: "-1" }
+        ).permit!
+      end
+      let(:result) { described_class.call(game: game, game_params: game_params, participations_params: participations_params) }
+
+      it "fails" do
+        expect(result.success).to be false
+      end
+
+      it "leaves no new player behind" do
+        expect { result }.not_to change(Player, :count)
+      end
+    end
+
+    context "when a new player's participation write fails on a foreign key" do
+      let(:participations_params) { ActionController::Parameters.new("1" => { player_name: "Новичок" }).permit! }
+      let(:result) { described_class.call(game: game, game_params: game_params, participations_params: participations_params) }
+
+      before do
+        allow_any_instance_of(GameParticipation).to receive(:save!).and_raise(ActiveRecord::InvalidForeignKey, "FOREIGN KEY constraint failed")
+      end
+
+      it "asks the judge to reload" do
+        expect(result.errors).to eq([ I18n.t("game_protocols.stale_data") ])
+      end
+
+      it "leaves no new player behind" do
+        expect { result }.not_to change(Player, :count)
+      end
+    end
+
     # An admin may remove a role while a judge has the form open.
     context "when a participation names a role that does not exist" do
       let(:participations_params) do
