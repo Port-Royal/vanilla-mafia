@@ -131,19 +131,24 @@ RSpec.describe PlayerDisputesController do
       let(:user) { create(:user) }
       let(:owner) { create(:user, player: player) }
 
-      before { owner }
+      let(:request_dispute) do
+        post player_dispute_path(player), params: { dispute: { evidence: "This is my profile" } }
+      end
+
+      before do
+        owner
+        sign_in user
+      end
 
       it "redirects to the player page with a success notice" do
-        sign_in user
-        post player_dispute_path(player), params: { dispute: { evidence: "This is my profile" } }
+        request_dispute
 
         expect(response).to redirect_to(player_path(player))
         expect(flash[:notice]).to eq(I18n.t("player_disputes.create.pending"))
       end
 
       it "stores the entered evidence on the dispute claim" do
-        sign_in user
-        post player_dispute_path(player), params: { dispute: { evidence: "This is my profile" } }
+        request_dispute
 
         expect(PlayerClaim.last.evidence).to eq("This is my profile")
       end
