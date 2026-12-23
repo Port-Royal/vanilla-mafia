@@ -4,6 +4,8 @@
 # slug) and a missing parameter answer in the error envelope, not with Rails's default body.
 # Contract: docs/superpowers/specs/2026-12-02-mafhost-api-design.md
 class Api::V1::BaseController < ActionController::API
+  include Api::ErrorEnvelope
+
   # The auth scheme is case-insensitive (RFC 7235 section 2.1); the rest of the header is parsed strictly.
   BEARER = /\ABearer (\S+)\z/i
 
@@ -30,10 +32,6 @@ class Api::V1::BaseController < ActionController::API
   # An API writer is its token: one device.
   def writer_sender
     GameWriter::Sender.api(current_api_token)
-  end
-
-  def forbid_caching
-    response.headers["Cache-Control"] = "private, no-store"
   end
 
   def authenticate_token!
@@ -65,9 +63,5 @@ class Api::V1::BaseController < ActionController::API
   def render_unauthenticated
     response.headers["WWW-Authenticate"] = "Bearer"
     render_error(:unauthorized, "unauthenticated", "Missing or invalid API token")
-  end
-
-  def render_error(status, code, message, details = {})
-    render json: { error: { code:, message:, details: } }, status:
   end
 end
