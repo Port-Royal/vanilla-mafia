@@ -7,6 +7,11 @@ import { applyQueued, PermanentError, SendQueue } from "live_protocol/send_queue
 import { claimNeeded, droppedActions, readOnlyFor, writerHtml, writerId } from "live_protocol/writer"
 
 const FOCUS_TARGETS = { deal_text: "lp-deal-text", pending_text: "lp-pending-text", will_text: "lp-will" }
+// Cancel and Escape are off while a take over is on its way, so a request that hangs must not keep the question busy.
+const TAKE_OVER_TIMEOUT = 20000
+
+// Resolves false once the signal aborts.
+const aborted = (signal) => new Promise((resolve) => { signal.addEventListener("abort", () => resolve(false)) })
 
 export default class extends Controller {
   static values = {
@@ -35,6 +40,7 @@ export default class extends Controller {
     this.confirming = false
     this.taking = false
     this.takeOverError = null
+    this.announceError = false
     this.queue = new SendQueue({
       post: (events) => this.request(this.eventsUrlValue, "POST", { events }),
       remove: (actionId) => this.request(`${this.eventsUrlValue}/${encodeURIComponent(actionId)}`, "DELETE"),
@@ -96,6 +102,7 @@ export default class extends Controller {
     window.removeEventListener("blur", this.onBlur)
     this.element.removeEventListener("click", this.onClick)
     this.element.removeEventListener("input", this.onInput)
+    clearTimeout(this.takeOverDeadline)
   }
 
   get state() {
@@ -131,12 +138,13 @@ export default class extends Controller {
     throw new PermanentError(response.status, refusal)
   }
 
-  fetchJson(url, method = "GET", body = null) {
+  fetchJson(url, method = "GET", body = null, signal = undefined) {
     const token = document.querySelector("meta[name='csrf-token']")?.content
     return fetch(url, {
       method,
       headers: { "Content-Type": "application/json", Accept: "application/json", "X-CSRF-Token": token },
-      body: body && JSON.stringify(body)
+      body: body && JSON.stringify(body),
+      signal
     })
   }
 
@@ -175,19 +183,18 @@ export default class extends Controller {
 
   // The journal as the server has it. A page that lost the game stays read-only until it takes it back.
   // Only the latest read counts: an older answer arriving late would show an older journal. Says whether the
-  // read went through; one overtaken by a newer read leaves the journal to that one.
-  async refresh() {
+  // journal that counts was read: a read overtaken by a newer one answers with that one.
+  refresh() {
     const ticket = {}
     this.latestRefresh = ticket
-    let journal
-    try {
-      const response = await this.fetchJson(this.journalUrlValue)
-      if (!response.ok) return false
-      journal = await response.json()
-    } catch {
-      return false
-    }
-    if (ticket !== this.latestRefresh) return true
+    ticket.read = this.readJournal(ticket)
+    return ticket.read
+  }
+
+  async readJournal(ticket) {
+    const journal = await this.fetchJournal()
+    if (ticket !== this.latestRefresh) return this.latestRefresh.read
+    if (!journal) return false
     this.players = journal.players
     this.events = journal.events
     this.writer = journal.writer
@@ -195,20 +202,46 @@ export default class extends Controller {
       this.readOnly = readOnlyFor(this.writer, this.self)
       this.claimFirst = claimNeeded(this.writer, this.self)
     }
+    // A page that writes has no question to ask: one left open, or failed, must not come back with a later loss.
+    if (!this.readOnly) {
+      this.confirming = false
+      this.takeOverError = null
+    }
     this.render()
     return true
   }
 
+  async fetchJournal() {
+    try {
+      const response = await this.fetchJson(this.journalUrlValue)
+      return response.ok ? await response.json() : null
+    } catch {
+      return null
+    }
+  }
+
   // The question stays open and busy until the page may write: after the take over and the journal read that
   // follows it, or once the channel's news made the page the writer. A failure is told in the question, and
-  // trying again is safe: a page that leads already only reads the journal again.
+  // trying again is safe: a page that leads already only reads the journal again. Both answers together get
+  // TAKE_OVER_TIMEOUT.
   async takeOver() {
+    const attempt = new AbortController()
+    this.takeOverDeadline = setTimeout(() => attempt.abort(), TAKE_OVER_TIMEOUT)
+    try {
+      await this.takeOverWithin(attempt.signal)
+    } finally {
+      clearTimeout(this.takeOverDeadline)
+    }
+  }
+
+  async takeOverWithin(signal) {
     this.taking = true
     this.render()
+    this.focusWriter("[role='dialog']")
     const lostBefore = this.lost
     let response
     try {
-      response = await this.fetchJson(this.writerUrlValue, "POST", { writer_id: this.writerId, take_over: true })
+      response = await this.fetchJson(this.writerUrlValue, "POST", { writer_id: this.writerId, take_over: true }, signal)
     } catch {
       this.takeOverFailed("offline")
       return
@@ -231,7 +264,7 @@ export default class extends Controller {
     this.lost = null
     this.ui = emptyUi()
     this.connection = "saved"
-    if (await this.refresh()) this.takeOverDone()
+    if (await Promise.race([this.refresh(), aborted(signal)])) this.takeOverDone()
     else this.takeOverFailed("unread")
   }
 
@@ -242,6 +275,7 @@ export default class extends Controller {
   }
 
   // The channel's news may have made the page the writer before a failed answer: the take over went through.
+  // The failure is announced once: renders after this one show it without the alert role.
   takeOverFailed(error) {
     if (!this.readOnly) {
       this.takeOverDone()
@@ -249,7 +283,10 @@ export default class extends Controller {
     }
     this.taking = false
     this.takeOverError = error
+    this.announceError = true
     this.render()
+    this.announceError = false
+    this.focusWriter(`[data-writer='${error === "finished" ? "cancel" : "confirm"}']`)
   }
 
   // Nothing is called back while a take over is on its way: the request is out already.
@@ -436,12 +473,15 @@ export default class extends Controller {
 
   render(focus) {
     this.saveScroll()
-    const view = { writer: this.writer, readOnly: this.readOnly, lost: this.lost, confirming: this.confirming, taking: this.taking, error: this.takeOverError }
+    const view = {
+      writer: this.writer, readOnly: this.readOnly, lost: this.lost, confirming: this.confirming, taking: this.taking, error: this.takeOverError, announce: this.announceError
+    }
+    const kept = this.writerFocus()
     const clock = { hour12: this.hour12Value, locale: document.documentElement.lang || undefined }
     this.element.innerHTML = writerHtml(view, this.textsValue.writer, clock)
       + renderScreen(this.state, this.ui, this.textsValue, this.hint, this.connection, { readOnly: this.readOnly })
     this.restoreScroll()
-    this.focusDialog()
+    if (kept) this.focusWriter(kept)
     const field = this.fieldToFocus(focus)
     if (field) {
       field.focus()
@@ -459,12 +499,17 @@ export default class extends Controller {
     this.element.querySelectorAll("[data-scroll]").forEach((panel) => { panel.scrollTop = this.scroll[panel.dataset.scroll] ?? 0 })
   }
 
-  // Rebuilding the question takes the focus out of it: a busy one keeps it on itself, its buttons being off; a
-  // failed one puts it on the button to press next.
-  focusDialog() {
-    if (!this.readOnly || !(this.taking || this.takeOverError)) return
-    const target = this.taking ? "[role='dialog']" : `[data-writer='${this.takeOverError === "finished" ? "cancel" : "confirm"}']`
-    this.element.querySelector(target).focus()
+  // Rebuilding the banner and the question takes the focus out of them: it goes back to the same control.
+  writerFocus() {
+    const active = document.activeElement
+    if (!this.element.contains(active)) return null
+    if (active.dataset.writer) return `[data-writer='${active.dataset.writer}']`
+    return active.matches("[role='dialog']") ? "[role='dialog']" : null
+  }
+
+  focusWriter(selector) {
+    const target = this.element.querySelector(selector)
+    if (target) target.focus()
   }
 
   fieldToFocus(focus) {

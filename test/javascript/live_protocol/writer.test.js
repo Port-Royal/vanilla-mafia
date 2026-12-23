@@ -277,6 +277,12 @@ describe("writerHtml", () => {
       expect(dialog().getAttribute("aria-describedby")).toBe("lp-dialog-error")
     })
 
+    it("shows the failure without announcing it again when told so", () => {
+      const error = html({ writer: mafhost, readOnly: true, lost: null, confirming: true, error: "offline", announce: false }).querySelector(".lp-dialog-error")
+
+      expect([[...error.attributes].map((attribute) => attribute.name), error.textContent]).toEqual([["id", "class"], "нет связи <offline>"])
+    })
+
     it("escapes the text", () => {
       expect(dialog().querySelector(".lp-dialog-error").innerHTML).toBe("нет связи &lt;offline&gt;")
     })

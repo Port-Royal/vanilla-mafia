@@ -83,12 +83,12 @@ function lostBanner({ writer, dropped }, texts, options, taking) {
 // While the take over is on its way both buttons are off: the request cannot be called back. A disabled button
 // takes no focus, so the dialog itself does. A failure is told in the dialog; a finished game cannot be taken over
 // whatever the judge tries, so it offers only to close.
-function takeOverDialog(writer, texts, { taking, error }) {
+function takeOverDialog(writer, texts, { taking, error, announce }) {
   const busy = taking ? ' aria-busy="true"' : ""
   const disabled = taking ? " disabled" : ""
   const label = taking ? `<span class="vm-spinner" aria-hidden="true"></span>${escapeHtml(texts.taking_over)}` : escapeHtml(texts.take_over)
   const confirm = error === "finished" ? "" : `<button type="button" class="vm-btn vm-btn--primary" data-writer="confirm"${disabled}${busy}>${label}</button>`
-  const alert = error ? `<div id="lp-dialog-error" class="lp-dialog-error" role="alert">${escapeHtml(texts[`take_over_${error}`])}</div>` : ""
+  const alert = error ? `<div id="lp-dialog-error" class="lp-dialog-error"${announce ? ' role="alert"' : ""}>${escapeHtml(texts[`take_over_${error}`])}</div>` : ""
   return `<div class="lp-dialog-backdrop"><div class="lp-dialog vm-panel vm-panel--raised" role="dialog" aria-modal="true" aria-labelledby="lp-dialog-title"${error ? ' aria-describedby="lp-dialog-error"' : ""}${busy} tabindex="-1">
     <h2 id="lp-dialog-title">${escapeHtml(texts.confirm_title)}</h2>
     <p>${fill(texts.confirm_text, { writer: writerName(writer, texts) })}</p>
@@ -98,9 +98,10 @@ function takeOverDialog(writer, texts, { taking, error }) {
 
 // What the page shows above the console: nothing while it writes; who leads while it only shows; the alert
 // after another writer took the game from it; and the confirmation of a take over, busy while it is on its way
-// (`taking`) and with the reason it failed (`error`: offline, finished, failed or unread).
-export function writerHtml({ writer, readOnly, lost, confirming, taking = false, error = null }, texts, options) {
+// (`taking`) and with the reason it failed (`error`: offline, finished, failed or unread), as an alert only when
+// `announce`: a screen reader would read the failure again on every rebuild.
+export function writerHtml({ writer, readOnly, lost, confirming, taking = false, error = null, announce = true }, texts, options) {
   if (!readOnly) return ""
   const banner = lost ? lostBanner(lost, texts, options, taking) : readOnlyBanner(writer, texts, options, taking)
-  return banner + (confirming ? takeOverDialog(writer, texts, { taking, error }) : "")
+  return banner + (confirming ? takeOverDialog(writer, texts, { taking, error, announce }) : "")
 }
