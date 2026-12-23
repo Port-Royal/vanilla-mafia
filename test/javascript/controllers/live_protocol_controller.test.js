@@ -1,6 +1,6 @@
 import { Application } from "@hotwired/stimulus"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { teardown } from "../support/stimulus.js"
+import { stopApplication, teardown } from "../support/stimulus.js"
 import LiveProtocolController from "../../../app/javascript/controllers/live_protocol_controller.js"
 import { decide, replay } from "../../../app/javascript/live_protocol/machine.js"
 import { emptyUi } from "../../../app/javascript/live_protocol/console.js"
@@ -402,5 +402,37 @@ describe("LiveProtocolController numpad Enter", () => {
     it("takes the key from the browser", () => {
       expect(press("NumpadEnter", field("lp-deal-text"))).toBe(false)
     })
+  })
+})
+
+describe("LiveProtocolController connection mark", () => {
+  let application
+
+  const element = () => document.getElementById("lp")
+
+  beforeEach(async () => {
+    window.localStorage.clear()
+    document.body.innerHTML = `<div id="lp" data-controller="live-protocol"
+      data-live-protocol-players-value='${JSON.stringify(players)}'
+      data-live-protocol-events-value='${JSON.stringify(events)}'
+      data-live-protocol-game-id-value="1"
+      data-live-protocol-events-url-value="/events"></div>`
+    application = Application.start()
+    application.register("live-protocol", TestController)
+    await Promise.resolve()
+  })
+
+  afterEach(() => {
+    teardown(application)
+  })
+
+  it("marks its element as connected once the console is drawn", () => {
+    expect([element().dataset.liveProtocolConnected, element().querySelectorAll(".lp-col").length > 0]).toEqual(["true", true])
+  })
+
+  it("clears the mark on disconnect", () => {
+    stopApplication(application)
+
+    expect(element().dataset.liveProtocolConnected).toBeUndefined()
   })
 })

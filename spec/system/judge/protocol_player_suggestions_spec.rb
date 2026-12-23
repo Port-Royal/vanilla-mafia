@@ -13,6 +13,7 @@ RSpec.describe "Protocol editor player suggestions" do
   before do
     sign_in judge
     visit new_judge_protocol_path
+    expect_controller_connected("[data-player-select-connected] [name='participations[1][player_name]']")
   end
 
   context "when a seat's player field gets focus" do

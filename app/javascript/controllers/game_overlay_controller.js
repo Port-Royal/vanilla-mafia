@@ -49,6 +49,8 @@ export default class extends Controller {
         received: (data) => this.handleUpdate(data)
       }
     )
+    // Marks an overlay that is drawn and takes updates.
+    this.element.dataset.gameOverlayConnected = "true"
   }
 
   // Like the table overlay: an update may have been missed while the connection was down, the
@@ -63,6 +65,7 @@ export default class extends Controller {
   }
 
   disconnect() {
+    delete this.element.dataset.gameOverlayConnected
     this.stopHostStateTicker()
     if (this.subscription) {
       this.subscription.unsubscribe()

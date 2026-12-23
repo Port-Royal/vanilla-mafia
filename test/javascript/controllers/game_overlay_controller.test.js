@@ -1269,3 +1269,30 @@ describe("GameOverlayController host state", () => {
     })
   })
 })
+
+describe("GameOverlayController connection mark", () => {
+  let application
+
+  const canvas = () => document.getElementById("game-overlay")
+
+  beforeEach(async () => {
+    document.body.innerHTML = '<div id="game-overlay" data-controller="game-overlay"></div>'
+    application = Application.start()
+    application.register("game-overlay", GameOverlayController)
+    await Promise.resolve()
+  })
+
+  afterEach(() => {
+    teardown(application)
+  })
+
+  it("marks the canvas as connected", () => {
+    expect(canvas().dataset.gameOverlayConnected).toBe("true")
+  })
+
+  it("clears the mark on disconnect", () => {
+    stopApplication(application)
+
+    expect(canvas().dataset.gameOverlayConnected).toBeUndefined()
+  })
+})

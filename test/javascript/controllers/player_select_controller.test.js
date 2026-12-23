@@ -1,6 +1,6 @@
 import { Application } from "@hotwired/stimulus"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { teardown } from "../support/stimulus.js"
+import { stopApplication, teardown } from "../support/stimulus.js"
 import PlayerSelectController from "../../../app/javascript/controllers/player_select_controller.js"
 
 describe("PlayerSelectController", () => {
@@ -278,6 +278,20 @@ describe("PlayerSelectController", () => {
 
     it("closes the menu", () => {
       expect(options()).toEqual([])
+    })
+  })
+
+  describe("when connected", () => {
+    const element = () => document.querySelector("[data-controller='player-select']")
+
+    it("marks its element as connected", () => {
+      expect(element().dataset.playerSelectConnected).toBe("true")
+    })
+
+    it("clears the mark on disconnect", () => {
+      stopApplication(application)
+
+      expect(element().dataset.playerSelectConnected).toBeUndefined()
     })
   })
 })

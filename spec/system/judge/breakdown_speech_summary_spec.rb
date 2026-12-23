@@ -23,6 +23,7 @@ RSpec.describe "Breakdown speech summary autosave" do
     regular
     sign_in admin
     visit edit_judge_breakdown_path(breakdown)
+    expect_controller_connected("form[data-autosave-form-connected] ##{field_id}")
     find("##{field_id}").fill_in(with: "Подозревает 7")
   end
 

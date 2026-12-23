@@ -63,6 +63,7 @@ RSpec.describe "Game overlay status icon shadow" do
 
   context "when a status arrives live" do
     before do
+      expect_controller_connected("#game-overlay[data-game-overlay-connected]")
       page.execute_script("#{controller_js}.handleUpdate(arguments[0])", { scope: "participation", seat: 4, field: "status", value: "voted_out" })
       page.assert_selector("#seat-4 .overlay-status-icon svg")
     end

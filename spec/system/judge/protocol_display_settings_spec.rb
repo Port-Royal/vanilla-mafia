@@ -16,6 +16,7 @@ RSpec.describe "Protocol overlay display settings autosave" do
   before do
     sign_in admin
     visit edit_judge_protocol_path(game)
+    expect_controller_connected("[data-protocol-autosave-connected]")
     click_button I18n.t("game_protocols.autosave.toggle_off")
     find("input[type='checkbox'][name='game[hide_roles]']").click
     find("input[type='checkbox'][name='game[hide_table_info]']").click

@@ -1,5 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 
+// data-player-select-connected marks a picker that suggests players: focus or typing before it is set opens no menu.
 export default class extends Controller {
   static targets = ["search", "menu", "option"]
 
@@ -33,6 +34,7 @@ export default class extends Controller {
     }
 
     this.activeIndex = -1
+    this.element.dataset.playerSelectConnected = "true"
   }
 
   // The option list is cloned while the menu is open and thrown away when it closes, so one copy exists
@@ -54,6 +56,7 @@ export default class extends Controller {
   }
 
   disconnect() {
+    delete this.element.dataset.playerSelectConnected
     this.cancelClose()
     this.clearOptions()
     this.constructor.instances.delete(this)

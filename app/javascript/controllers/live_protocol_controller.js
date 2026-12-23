@@ -67,9 +67,12 @@ export default class extends Controller {
       // A (re)subscription hears nothing of what changed before it, so a page that only shows reads the journal again.
       { connected: () => { if (this.readOnly) this.refresh() }, received: (data) => this.received(data) }
     )
+    // Marks a console that is drawn and answers the keys.
+    this.element.dataset.liveProtocolConnected = "true"
   }
 
   disconnect() {
+    delete this.element.dataset.liveProtocolConnected
     this.subscription.unsubscribe()
     document.removeEventListener("keydown", this.onKeydown)
     document.removeEventListener("keyup", this.onKeyup)

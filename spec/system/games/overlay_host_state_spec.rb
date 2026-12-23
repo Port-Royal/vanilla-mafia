@@ -1,8 +1,8 @@
 require "rails_helper"
 
-# The phase and timer plate in the middle of the overlay header, from the host state MafHost reports. The test cable
-# adapter never reaches the browser, so the specs hand a broadcast payload straight to the overlay controller, exactly
-# as GameProtocolChannel would deliver it.
+# The phase and timer plate in the middle of the overlay header, from the host state MafHost reports.
+# The page hears GameProtocolChannel for real, but the specs hand a broadcast payload straight to the overlay
+# controller, exactly as the channel would deliver it, to test each payload without the protocol change behind it.
 RSpec.describe "Game overlay host state" do
   let_it_be(:competition) { create(:competition, name: "Зимний кубок 2026") }
   let_it_be(:game) { create(:game, competition:, game_number: 3, games_total: 10, table_number: 1, judge: "Mr. Wolf") }
@@ -26,9 +26,7 @@ RSpec.describe "Game overlay host state" do
     create(:game_host_state, game:, phase: "day", timer:, speaker_seat: 7, sent_at: Time.current, received_at: Time.current - age)
     game.update!(settings)
     visit overlay_game_path(game)
-    page.document.synchronize do
-      raise Capybara::ExpectationNotMet, "overlay controller is not connected" unless page.evaluate_script("!!#{controller_js}")
-    end
+    expect_controller_connected("#game-overlay[data-game-overlay-connected]")
     page.execute_script("arguments[0].forEach((payload) => #{controller_js}.handleUpdate(payload))", payloads)
   end
 

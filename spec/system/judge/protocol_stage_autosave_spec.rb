@@ -20,6 +20,7 @@ RSpec.describe "Protocol stage autosave" do
   before do
     sign_in admin
     visit edit_judge_protocol_path(game)
+    expect_controller_connected("[data-protocol-autosave-connected]")
     click_button I18n.t("game_protocols.autosave.toggle_off")
     select "Финал", from: "game_stage_id"
   end
