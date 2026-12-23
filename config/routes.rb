@@ -111,6 +111,11 @@ Rails.application.routes.draw do
   get "stats", to: "stats#show"
   resources :documents, only: [ :index, :show ], param: :slug
 
+  # The exceptions app answers an error under /api/ in the API's envelope; a request to "/404" itself is a page.
+  constraints ->(request) { request.original_fullpath.start_with?("/api/") } do
+    match "/:code", to: "api/errors#show", via: :all, constraints: { code: /[45]\d\d/ }
+  end
+
   match "/404", to: "errors#show", via: :all, defaults: { code: 404 }
   match "/422", to: "errors#show", via: :all, defaults: { code: 422 }
   match "/500", to: "errors#show", via: :all, defaults: { code: 500 }

@@ -497,9 +497,17 @@ Client guidance:
 | 422 | `invalid_host_state` | host state fails validation | `{errors}` |
 | 422 | `rules_version_required` | write without `rules_version` | |
 | 422 | `invalid_parameter` | `GET /api/v1/games` with an unknown `filter` or a `table` that is not a positive decimal integer | `{parameter}` |
-| 400 | (Rails default) | body is not JSON | |
-| 400 | `bad_request` | a required parameter is missing or has the wrong shape | |
+| 400 | `bad_request` | a required parameter is missing or has the wrong shape (message `Missing or malformed parameters`), or the body is not JSON (message `Bad Request`) | |
+| 404 | `not_found` | a path, or a known HTTP method on a path, no API route matches (message `Not Found`) | |
 | 429 | `too_many_requests` | the address passed the rate limit (see "Rate limit"); the request was not handled | |
+| 500 | `internal_server_error` | an exception no API controller rescues (message `Internal Server Error`); the exception is never in the answer | |
+
+The errors outside the API controllers (an unknown path, a body that is not JSON, an unrescued exception) come from
+the exceptions app (`config.exceptions_app = routes`): under `/api/` it routes them to `Api::ErrorsController`, which
+answers the envelope with the status's standard name as `code` and its reason phrase as `message`, and
+`Cache-Control: private, no-store`. Any other status the exceptions app hands over answers the same way, e.g. an HTTP
+method Rails does not know (`FOO /api/v1/me`) is `405 method_not_allowed`. Paths outside `/api/` keep the site's HTML
+error pages.
 
 Precedence for a write: authentication (401), access and game (404), request shape (`rules_version_required`,
 `batch_invalid` for an `events` that is not an array, `batch_too_large`, `batch_invalid` for an element that is not
@@ -690,8 +698,10 @@ protocol spec stay and the API adds nothing to it but the host state:
 - The writer claim (who leads, since when) is judge information and never goes to `GameProtocolChannel`. The read-only
   web page (gh-1277) needs live journal and writer updates; they go through a new channel that requires a signed-in
   user with `can_manage_protocols?` and the `live_protocol` toggle, never through `GameProtocolChannel`.
-- Every response of the API controllers (reads, writes and the errors they answer in the envelope) and the 429 of
-  the rate limit are `Cache-Control: private, no-store`.
+- Every response under `/api/` is `Cache-Control: private, no-store`: the API controllers' reads, writes and errors,
+  the errors the exceptions app answers for them (see "Errors") and the 429 of the rate limit. Only the middleware in
+  front of the app answers otherwise: the redirect of a plain-HTTP request to HTTPS (`force_ssl`) and the 403 of a host
+  not in `config.hosts`, neither of which a client on the right HTTPS host meets.
 - Tokens are bearer secrets: the value is shown once, only a digest is stored, they are never logged (filter the
   `Authorization` header and any `token` parameter), and they work only over HTTPS in production.
 - Specs prove it: a request spec that a write broadcasts no event, journal or role to `GameProtocolChannel` while
