@@ -33,6 +33,8 @@ export default class extends Controller {
     this.readOnly = readOnlyFor(this.writer, this.self)
     this.lost = null
     this.confirming = false
+    this.taking = false
+    this.takeOverError = null
     this.queue = new SendQueue({
       post: (events) => this.request(this.eventsUrlValue, "POST", { events }),
       remove: (actionId) => this.request(`${this.eventsUrlValue}/${encodeURIComponent(actionId)}`, "DELETE"),
@@ -172,19 +174,20 @@ export default class extends Controller {
   }
 
   // The journal as the server has it. A page that lost the game stays read-only until it takes it back.
-  // Only the latest read counts: an older answer arriving late would show an older journal.
+  // Only the latest read counts: an older answer arriving late would show an older journal. Says whether the
+  // read went through; one overtaken by a newer read leaves the journal to that one.
   async refresh() {
     const ticket = {}
     this.latestRefresh = ticket
     let journal
     try {
       const response = await this.fetchJson(this.journalUrlValue)
-      if (!response.ok) return
+      if (!response.ok) return false
       journal = await response.json()
     } catch {
-      return
+      return false
     }
-    if (ticket !== this.latestRefresh) return
+    if (ticket !== this.latestRefresh) return true
     this.players = journal.players
     this.events = journal.events
     this.writer = journal.writer
@@ -193,22 +196,26 @@ export default class extends Controller {
       this.claimFirst = claimNeeded(this.writer, this.self)
     }
     this.render()
+    return true
   }
 
+  // The question stays open and busy until the page may write: after the take over and the journal read that
+  // follows it, or once the channel's news made the page the writer. A failure is told in the question, and
+  // trying again is safe: a page that leads already only reads the journal again.
   async takeOver() {
-    this.confirming = false
+    this.taking = true
+    this.render()
     const lostBefore = this.lost
     let response
     try {
       response = await this.fetchJson(this.writerUrlValue, "POST", { writer_id: this.writerId, take_over: true })
     } catch {
-      this.hint = this.textsValue.connection.offline
-      this.render()
+      this.takeOverFailed("offline")
       return
     }
     if (!response.ok) {
-      this.hint = this.textsValue.connection.rejected
-      this.render()
+      // A take over is never refused for another writer, so a conflict means a finished game.
+      this.takeOverFailed(response.status === 409 ? "finished" : "failed")
       return
     }
     this.hint = ""
@@ -216,7 +223,7 @@ export default class extends Controller {
     // and writes already, and reading it again would undo the keys pressed since. Another writer may
     // also have taken the game again since: that loss stands.
     if (!this.readOnly || this.lost !== lostBefore) {
-      this.render()
+      this.takeOverDone()
       return
     }
     // A page that only shows has nothing unsent: the queue went when the game was lost, so nothing is
@@ -224,10 +231,31 @@ export default class extends Controller {
     this.lost = null
     this.ui = emptyUi()
     this.connection = "saved"
-    await this.refresh()
+    if (await this.refresh()) this.takeOverDone()
+    else this.takeOverFailed("unread")
   }
 
+  takeOverDone() {
+    this.taking = false
+    this.confirming = false
+    this.render()
+  }
+
+  // The channel's news may have made the page the writer before a failed answer: the take over went through.
+  takeOverFailed(error) {
+    if (!this.readOnly) {
+      this.takeOverDone()
+      return
+    }
+    this.taking = false
+    this.takeOverError = error
+    this.render()
+  }
+
+  // Nothing is called back while a take over is on its way: the request is out already.
   writerAction(action) {
+    if (this.taking) return
+    this.takeOverError = null
     if (action === "confirm") {
       this.takeOver()
       return
@@ -408,11 +436,12 @@ export default class extends Controller {
 
   render(focus) {
     this.saveScroll()
-    const view = { writer: this.writer, readOnly: this.readOnly, lost: this.lost, confirming: this.confirming }
+    const view = { writer: this.writer, readOnly: this.readOnly, lost: this.lost, confirming: this.confirming, taking: this.taking, error: this.takeOverError }
     const clock = { hour12: this.hour12Value, locale: document.documentElement.lang || undefined }
     this.element.innerHTML = writerHtml(view, this.textsValue.writer, clock)
       + renderScreen(this.state, this.ui, this.textsValue, this.hint, this.connection, { readOnly: this.readOnly })
     this.restoreScroll()
+    this.focusDialog()
     const field = this.fieldToFocus(focus)
     if (field) {
       field.focus()
@@ -428,6 +457,14 @@ export default class extends Controller {
 
   restoreScroll() {
     this.element.querySelectorAll("[data-scroll]").forEach((panel) => { panel.scrollTop = this.scroll[panel.dataset.scroll] ?? 0 })
+  }
+
+  // Rebuilding the question takes the focus out of it: a busy one keeps it on itself, its buttons being off; a
+  // failed one puts it on the button to press next.
+  focusDialog() {
+    if (!this.readOnly || !(this.taking || this.takeOverError)) return
+    const target = this.taking ? "[role='dialog']" : `[data-writer='${this.takeOverError === "finished" ? "cancel" : "confirm"}']`
+    this.element.querySelector(target).focus()
   }
 
   fieldToFocus(focus) {

@@ -42,6 +42,12 @@
   .vm-btn--primary:hover { @apply bg-ink/90; }
   .vm-btn--ghost { @apply border-[#d8cba9] bg-transparent text-ink; }
   .vm-btn--ghost:hover { @apply bg-gold-wash; }
+  .vm-btn:disabled { @apply cursor-not-allowed opacity-60; }
+  .vm-btn--primary:disabled:hover { @apply bg-ink; }
+  .vm-btn--ghost:disabled:hover { @apply bg-transparent; }
+  /* A busy button is off but keeps full contrast: its label says what is going on. */
+  .vm-btn[aria-busy="true"] { @apply cursor-wait opacity-100; }
+  .vm-spinner { @apply size-3.5 flex-none rounded-full border-2 border-current border-r-transparent; animation: vm-spin 0.8s linear infinite; }
   .vm-panel { @apply rounded-lg border border-line bg-panel; }
   .vm-panel--raised { box-shadow: 0 8px 24px rgb(42 36 24 / 0.12); }
   /* Buttons keep their own colours inside the chrome, so the link rules skip them.
@@ -82,6 +88,7 @@
   .vm-link { @apply text-ink underline decoration-gold-line underline-offset-3 hover:decoration-ink; }
   .vm-btn--danger { @apply border-alert-ink/30 bg-transparent text-alert-ink; }
   .vm-btn--danger:hover { @apply bg-alert-soft; }
+  .vm-btn--danger:disabled:hover { @apply bg-transparent; }
   .vm-field-label { @apply mb-1 block text-sm font-medium text-ink; }
   .vm-input { @apply w-full rounded-md border border-[#d8cba9] bg-white px-3 py-2 text-sm text-ink; }
   .vm-input:focus-visible { @apply border-ink outline-1 outline-ink; }
@@ -213,6 +220,7 @@
   .lp-dialog h2 { @apply m-0 font-serif text-lg font-bold; }
   .lp-dialog p { @apply m-0 text-sm leading-normal; }
   .lp-dialog-actions { @apply flex justify-end gap-2; }
+  .lp-dialog-error { @apply rounded-lg border border-alert-ink/20 bg-alert-soft px-4 py-3 text-sm leading-normal text-alert-ink; }
   .focus-toast { animation: focus-toast-out 0.4s ease-in 6s forwards; }
 
   /*
@@ -678,6 +686,14 @@
     justify-content: center;
   }
 
+}
+
+@keyframes vm-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vm-spinner { animation-duration: 2.4s; }
 }
 
 @keyframes focus-toast-out {
