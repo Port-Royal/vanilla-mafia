@@ -17,6 +17,7 @@ RSpec.describe Music::RemoveTrackService do
   before do
     allow(Music::Connector).to receive(:for).and_return(connector)
     allow(connector).to receive(:remove).and_return(result)
+    allow(Music::Notifications).to receive(:removal_failed)
   end
 
   def failing_with(error)
@@ -164,6 +165,11 @@ RSpec.describe Music::RemoveTrackService do
       expect { call }.not_to(change { [ MusicChange.count, track.reload.state ] })
     end
 
+    it "tells nobody yet" do
+      call
+      expect(Music::Notifications).not_to have_received(:removal_failed)
+    end
+
     context "with four failed attempts before" do
       let(:attempts) { 4 }
 
@@ -184,6 +190,11 @@ RSpec.describe Music::RemoveTrackService do
           expect(removal.reload).to have_attributes(status: "failed", outcome: "transient", attempts: 6,
                                                     completed_at: Time.current, next_attempt_at: nil)
         end
+      end
+
+      it "tells the user to remove the track by hand" do
+        call
+        expect(Music::Notifications).to have_received(:removal_failed).with(removal).once
       end
     end
   end
@@ -216,6 +227,11 @@ RSpec.describe Music::RemoveTrackService do
 
       it "records nothing" do
         expect { call }.not_to(change { [ MusicChange.count, track.reload.state ] })
+      end
+
+      it "tells the user to remove the track by hand" do
+        call
+        expect(Music::Notifications).to have_received(:removal_failed).with(removal).once
       end
     end
   end

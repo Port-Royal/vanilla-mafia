@@ -30,6 +30,10 @@ module Api::V1::MusicSerializer
       attempts: removal.attempts, requested_at: time(removal.requested_at), completed_at: time(removal.completed_at) }
   end
 
+  def device(device)
+    { push: device.fcm_token.present?, registered_at: time(device.fcm_token_registered_at) }
+  end
+
   def time(value)
     value.utc.iso8601(3) if value
   end

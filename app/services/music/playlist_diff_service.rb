@@ -3,6 +3,9 @@ module Music
   # that appeared or left as a MusicChange. A failed read records nothing: a transient error must never look like a
   # mass deletion. Returns the changes recorded, in cursor order.
   class PlaylistDiffService
+    # Reads failing this long since the last sync (or the follow) are worth telling the user about, once.
+    STALE_AFTER = 24.hours
+
     def self.call(playlist) = new(playlist).call
 
     def initialize(playlist)
@@ -83,9 +86,20 @@ module Music
     def record_failure(error)
       @playlist.update!(last_read_failed_at: Time.current, last_read_error: error.code)
       case error
-      when Connector::Revoked then @source.mark_needs_reconnect!(error.code)
+      when Connector::Revoked then return @source.mark_needs_reconnect!(error.code)
       when Connector::PlaylistNotFound then @playlist.missing!
       end
+      notify_stale
+    end
+
+    # A Revoked source has its own notice. A playlist followed again lately counts from the follow, not from a sync of
+    # before it was unfollowed.
+    def notify_stale
+      return if @playlist.stale_notified_at
+      return if [ @playlist.last_synced_at, @playlist.followed_at ].compact.max > STALE_AFTER.ago
+
+      @playlist.update!(stale_notified_at: Time.current)
+      Notifications.sync_failing(@playlist)
     end
   end
 end

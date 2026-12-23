@@ -31,7 +31,7 @@ module Music
     rescue Connector::Transient => e
       retry_later(e)
     rescue Connector::Error => e
-      @removal.fail!(e.code)
+      fail_with(e.code)
     end
 
     private
@@ -48,7 +48,13 @@ module Music
       delay = BACKOFF[@removal.attempts - 1]
       return @removal.update!(next_attempt_at: delay.from_now) if delay
 
-      @removal.fail!(error.code)
+      fail_with(error.code)
+    end
+
+    # The track stays in the playlist: the host has to remove it by hand.
+    def fail_with(code)
+      @removal.fail!(code)
+      Notifications.removal_failed(@removal)
     end
   end
 end

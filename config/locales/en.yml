@@ -1408,6 +1408,23 @@ en:
         other: "YouTube answered with an error (%{code}). We will retry at the next check."
       disconnect: "Disconnect YouTube"
       disconnect_confirm: "Disconnect YouTube? The site stops following the playlist and MafHost gets no more changes. The playlist on YouTube stays as it is."
+    notifications:
+      changes: "Playlist “%{title}”: %{summary}"
+      added:
+        one: "%{count} new track"
+        other: "%{count} new tracks"
+      gone:
+        one: "%{count} removed"
+        other: "%{count} removed"
+      missing: "Waiting for download: %{tracks}"
+      tracks:
+        one: "%{count} track"
+        other: "%{count} tracks"
+      needs_reconnect: "%{service} disconnected: reconnect it on the site"
+      sync_failing: "Playlist “%{title}” has not updated for a day"
+      removal_failed: "Could not remove “%{track}” from the playlist: remove it by hand"
+      services:
+        youtube: "YouTube"
     flash:
       connected: "YouTube connected. Pick a playlist."
       connect_failed: "Could not connect YouTube. Please try again."

@@ -21,3 +21,7 @@ production:
     class: Music::RetryRemovalsJob
     queue: default
     schedule: every 5 minutes
+  music_remind_missing:
+    class: Music::RemindMissingJob
+    queue: default
+    schedule: every day at 12:00

@@ -134,6 +134,8 @@ Rails.application.routes.draw do
         put "inventory", to: "inventories#update"
         post "removals", to: "removals#create"
         get "removals/:client_id", to: "removals#show", as: :removal, constraints: { client_id: %r{[^/]+} }, format: false
+        put "device", to: "devices#update"
+        delete "device", to: "devices#destroy"
       end
     end
   end

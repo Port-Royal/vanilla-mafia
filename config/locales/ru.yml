@@ -753,6 +753,29 @@ ru:
         other: "YouTube ответил ошибкой (%{code}). Повторим при следующей проверке."
       disconnect: "Отключить YouTube"
       disconnect_confirm: "Отключить YouTube? Сайт перестанет следить за плейлистом, а MafHost больше не получит изменений. Сам плейлист в YouTube не изменится."
+    notifications:
+      changes: "В плейлисте «%{title}»: %{summary}"
+      added:
+        one: "%{count} новый трек"
+        few: "%{count} новых трека"
+        many: "%{count} новых треков"
+        other: "%{count} новых трека"
+      gone:
+        one: "%{count} удалён"
+        few: "%{count} удалено"
+        many: "%{count} удалено"
+        other: "%{count} удалено"
+      missing: "Ждут загрузки: %{tracks}"
+      tracks:
+        one: "%{count} трек"
+        few: "%{count} трека"
+        many: "%{count} треков"
+        other: "%{count} трека"
+      needs_reconnect: "%{service} отключился: переподключите на сайте"
+      sync_failing: "Плейлист «%{title}» не обновляется сутки"
+      removal_failed: "Не удалось убрать из плейлиста «%{track}»: удалите вручную"
+      services:
+        youtube: "YouTube"
     flash:
       connected: "YouTube подключён. Выберите плейлист."
       connect_failed: "Не удалось подключить YouTube. Попробуйте ещё раз."

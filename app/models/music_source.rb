@@ -19,8 +19,10 @@ class MusicSource < ApplicationRecord
     Music::Connector.for(self)
   end
 
+  # The user is told once per transition.
   def mark_needs_reconnect!(code)
     update!(state: :needs_reconnect, last_error: code)
+    Music::Notifications.needs_reconnect(self) if saved_change_to_state?
   end
 
   # Follows the playlist `ref` names (a Music::Connector::PlaylistRef) instead of the one followed now. A playlist
@@ -33,7 +35,8 @@ class MusicSource < ApplicationRecord
       else
         current.update!(unfollowed_at: Time.current) if current
         music_playlists.find_or_initialize_by(external_id: ref.external_id).tap do |playlist|
-          playlist.update!(title: ref.title, followed_at: Time.current, unfollowed_at: nil)
+          # A new follow gets its own day before a failing sync is reported again.
+          playlist.update!(title: ref.title, followed_at: Time.current, unfollowed_at: nil, stale_notified_at: nil)
         end
       end
     end
