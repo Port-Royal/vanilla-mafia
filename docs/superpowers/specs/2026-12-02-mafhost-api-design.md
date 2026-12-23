@@ -498,14 +498,16 @@ Client guidance:
 | 422 | `rules_version_required` | write without `rules_version` | |
 | 422 | `invalid_parameter` | `GET /api/v1/games` with an unknown `filter` or a `table` that is not a positive decimal integer | `{parameter}` |
 | 400 | `bad_request` | a required parameter is missing or has the wrong shape (message `Missing or malformed parameters`), or the body is not JSON (message `Bad Request`) | |
-| 404 | `not_found` | a path or method no API route matches (message `Not Found`) | |
+| 404 | `not_found` | a path, or a known HTTP method on a path, no API route matches (message `Not Found`) | |
 | 429 | `too_many_requests` | the address passed the rate limit (see "Rate limit"); the request was not handled | |
 | 500 | `internal_server_error` | an exception no API controller rescues (message `Internal Server Error`); the exception is never in the answer | |
 
 The errors outside the API controllers (an unknown path, a body that is not JSON, an unrescued exception) come from
 the exceptions app (`config.exceptions_app = routes`): under `/api/` it routes them to `Api::ErrorsController`, which
 answers the envelope with the status's standard name as `code` and its reason phrase as `message`, and
-`Cache-Control: private, no-store`. Paths outside `/api/` keep the site's HTML error pages.
+`Cache-Control: private, no-store`. Any other status the exceptions app hands over answers the same way, e.g. an HTTP
+method Rails does not know (`FOO /api/v1/me`) is `405 method_not_allowed`. Paths outside `/api/` keep the site's HTML
+error pages.
 
 Precedence for a write: authentication (401), access and game (404), request shape (`rules_version_required`,
 `batch_invalid` for an `events` that is not an array, `batch_too_large`, `batch_invalid` for an element that is not

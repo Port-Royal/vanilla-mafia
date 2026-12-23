@@ -31,6 +31,12 @@ RSpec.describe "API errors outside the controllers" do
     it_behaves_like "an API error", :not_found, "not_found", "Not Found"
   end
 
+  context "with an HTTP method Rails does not know" do
+    before { process(:foo, api_v1_me_path, headers:) }
+
+    it_behaves_like "an API error", :method_not_allowed, "method_not_allowed", "Method Not Allowed"
+  end
+
   context "with a body that is not JSON" do
     let(:game) { create(:game) }
 
