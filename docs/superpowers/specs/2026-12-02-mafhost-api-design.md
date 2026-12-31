@@ -108,12 +108,15 @@ Who the token belongs to. MafHost calls it to connect a site and to check the co
 
 ```json
 {
-  "user": { "name": "Mr. Wolf" },
+  "user": { "id": 42, "name": "Mr. Wolf" },
   "token": { "name": "Pixel 8 стол 1" }
 }
 ```
 
-- `user.name`: the name of the user's claimed player, or the user's email when no player is claimed.
+- `user.id`: the account's id on this site, an integer. It never changes, so a client keys what it stores per account
+  on the site address plus this id (gh-1518).
+- `user.name`: the name of the user's claimed player, or the user's email when no player is claimed. For display only:
+  it changes when the user claims a player.
 - `token.name`: the name the judge gave the token (the device) in the profile.
 
 It answers with the rules of "Authentication and access", and with nothing else:
