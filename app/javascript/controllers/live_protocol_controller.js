@@ -154,13 +154,15 @@ export default class extends Controller {
 
   // A network failure or a server error is worth repeating. Anything else the server refused
   // will be refused again, so the queue stops and the screen says so. A refusal naming the writer
-  // means another writer took the game.
+  // means another writer took the game, and a bare conflict that the game is finished.
   async request(url, method, body = {}) {
     const response = await this.fetchJson(url, method, { ...body, writer_id: this.writerId })
     if (response.ok) return
     if (response.status >= 500) throw new Error(`Server error: ${response.status}`)
-    const refusal = response.status === 409 ? await response.json().catch(() => null) : null
+    if (response.status !== 409) throw new PermanentError(response.status)
+    const refusal = await response.json().catch(() => null)
     if (refusal && refusal.writer) this.lose(refusal.writer)
+    else this.queue.dropFinish()
     throw new PermanentError(response.status, refusal)
   }
 
@@ -224,6 +226,10 @@ export default class extends Controller {
     if (!journal) return false
     this.follow(journal.writer, journal.finished)
     this.showJournal(journal.players, journal.events)
+    // The player chosen in a review goes with it.
+    if (!this.reviewing) this.ui = { ...this.ui, filter: null }
+    // A refusal by the finished game is over once the page may write and has nothing left to send.
+    if (!this.readOnly && this.queue.items.length === 0) this.connection = "saved"
     // A page that writes has no question to ask, nor is there a finished game to take over: one left open, or failed,
     // must not come back with a later loss.
     if (!this.readOnly || this.finished) {

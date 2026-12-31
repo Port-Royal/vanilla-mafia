@@ -1519,8 +1519,22 @@ describe("LiveProtocolController and the writer of the game", () => {
         press("Digit4")
         journalAnswer({ events: partway, finished: false })
         await readJournal()
+        const { filter } = controller.ui
+        journalAnswer({ events: partway, writer: mafhost, finished: false })
+        cable.callbacks.received({ scope: "writer", writer: mafhost })
+        await flushPromises()
+        journalAnswer({ events: over })
+        await readJournal()
 
-        expect(document.querySelector(".lp-filter")).toBeNull()
+        expect([filter, document.querySelector(".lp-picker") !== null, chosen()]).toEqual([null, true, null])
+      })
+
+      it("keeps the open tab", async () => {
+        click('[data-tab="sheet"]')
+        journalAnswer({ events: partway, finished: false })
+        await readJournal()
+
+        expect(document.querySelector(".lp-sheet")).not.toBeNull()
       })
 
       it("only shows the game when another writer leads", async () => {
@@ -1597,6 +1611,69 @@ describe("LiveProtocolController and the writer of the game", () => {
         await readJournal()
 
         expect([document.querySelector(".lp-writer--lost .lp-writer-hint") !== null, queued(), controller.events]).toEqual([true, [], partway])
+      })
+    })
+
+    describe("with an unsent finish of this page", () => {
+      const finish = over.slice(-1)
+      const note = JSON.parse(oldQueue())[0]
+      const reset = { players, events: partway, writer: null, finished: false }
+      const open = async (items) => {
+        window.localStorage.setItem(queueKey, JSON.stringify(items))
+        await mount({ list: partway, finished: true })
+        await flushPromises()
+        await tick()
+      }
+
+      describe("the server refuses, since the game is finished already", () => {
+        beforeEach(async () => {
+          respond = () => json(409)
+          await open([{ type: "post", events: finish }])
+        })
+
+        it("says so and forgets the finish", () => {
+          expect([status().textContent, queued()]).toEqual(["connection.rejected", []])
+        })
+
+        it("still says so when the journal is read again", async () => {
+          journalAnswer({ events: partway })
+          await readJournal()
+
+          expect(status().textContent).toBe("connection.rejected")
+        })
+
+        it("does not finish the game again once the result is reset", async () => {
+          respond = (url) => (url === "/journal" ? json(200, reset) : json(200, { saved: [] }))
+          await readJournal()
+
+          expect([sent("/events").length, controller.state.stage, status().textContent, status().classList.contains("lp-status--bad")])
+            .toEqual([1, "speech", "connection.saved", false])
+        })
+      })
+
+      it("sends the other actions of the queue once the result is reset", async () => {
+        respond = () => json(409)
+        await open([{ type: "post", events: [...note.events, ...finish] }])
+        respond = (url) => (url === "/journal" ? json(200, reset) : json(200, { saved: [] }))
+        await readJournal()
+
+        expect([sent("/events").at(-1).body.events.map((event) => event.kind), queued()]).toEqual([["note"], []])
+      })
+
+      it("keeps saying the connection is lost after a reset while the finish still waits to be sent again", async () => {
+        respond = () => json(500)
+        await open([{ type: "post", events: finish }])
+        respond = (url) => (url === "/journal" ? json(200, reset) : json(500))
+        await readJournal()
+
+        expect(status().textContent).toBe("connection.offline")
+      })
+
+      it.each([["a server error", () => json(500)], ["a lost connection", () => Promise.reject(new TypeError("offline"))], ["a refusal for another reason", () => json(422)]])("keeps it after %s", async (_name, answer) => {
+        respond = answer
+        await open([{ type: "post", events: finish }])
+
+        expect(queued().flatMap((item) => item.events.map((event) => event.kind))).toEqual(["game_finished"])
       })
     })
 
