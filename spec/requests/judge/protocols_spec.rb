@@ -549,10 +549,10 @@ RSpec.describe "Judge::Protocols" do
         expect(response).to redirect_to(live_judge_protocol_path(Game.last))
       end
 
-      it "still shows a game entered as finished" do
+      it "returns to the protocol list after a game entered as finished" do
         post judge_protocols_path, params: { game: { game_number: 78, played_on: "2026-01-15", result: "draw", competition_id: competition.id }, participations: { "1" => { player_name: "Живой игрок", role_code: "" } } }
 
-        expect(response).to redirect_to(game_path(Game.last))
+        expect(response).to redirect_to(judge_protocols_path)
       end
     end
 
@@ -640,18 +640,39 @@ RSpec.describe "Judge::Protocols" do
       context "with valid params" do
         let(:game_params) { { game_number: 99, played_on: "2026-01-15", judge: "Иван", result: "peace_victory", competition_id: competition.id } }
 
-        it "creates a game and redirects to show" do
+        it "creates a game and returns to the protocol list" do
           expect {
             post judge_protocols_path, params: { game: game_params, participations: valid_participations_params }
           }.to change(Game, :count).by(1)
 
-          expect(response).to redirect_to(game_path(Game.last))
+          expect(response).to redirect_to(judge_protocols_path)
         end
 
         it "creates participations for filled seats" do
           expect {
             post judge_protocols_path, params: { game: game_params, participations: valid_participations_params }
           }.to change(GameParticipation, :count).by(1)
+        end
+      end
+
+      context "when the protocol list opens after creating a finished game" do
+        let(:game_params) { { game_number: 99, played_on: "2026-01-15", result: "peace_victory", competition_id: competition.id } }
+
+        before do
+          post judge_protocols_path, params: { game: game_params, participations: valid_participations_params }
+          follow_redirect!
+        end
+
+        it "shows the success notice" do
+          expect(response.parsed_body.text).to include(I18n.t("game_protocols.create.success"))
+        end
+
+        it "offers a new protocol" do
+          assert_select "a[href='#{new_judge_protocol_path}']", text: I18n.t("game_protocols.index.new_protocol")
+        end
+
+        it "lists the created game as finished" do
+          assert_select "#finished-protocols a[href='#{edit_judge_protocol_path(Game.last)}']"
         end
       end
 
@@ -949,7 +970,7 @@ RSpec.describe "Judge::Protocols" do
       context "with in_progress result" do
         let(:game_params) { { game_number: 95, result: "in_progress", competition_id: competition.id } }
 
-        it "redirects to edit instead of show" do
+        it "redirects to edit instead of the protocol list" do
           post judge_protocols_path, params: { game: game_params, participations: valid_participations_params }
           expect(response).to redirect_to(edit_judge_protocol_path(Game.last))
         end
@@ -1056,12 +1077,12 @@ RSpec.describe "Judge::Protocols" do
 
       let(:game_params) { { game_number: 98, played_on: "2026-01-15", judge: "Мария", result: "mafia_victory", competition_id: competition.id } }
 
-      it "creates a game and redirects to show" do
+      it "creates a game and returns to the protocol list" do
         expect {
           post judge_protocols_path, params: { game: game_params, participations: valid_participations_params }
         }.to change(Game, :count).by(1)
 
-        expect(response).to redirect_to(game_path(Game.last))
+        expect(response).to redirect_to(judge_protocols_path)
       end
     end
 
