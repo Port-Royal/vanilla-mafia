@@ -55,7 +55,7 @@ RSpec.describe "API v1: me" do
     end
 
     it "returns the user and the device" do
-      expect(json).to eq("user" => { "name" => "Mr. Wolf" }, "token" => { "name" => "Pixel 8 стол 1" })
+      expect(json).to eq("user" => { "id" => judge.id, "name" => "Mr. Wolf" }, "token" => { "name" => "Pixel 8 стол 1" })
     end
 
     it "forbids caching" do
@@ -73,7 +73,27 @@ RSpec.describe "API v1: me" do
     let(:value) { admin_token.value }
 
     it "names the user by email" do
-      expect(json).to eq("user" => { "name" => "admin@example.com" }, "token" => { "name" => "Tablet" })
+      expect(json).to eq("user" => { "id" => admin.id, "name" => "admin@example.com" }, "token" => { "name" => "Tablet" })
+    end
+  end
+
+  context "when the user claims a player between two requests" do
+    let(:claimer) { create(:user, :judge, email: "claimer@example.com") }
+    let(:value) { create(:api_token, user: claimer).value }
+    let(:claimed_player) { create(:player, name: "Winston") }
+    let!(:user_before_claim) { response.parsed_body["user"] }
+
+    before do
+      ClaimPlayerService.call(user: claimer, player: claimed_player)
+      get api_v1_me_path, headers:
+    end
+
+    it "names the user by email before the claim" do
+      expect(user_before_claim).to eq("id" => claimer.id, "name" => "claimer@example.com")
+    end
+
+    it "changes the name and keeps the id after the claim" do
+      expect(json["user"]).to eq("id" => user_before_claim["id"], "name" => "Winston")
     end
   end
 
