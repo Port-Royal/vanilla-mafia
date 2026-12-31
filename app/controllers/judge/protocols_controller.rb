@@ -134,11 +134,13 @@ class Judge::ProtocolsController < ApplicationController
   end
 
   # The overlay switches OBS scenes on the phase. Setting or clearing the result here moves it to
-  # or from "finished" without a journal write, so it goes out from here.
+  # or from "finished" without a journal write, so it goes out from here. The judges' pages watching the
+  # live protocol hear of it too: the journal they read says whether the game is finished.
   def broadcast_phase_change(was_in_progress)
     return if @game.in_progress? == was_in_progress
 
     GameProtocolChannel.broadcast_to(@game, { scope: "phase", phase: @game.overlay_phase })
+    LiveProtocolChannel.journal_changed(@game)
   end
 
   def broadcast_role_visibility_change(roles_were_public)

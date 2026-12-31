@@ -203,12 +203,14 @@ RSpec.describe "GameProtocol broadcasting" do
     end
   end
 
-  # The overlay switches OBS scenes on the phase; a result set or cleared on the paper form moves it too.
-  describe "the phase for the overlay" do
+  # The overlay switches OBS scenes on the phase; a result set or cleared on the paper form moves it too. The judges'
+  # pages watching the live protocol read the journal again, since it says whether the game is finished.
+  describe "the phase for the overlay and the signal for the live protocol pages" do
     let(:game) { create(:game, game_number: 3, competition:, result: initial_result) }
     let(:initial_result) { "in_progress" }
     let(:phase_message) { ->(phase) { { scope: "phase", phase: } } }
     let(:any_phase) { hash_including(scope: "phase") }
+    let(:journal_signal) { { scope: "journal" } }
     let(:autosave) { ->(field, value) { patch autosave_judge_protocol_path(game), params: { scope: "game", field:, value: }, as: :json } }
     let(:save_form) do
       lambda do |result|
@@ -223,6 +225,10 @@ RSpec.describe "GameProtocol broadcasting" do
       it "broadcasts the finished phase" do
         expect { autosave.call("result", "draw") }.to have_broadcasted_to(game).from_channel(GameProtocolChannel).with(phase_message.call("finished"))
       end
+
+      it "tells the live protocol pages to read the journal again" do
+        expect { autosave.call("result", "draw") }.to have_broadcasted_to(game).from_channel(LiveProtocolChannel).with(journal_signal).once
+      end
     end
 
     context "when autosave reopens a finished game" do
@@ -233,6 +239,10 @@ RSpec.describe "GameProtocol broadcasting" do
       it "broadcasts the phase replayed from the journal" do
         expect { autosave.call("result", "in_progress") }.to have_broadcasted_to(game).from_channel(GameProtocolChannel).with(phase_message.call("deal"))
       end
+
+      it "tells the live protocol pages to read the journal again" do
+        expect { autosave.call("result", "in_progress") }.to have_broadcasted_to(game).from_channel(LiveProtocolChannel).with(journal_signal).once
+      end
     end
 
     context "when autosave corrects the result of a finished game" do
@@ -241,17 +251,29 @@ RSpec.describe "GameProtocol broadcasting" do
       it "broadcasts no phase" do
         expect { autosave.call("result", "mafia_victory") }.not_to have_broadcasted_to(game).from_channel(GameProtocolChannel).with(any_phase)
       end
+
+      it "tells the live protocol pages nothing" do
+        expect { autosave.call("result", "mafia_victory") }.not_to have_broadcasted_to(game).from_channel(LiveProtocolChannel)
+      end
     end
 
     context "when autosave changes another field" do
       it "broadcasts no phase" do
         expect { autosave.call("judge", "Другой") }.not_to have_broadcasted_to(game).from_channel(GameProtocolChannel).with(any_phase)
       end
+
+      it "tells the live protocol pages nothing" do
+        expect { autosave.call("judge", "Другой") }.not_to have_broadcasted_to(game).from_channel(LiveProtocolChannel)
+      end
     end
 
     context "when the form finishes a running game" do
       it "broadcasts the finished phase" do
         expect { save_form.call("peace_victory") }.to have_broadcasted_to(game).from_channel(GameProtocolChannel).with(phase_message.call("finished"))
+      end
+
+      it "tells the live protocol pages to read the journal again" do
+        expect { save_form.call("peace_victory") }.to have_broadcasted_to(game).from_channel(LiveProtocolChannel).with(journal_signal).once
       end
     end
 
@@ -261,19 +283,47 @@ RSpec.describe "GameProtocol broadcasting" do
       it "broadcasts no phase" do
         expect { save_form.call("mafia_victory") }.not_to have_broadcasted_to(game).from_channel(GameProtocolChannel).with(any_phase)
       end
+
+      it "tells the live protocol pages nothing" do
+        expect { save_form.call("mafia_victory") }.not_to have_broadcasted_to(game).from_channel(LiveProtocolChannel)
+      end
     end
 
     context "when the form saves a running game without a result" do
       it "broadcasts no phase" do
         expect { save_form.call(nil) }.not_to have_broadcasted_to(game).from_channel(GameProtocolChannel).with(any_phase)
       end
+
+      it "tells the live protocol pages nothing" do
+        expect { save_form.call(nil) }.not_to have_broadcasted_to(game).from_channel(LiveProtocolChannel)
+      end
+    end
+
+    context "when the form reopens a finished game" do
+      let(:initial_result) { "draw" }
+
+      before { create(:game_protocol_event, game:, position: 1, kind: "deal", phase: "deal", day_number: 0) }
+
+      it "broadcasts the phase replayed from the journal" do
+        expect { save_form.call("in_progress") }.to have_broadcasted_to(game).from_channel(GameProtocolChannel).with(phase_message.call("deal"))
+      end
+
+      it "tells the live protocol pages to read the journal again" do
+        expect { save_form.call("in_progress") }.to have_broadcasted_to(game).from_channel(LiveProtocolChannel).with(journal_signal).once
+      end
     end
 
     context "when the form fails to save" do
+      let(:save_invalid_form) do
+        -> { patch judge_protocol_path(game), params: { game: { game_number: nil, competition_id: competition.id, result: "draw" }, participations: {} } }
+      end
+
       it "broadcasts no phase" do
-        expect {
-          patch judge_protocol_path(game), params: { game: { game_number: nil, competition_id: competition.id, result: "draw" }, participations: {} }
-        }.not_to have_broadcasted_to(game).from_channel(GameProtocolChannel).with(any_phase)
+        expect { save_invalid_form.call }.not_to have_broadcasted_to(game).from_channel(GameProtocolChannel).with(any_phase)
+      end
+
+      it "tells the live protocol pages nothing" do
+        expect { save_invalid_form.call }.not_to have_broadcasted_to(game).from_channel(LiveProtocolChannel)
       end
     end
   end

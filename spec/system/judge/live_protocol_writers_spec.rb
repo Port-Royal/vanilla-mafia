@@ -229,6 +229,33 @@ RSpec.describe "Live protocol: one writer per game" do
       expect(page).to have_no_css("#lp-work")
     end
 
+    context "with the protocol form open in another window" do
+      let(:pick_result) { ->(result) { within_window(form_window) { find("input[name='game[result]'][value='#{result}']").click } } }
+      let(:form_window) { open_new_window }
+
+      before do
+        expect_controller_connected("#live-protocol[data-live-protocol-subscribed]")
+        within_window(form_window) do
+          visit edit_judge_protocol_path(game)
+          expect_controller_connected("[data-protocol-autosave-connected]")
+          click_button I18n.t("game_protocols.autosave.toggle_off")
+        end
+      end
+
+      after { form_window.close }
+
+      it "follows the form finishing the game and setting it back in progress" do
+        pick_result.call("draw")
+        expect(page).to have_css(".lp-writer[role='status']", exact_text: texts[:take_over_finished], wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+        expect(page).to have_no_button(texts[:take_over])
+
+        pick_result.call("in_progress")
+        expect(page).to have_css(".lp-writer[role='status']", text: /Игру ведёт MafHost «Pixel 8»/, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+        expect(page).to have_button(texts[:take_over])
+        expect(page).to have_no_css("#lp-work")
+      end
+    end
+
     it "keeps MafHost as the writer when the take over is cancelled" do
       click_button texts[:take_over]
       within("[role='dialog']") { click_button texts[:cancel] }
