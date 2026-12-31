@@ -170,10 +170,11 @@ class Judge::ProtocolsController < ApplicationController
     Integer(params[:table_number], exception: false) || Game::DEFAULT_TABLE
   end
 
+  # The list has the button for the next protocol: a judge often enters several finished games in a row.
   def after_create_path(game)
-    return live_judge_protocol_path(game) if game.in_progress? && FeatureToggle.enabled?("live_protocol")
+    return judge_protocols_path unless game.in_progress?
 
-    after_save_path(game)
+    FeatureToggle.enabled?("live_protocol") ? live_judge_protocol_path(game) : edit_judge_protocol_path(game)
   end
 
   def after_save_path(game)
