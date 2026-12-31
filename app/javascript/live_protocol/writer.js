@@ -67,16 +67,21 @@ function readOnlyBanner(writer, texts, options, taking) {
   </div>`
 }
 
+// A finished game has no writer to name and cannot be taken over.
+const finishedBanner = (texts) =>
+  `<div class="lp-writer" role="status"><span class="lp-writer-title">${escapeHtml(texts.take_over_finished)}</span></div>`
+
 function droppedText(count, texts, locale) {
   const form = texts[`dropped_${new Intl.PluralRules(locale).select(count)}`] ?? texts.dropped_other
   return fill(form, { count })
 }
 
-function lostBanner({ writer, dropped }, texts, options, taking) {
+function lostBanner({ writer, dropped }, texts, options, { taking, finished }) {
   const title = fill(texts.lost, { writer: writerName(writer, texts), time: clock(writer.claimed_at, options) })
   const hint = dropped > 0 ? `<span class="lp-writer-hint">${droppedText(dropped, texts, options.locale)}</span>` : ""
+  const next = finished ? `<span class="lp-writer-hint">${escapeHtml(texts.take_over_finished)}</span>` : `<div>${takeOverButton("vm-btn--danger", texts.take_back, taking)}</div>`
   return `<div class="lp-writer lp-writer--lost" role="alert"><span class="lp-writer-title">${title}</span>${hint}
-    <div>${takeOverButton("vm-btn--danger", texts.take_back, taking)}</div>
+    ${next}
   </div>`
 }
 
@@ -96,12 +101,16 @@ function takeOverDialog(writer, texts, { taking, error, announce }) {
   </div></div>`
 }
 
+function bannerHtml({ writer, finished, lost, taking }, texts, options) {
+  if (lost) return lostBanner(lost, texts, options, { taking, finished })
+  return finished ? finishedBanner(texts) : readOnlyBanner(writer, texts, options, taking)
+}
+
 // What the page shows above the console: nothing while it writes; who leads while it only shows; the alert
-// after another writer took the game from it; and the confirmation of a take over, busy while it is on its way
-// (`taking`) and with the reason it failed (`error`: offline, finished, failed or unread), as an alert only when
-// `announce`: a screen reader would read the failure again on every rebuild.
-export function writerHtml({ writer, readOnly, lost, confirming, taking = false, error = null, announce = true }, texts, options) {
+// after another writer took the game from it; that the game is finished; and the confirmation of a take over,
+// busy while it is on its way (`taking`) and with the reason it failed (`error`: offline, finished, failed or
+// unread), as an alert only when `announce`: a screen reader would read the failure again on every rebuild.
+export function writerHtml({ writer, readOnly, finished = false, lost, confirming, taking = false, error = null, announce = true }, texts, options) {
   if (!readOnly) return ""
-  const banner = lost ? lostBanner(lost, texts, options, taking) : readOnlyBanner(writer, texts, options, taking)
-  return banner + (confirming ? takeOverDialog(writer, texts, { taking, error, announce }) : "")
+  return bannerHtml({ writer, finished, lost, taking }, texts, options) + (confirming ? takeOverDialog(writer, texts, { taking, error, announce }) : "")
 }
