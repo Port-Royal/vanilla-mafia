@@ -60,7 +60,7 @@ function seatMark(state, ui, seat) {
   return ui.marks.includes(seat) || ui.pending?.seats.includes(seat) || (state.stage === "deal" && ui.deal.sheriff === seat)
 }
 
-function seatHtml(state, ui, texts, seat) {
+function seatHtml(state, ui, texts, seat, readOnly) {
   const player = state.players[seat]
   if (!player) return `<div class="lp-seat lp-seat--empty" data-seat="${seat}"><span class="lp-n">${seat}</span></div>`
 
@@ -72,8 +72,9 @@ function seatHtml(state, ui, texts, seat) {
   const role = rolesShown(state, ui) && ROLE_LETTERS[player.role]
     ? `<span class="lp-role lp-role--${player.role}" data-role="${player.role}">${escapeHtml(texts.roles[player.role])}</span>`
     : '<span class="lp-role"></span>'
+  const cancel = (kind) => (readOnly ? "" : ` data-cancel="cancel_${kind}" data-cancel-seat="${seat}"`)
   const dots = (count, total, kind) => Array.from({ length: total }, (_unused, index) => (index < count
-    ? `<span class="lp-dot lp-dot--${kind} lp-dot--on" data-cancel="cancel_${kind}" data-cancel-seat="${seat}"></span>`
+    ? `<span class="lp-dot lp-dot--${kind} lp-dot--on"${cancel(kind)}></span>`
     : `<span class="lp-dot lp-dot--${kind}"></span>`)).join("")
   const status = player.out ? texts.out[player.outReason] : ""
 
@@ -251,7 +252,9 @@ const STAGE_VIEWS = {
   finished(state, ui, texts) {
     if (!texts.summary) return `${heading(texts.finish.eyebrow, escapeHtml(texts.finish.done))}<div class="lp-group">${escapeHtml(texts.filter.hint)}</div>`
     const summary = gameSummary(state)
-    return `${heading(texts.finish.done, escapeHtml(texts.results[summary.result]))}${pickerHtml(state, ui, texts)}${chosenSummary(state, ui, texts, summary)}`
+    // A game finished on the protocol form has no result in its journal.
+    const title = summary.result ? heading(texts.finish.done, escapeHtml(texts.results[summary.result])) : heading(texts.finish.eyebrow, escapeHtml(texts.finish.done))
+    return `${title}${pickerHtml(state, ui, texts)}${chosenSummary(state, ui, texts, summary)}`
   }
 }
 
@@ -368,12 +371,12 @@ function tabsHtml(ui, texts) {
   return `<div class="lp-tabs">${tab("log", texts.log.title)}${tab("sheet", texts.sheet.title)}</div>`
 }
 
-function filteredBlock(state, ui, texts, title, events) {
-  const rows = byStage(events, texts, (event) => logEntry(state, ui, texts, event))
+function filteredBlock(state, ui, texts, title, events, readOnly) {
+  const rows = byStage(events, texts, (event) => logEntry(state, ui, texts, event, { readOnly }))
   return `<div class="lp-group"><h3>${escapeHtml(title)}</h3>${rows || escapeHtml(texts.sheet.nothing)}</div>`
 }
 
-function filteredLog(state, ui, texts) {
+function filteredLog(state, ui, texts, readOnly) {
   const seat = ui.filter
   const player = state.players[seat]
   if (!player) return `<div class="lp-log">${escapeHtml(texts.filter.empty_seat)}</div>`
@@ -382,30 +385,33 @@ function filteredLog(state, ui, texts) {
     <div class="lp-filter"><b>${seat} ${nameOf(state, seat)}</b>
       <span class="lp-role lp-role--${player.role}" data-role="${player.role}">${escapeHtml(texts.roles[player.role])}</span>
       <span>${escapeHtml(texts.filter[`outcome_${outcomeOf(state, seat)}`])}</span></div>
-    ${filteredBlock(state, ui, texts, texts.filter.actions, actions)}
-    ${filteredBlock(state, ui, texts, texts.filter.received, received)}
+    ${filteredBlock(state, ui, texts, texts.filter.actions, actions, readOnly)}
+    ${filteredBlock(state, ui, texts, texts.filter.received, received, readOnly)}
   </div>`
 }
 
-function logPanel(state, ui, texts, log) {
-  if (ui.filter && state.stage === "finished") return filteredLog(state, ui, texts)
-  return `<div class="lp-log">${log}</div>`
+function logPanel(state, ui, texts, { stage, readOnly }) {
+  if (ui.filter && stage === "finished") return filteredLog(state, ui, texts, readOnly)
+  return `<div class="lp-log">${state.log.map((event) => logEntry(state, ui, texts, event, { readOnly })).join("")}</div>`
 }
 
 // A page that only shows the game (another writer leads) has no work panel and nothing to send: the
-// seats and the journal stay, dimmed.
-export function renderScreen(state, ui, texts, hint = "", connection = "saved", { readOnly = false } = {}) {
-  const log = state.log.map((event) => logEntry(state, ui, texts, event)).join("")
+// seats and the journal stay, dimmed. The `review` of a finished game writes nothing either, but keeps the work
+// panel for the summary, wherever the journal stopped, with everything revealed.
+export function renderScreen(state, typed, texts, hint = "", connection = "saved", { readOnly = false, review = false } = {}) {
+  const watching = readOnly && !review
+  const ui = review ? { ...typed, reveal: true } : typed
+  const stage = review ? "finished" : state.stage
   const status = rolesShown(state, ui) ? texts.common.roles_shown : texts.common.roles_hidden
-  const problem = !readOnly && (connection === "offline" || connection === "rejected")
-  const dim = readOnly ? " lp-dim" : ""
-  const work = readOnly ? "" : `<div class="lp-col lp-work" id="lp-work">${STAGE_VIEWS[state.stage](state, ui, texts)}</div>`
-  return `<div class="lp-top"><span class="lp-status${problem ? " lp-status--bad" : ""}" role="status">${readOnly ? "" : escapeHtml(texts.connection[connection])}</span><span class="lp-meta">${escapeHtml(status)}</span></div>
+  const problem = !watching && (connection === "offline" || connection === "rejected")
+  const dim = watching ? " lp-dim" : ""
+  const work = watching ? "" : `<div class="lp-col lp-work" id="lp-work">${STAGE_VIEWS[stage](state, ui, texts)}</div>`
+  return `<div class="lp-top"><span class="lp-status${problem ? " lp-status--bad" : ""}" role="status">${watching ? "" : escapeHtml(texts.connection[connection])}</span><span class="lp-meta">${escapeHtml(status)}</span></div>
     <div class="lp-steps${dim}">${stripHtml(state, texts)}</div>
-    <div class="lp-main${readOnly ? " lp-main--read-only" : ""}${dim}">
-      <div class="lp-col" data-scroll="seats">${SEATS.map((seat) => seatHtml(state, ui, texts, seat)).join("")}</div>
+    <div class="lp-main${watching ? " lp-main--read-only" : ""}${dim}">
+      <div class="lp-col" data-scroll="seats">${SEATS.map((seat) => seatHtml(state, ui, texts, seat, readOnly)).join("")}</div>
       ${work}
-      <div class="lp-col" data-scroll="${ui.tab}">${tabsHtml(ui, texts)}${ui.tab === "sheet" ? renderSheet(state, ui, texts) : logPanel(state, ui, texts, log)}</div>
+      <div class="lp-col" data-scroll="${ui.tab}">${tabsHtml(ui, texts)}${ui.tab === "sheet" ? renderSheet(state, ui, texts) : logPanel(state, ui, texts, { stage, readOnly })}</div>
     </div>
     ${hint ? `<div class="lp-flash" role="status">${escapeHtml(hint)}</div>` : ""}`
 }

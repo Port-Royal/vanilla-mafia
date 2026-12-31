@@ -25,6 +25,9 @@ const journal = (list) => list.reduce((done, action, index) =>
   [...done, ...decide(replay(players, done), action).events.map((event) => ({ ...event, action_id: `a${index}` }))], [])
 const events = journal(actions)
 const deal = journal(actions.slice(0, 1))
+// Finished on the live protocol, and one left on a speech: a game finished on the protocol form partway through.
+const over = journal([...actions, { type: "suspect", seats: [4] }, { type: "foul", seats: [5] }, { type: "finish_game", result: "draw" }])
+const partway = journal([...actions, { type: "suspect", seats: [4] }, { type: "foul", seats: [5] }, { type: "nominate", seats: [6] }])
 
 const MY_ID = "my-browser"
 const mafhost = { kind: "api_token", device: "Pixel", user: "Mr. Wolf", claimed_at: "2026-12-02T15:00:00.000Z" }
@@ -52,7 +55,7 @@ describe("LiveProtocolController and the writer of the game", () => {
   let calls
   let respond
 
-  const mount = async ({ writer = null, list = events } = {}) => {
+  const mount = async ({ writer = null, list = events, finished = false } = {}) => {
     document.body.innerHTML = `<div id="lp" data-controller="live-protocol"
       data-live-protocol-players-value='${JSON.stringify(players)}'
       data-live-protocol-events-value='${JSON.stringify(list)}'
@@ -61,6 +64,7 @@ describe("LiveProtocolController and the writer of the game", () => {
       data-live-protocol-events-url-value="/events"
       data-live-protocol-journal-url-value="/journal"
       data-live-protocol-writer-url-value="/writer"
+      data-live-protocol-finished-value="${finished}"
       data-live-protocol-writer-value='${JSON.stringify(writer)}'></div>`
     application = Application.start()
     application.register("live-protocol", TestController)
@@ -75,6 +79,7 @@ describe("LiveProtocolController and the writer of the game", () => {
     press("Enter")
   }
   const banner = () => document.querySelector(".lp-writer")
+  const work = () => document.querySelector("#lp-work")
   const sent = (url) => calls.filter((call) => call.url === url)
   const queued = () => JSON.parse(window.localStorage.getItem(queueKey) ?? "[]")
 
@@ -1366,6 +1371,249 @@ describe("LiveProtocolController and the writer of the game", () => {
 
     it("shows the refusal and no writer alert", () => {
       expect([document.querySelector(".lp-status--bad").textContent, banner()]).toEqual(["connection.rejected", null])
+    })
+  })
+
+  describe("when this page finishes the game", () => {
+    const finish = async () => {
+      press("KeyD", { shiftKey: true })
+      await flushPromises()
+      await tick()
+    }
+
+    beforeEach(async () => {
+      window.location.hash = ""
+      await mount({ writer: me })
+      controller.element.dataset.liveProtocolAfterFinishUrlValue = "#form"
+    })
+
+    afterEach(() => { window.location.hash = "" })
+
+    it("opens the protocol form once the finish is saved", async () => {
+      respond = () => json(200, { saved: [] })
+      await finish()
+
+      expect(window.location.hash).toBe("#form")
+    })
+
+    it("stays when the finish is lost to another writer and the game is taken back", async () => {
+      respond = (url) => (url === "/journal" ? json(200, { players, events, writer: mafhost, finished: false }) : json(409, { writer: mafhost }))
+      await finish()
+      respond = (url) => (url === "/journal" ? json(200, { players, events, writer: me, finished: false }) : json(200, { writer: me }))
+      click("[data-writer='take_over']")
+      click("[data-writer='confirm']")
+      await flushPromises()
+      await tick()
+
+      expect([banner(), work() !== null, window.location.hash]).toEqual([null, true, ""])
+    })
+  })
+
+  describe("on a tap of a button with Shift", () => {
+    beforeEach(async () => {
+      await mount()
+      click('[data-code="KeyF"][data-shift="true"]')
+    })
+
+    it("opens the move of the key with Shift", () => {
+      expect(controller.ui.pending.type).toBe("cancel_foul")
+    })
+  })
+
+  describe("on a finished game opened directly", () => {
+    const status = () => document.querySelector(".lp-status")
+    const chosen = () => document.querySelector("[data-summary-seat]")?.dataset.summarySeat ?? null
+    const journalAnswer = (answer) => { respond = (url) => (url === "/journal" ? json(200, { players, writer: null, finished: true, ...answer }) : new Promise(() => {})) }
+    const readJournal = async () => {
+      cable.callbacks.received({ scope: "journal" })
+      await flushPromises()
+      await tick()
+    }
+
+    describe.each([["finished on the live protocol", over], ["finished on the protocol form partway through the journal", partway]])("%s", (_name, list) => {
+      beforeEach(() => mount({ list, finished: true }))
+
+      it("reviews the game with no banner", () => {
+        expect([document.querySelector(".lp-picker") !== null, document.querySelector(".lp-log").children.length, banner()]).toEqual([true, list.length, null])
+      })
+
+      it("offers no control that writes", () => {
+        expect([document.querySelector("[data-delete], [data-cancel], [data-writer], input"), work().querySelector(".lp-act")]).toEqual([null, null])
+      })
+
+      it("writes nothing on the recording keys", () => {
+        ["KeyF", "Digit3", "Enter", "KeyN", "Digit7", "Space", "KeyV", "KeyQ"].forEach((code) => press(code))
+        press("KeyD", { shiftKey: true })
+
+        expect([controller.events, sent("/events")]).toEqual([list, []])
+      })
+
+      it("leaves Ctrl+Z to the browser", () => {
+        expect([press("KeyZ", { ctrlKey: true }), controller.events, calls]).toEqual([true, list, []])
+      })
+
+      it("picks a player by the key of the seat and drops the choice on Escape", () => {
+        press("Digit4")
+        const picked = chosen()
+        press("Escape")
+
+        expect([picked, chosen()]).toEqual(["4", null])
+      })
+
+      it("picks a player by a click on the seat", () => {
+        click('[data-seat="3"]')
+
+        expect([chosen(), document.querySelector(".lp-filter b").textContent, controller.events]).toEqual(["3", "3 И3", list])
+      })
+
+      it("picks a player by a click on their foul", () => {
+        click('[data-seat="5"] .lp-dot--on')
+
+        expect([chosen(), controller.hint, controller.events]).toEqual(["5", "", list])
+      })
+
+      it("picks a player in the picker", () => {
+        click('.lp-pick[data-code="Digit0"]')
+
+        expect(chosen()).toBe("10")
+      })
+
+      it("opens the sheet", () => {
+        click('[data-tab="sheet"]')
+
+        expect(document.querySelector(".lp-sheet")).not.toBeNull()
+      })
+
+      it("keeps the chosen player when the journal is read again", async () => {
+        press("Digit4")
+        journalAnswer({ events: list })
+        cable.callbacks.connected()
+        await flushPromises()
+
+        expect([sent("/journal").length, chosen(), banner()]).toEqual([1, "4", null])
+      })
+    })
+
+    describe("with an empty journal", () => {
+      beforeEach(() => mount({ list: [], finished: true }))
+
+      it("reviews it without the console of the deal", () => {
+        press("Enter")
+
+        expect([document.querySelector(".lp-picker") !== null, document.querySelector("#lp-deal-text"), controller.events, calls]).toEqual([true, null, [], []])
+      })
+    })
+
+    describe("whose result is reset while the page is open", () => {
+      beforeEach(() => mount({ list: partway, finished: true }))
+
+      it("writes again when nobody leads", async () => {
+        journalAnswer({ events: partway, finished: false })
+        await readJournal()
+        suspect(2)
+
+        expect([document.querySelector(".lp-picker"), controller.events.at(-1).kind, sent("/events").length]).toEqual([null, "suspect", 1])
+      })
+
+      it("drops the player chosen in the review", async () => {
+        press("Digit4")
+        journalAnswer({ events: partway, finished: false })
+        await readJournal()
+
+        expect(document.querySelector(".lp-filter")).toBeNull()
+      })
+
+      it("only shows the game when another writer leads", async () => {
+        journalAnswer({ events: partway, writer: mafhost, finished: false })
+        await readJournal()
+        press("Digit4")
+
+        expect([banner().querySelector(".lp-writer-title").textContent, work(), controller.ui.filter]).toEqual(["writer.read_only_api", null, null])
+      })
+
+      it("reviews it again once it is finished again", async () => {
+        journalAnswer({ events: partway, writer: mafhost, finished: false })
+        await readJournal()
+        journalAnswer({ events: over })
+        await readJournal()
+
+        expect([banner(), document.querySelector(".lp-picker") !== null]).toEqual([null, true])
+      })
+    })
+
+    describe("with unsent actions the server already has", () => {
+      beforeEach(async () => {
+        window.localStorage.setItem(queueKey, JSON.stringify([{ type: "post", events: over.slice(-1) }]))
+        respond = () => json(200, { saved: [] })
+        await mount({ list: over, finished: true })
+        await flushPromises()
+        await tick()
+      })
+
+      it("clears the queue and stays on the review", () => {
+        expect([sent("/events").length, queued(), status().textContent, document.querySelector(".lp-picker") !== null]).toEqual([1, [], "connection.saved", true])
+      })
+    })
+
+    describe("with unsent actions the server refuses", () => {
+      beforeEach(async () => {
+        window.localStorage.setItem(queueKey, oldQueue())
+        respond = () => json(409)
+        await mount({ list: partway, finished: true })
+        await flushPromises()
+        await tick()
+      })
+
+      it("says so and keeps them", () => {
+        expect([status().textContent, status().classList.contains("lp-status--bad"), queued().length, controller.events.at(-1).client_id])
+          .toEqual(["connection.rejected", true, 1, "old"])
+      })
+
+      it("keeps showing them, without sending again, when the journal is read again", async () => {
+        journalAnswer({ events: partway })
+        await readJournal()
+
+        expect([controller.events.at(-1).client_id, status().textContent, sent("/events").length]).toEqual(["old", "connection.rejected", 1])
+      })
+
+      it("sends them once the result is reset", async () => {
+        respond = (url) => (url === "/journal" ? json(200, { players, events: partway, writer: null, finished: false }) : json(200, { saved: [] }))
+        await readJournal()
+
+        expect([sent("/events").length, queued(), status().textContent]).toEqual([2, [], "connection.saved"])
+      })
+
+      it("sends them without a claim, to learn from the server whether it lost the game", async () => {
+        const released = { ...mafhost, released_at: "2026-12-02T16:00:00.000Z" }
+        journalAnswer({ events: partway, writer: released, finished: false })
+        await readJournal()
+        suspect(2)
+
+        expect(queued().map((item) => item.type)).toEqual(["post", "post"])
+      })
+
+      it("drops them with an alert when another writer leads after the reset", async () => {
+        journalAnswer({ events: partway, writer: mafhost, finished: false })
+        await readJournal()
+
+        expect([document.querySelector(".lp-writer--lost .lp-writer-hint") !== null, queued(), controller.events]).toEqual([true, [], partway])
+      })
+    })
+
+    describe("with an unsent undo of the roles", () => {
+      const withRoles = players.map((player) => ({ ...player, role_code: "peace" }))
+      const undone = events.map((event) => (event.kind === "roles" ? { ...event, metadata: { ...event.metadata, previous_roles: { 1: "don" } } } : event))
+
+      beforeEach(async () => {
+        window.localStorage.setItem(queueKey, JSON.stringify([{ type: "delete", actionId: "a1" }]))
+        await mount({ list: undone, finished: true })
+        journalAnswer({ players: withRoles, events: undone })
+        await readJournal()
+      })
+
+      it("shows the players as the undo leaves them when the journal is read again", () => {
+        expect([controller.players[0].role_code, controller.events.map((event) => event.action_id)]).toEqual(["don", ["a0"]])
+      })
     })
   })
 

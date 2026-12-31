@@ -278,6 +278,9 @@ export function handleKey(ui, state, pressed) {
   return stage ? stage(ui, key, digitOf(key.code), state) : { ui }
 }
 
+// The review of a finished game takes only the keys of the finished stage, wherever its journal stopped, and no undo.
+export const reviewKey = (ui, key) => (key.ctrl ? { ui } : handleKey(ui, { stage: "finished" }, key))
+
 export function rolesShown(state, ui) {
   if (ui.reveal || state.pendingResult || state.stage === "finished") return true
   return ["roles", "deal"].includes(state.stage) || state.stage.startsWith("night")

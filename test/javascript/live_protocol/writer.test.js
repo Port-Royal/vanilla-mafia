@@ -189,6 +189,14 @@ describe("writerHtml", () => {
       expect(page().innerHTML).toBe(`<div class="lp-writer" role="status"><span class="lp-writer-title">${texts.take_over_finished}</span></div>`)
     })
 
+    it("says nothing over the review", () => {
+      expect(html({ writer: null, readOnly: true, finished: true, review: true, lost: null, confirming: false }).innerHTML).toBe("")
+    })
+
+    it("keeps the alert of a lost game over the review", () => {
+      expect(html({ writer: null, readOnly: true, finished: true, review: true, lost: { writer: mafhost, dropped: 1 }, confirming: false }).querySelector(".lp-writer--lost")).not.toBeNull()
+    })
+
     it("says so in the alert of a lost game, in place of the button", () => {
       expect([page({ writer: mafhost, dropped: 0 }).querySelector(".lp-writer--lost > .lp-writer-hint").textContent, page({ writer: mafhost, dropped: 0 }).querySelector("button")])
         .toEqual([texts.take_over_finished, null])

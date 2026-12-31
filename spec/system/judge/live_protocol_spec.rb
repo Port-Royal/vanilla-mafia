@@ -115,9 +115,44 @@ RSpec.describe "Live protocol console" do
       expect(page).to have_css("[data-summary-seat='4']", text: I18n.t("live_protocols.screen.summary.received_suspect"))
     end
 
+    it "ignores Ctrl+Z and offers no record to delete" do
+      press_keys([ :control, "z" ], "4")
+      expect(page).to have_css(".lp-filter", text: "4 Игрок4")
+      expect(page).to have_css(".lp-status", exact_text: I18n.t("live_protocols.screen.connection.saved"))
+      expect(page).to have_no_css("[data-delete]", visible: :all)
+    end
+
     it "picks the player in the picker" do
       find(".lp-pick", text: "Игрок7").click
       expect(page).to have_css("[data-summary-seat='7']")
+    end
+  end
+
+  context "with a game finished on the protocol form partway through the journal" do
+    let(:journal_kinds) { -> { game.game_protocol_events.order(:position).pluck(:kind) } }
+
+    before do
+      start_game.call
+      press_keys("f", "5", "n", "6")
+      expect(page).to have_css(".lp-chip", text: "6")
+      expect(page).to have_css(".lp-status", exact_text: I18n.t("live_protocols.screen.connection.saved"), wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+      game.update!(result: "peace_victory")
+      visit live_judge_protocol_path(game)
+      expect_controller_connected("#live-protocol[data-live-protocol-subscribed]")
+    end
+
+    it "shows the log and the summary without the console" do
+      expect(page).to have_css(".lp-headline", exact_text: I18n.t("live_protocols.screen.finish.done"))
+      expect(page).to have_css(".lp-log", text: I18n.t("live_protocols.screen.log.kind_nominate"))
+      expect(page).to have_css(".lp-summary")
+      expect(page).to have_no_css(".lp-act, .lp-writer, [data-delete], [data-cancel]", visible: :all)
+    end
+
+    it "writes nothing from the keyboard and still picks a player" do
+      press_keys([ :control, "z" ], "f", "n", "4")
+      expect(page).to have_css("[data-summary-seat='4']")
+      expect(page).to have_css(".lp-status", exact_text: I18n.t("live_protocols.screen.connection.saved"))
+      expect(journal_kinds.call).to eq(%w[deal roles foul nominate])
     end
   end
 

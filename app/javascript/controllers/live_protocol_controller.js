@@ -1,7 +1,7 @@
 import { Controller } from "@hotwired/stimulus"
 import { createConsumer } from "@rails/actioncable"
 import { decide, replay } from "live_protocol/machine"
-import { canDelete, emptyUi, handleKey, keyCode, restorePlayers, stamp, undoGroup } from "live_protocol/console"
+import { canDelete, emptyUi, handleKey, keyCode, restorePlayers, reviewKey, stamp, undoGroup } from "live_protocol/console"
 import { renderScreen, willPreview } from "live_protocol/screen"
 import { applyQueued, PermanentError, SendQueue } from "live_protocol/send_queue"
 import { claimNeeded, droppedActions, readOnlyFor, writerHtml, writerId } from "live_protocol/writer"
@@ -24,19 +24,18 @@ export default class extends Controller {
     journalUrl: String,
     writerUrl: String,
     writer: String,
+    finished: Boolean,
     userId: Number,
     hour12: Boolean
   }
 
   // One writer per game: the page writes unless another writer (a MafHost device or another browser)
-  // leads. Then it only shows the journal, read again on every change the judges' channel signals.
+  // leads. Then it only shows the journal, read again on every change the judges' channel signals. A finished
+  // game is not written either: a page opened on one reviews it.
   connect() {
     this.connection = "saved"
     this.writerId = writerId(window.localStorage, this.gameIdValue)
     this.self = { webId: this.writerId, userId: this.userIdValue }
-    this.writer = JSON.parse(this.writerValue || "null")
-    this.readOnly = readOnlyFor(this.writer, this.self)
-    this.finished = false
     this.lost = null
     this.confirming = false
     this.taking = false
@@ -50,13 +49,8 @@ export default class extends Controller {
       storageKey: `live_protocol_queue_${this.gameIdValue}`,
       onStatus: (status) => this.connectionChanged(status)
     })
-    // Unsent actions left from before mean this page wrote last: the server tells it whether it still may.
-    this.claimFirst = claimNeeded(this.writer, this.self) && this.queue.items.length === 0
-    // Opening read-only with unsent actions means another writer took the game before they reached the server.
-    if (this.readOnly && this.queue.items.length > 0) this.drop(this.writer)
-    const { events, removed } = applyQueued(this.eventsValue, this.queue.items)
-    this.players = restorePlayers(this.playersValue, removed)
-    this.events = events
+    this.follow(JSON.parse(this.writerValue || "null"), this.finishedValue)
+    this.showJournal(this.playersValue, this.eventsValue)
     this.ui = emptyUi()
     this.scroll = {}
     this.onKeydown = this.keydown.bind(this)
@@ -70,7 +64,7 @@ export default class extends Controller {
     this.element.addEventListener("click", this.onClick)
     this.element.addEventListener("input", this.onInput)
     this.render()
-    if (!this.readOnly) this.queue.flush()
+    this.queue.flush()
     this.subscription = createConsumer().subscriptions.create(
       { channel: "LiveProtocolChannel", game_id: this.gameIdValue },
       {
@@ -82,6 +76,37 @@ export default class extends Controller {
     // Marks a console that is drawn and answers the keys; data-live-protocol-subscribed follows once it also hears
     // the channel: a broadcast made before that is not heard.
     this.element.dataset.liveProtocolConnected = "true"
+  }
+
+  // Only a page opened on a finished game got the texts of the review.
+  get reviewing() {
+    return this.finished && this.finishedValue
+  }
+
+  // Shows a game it may not write, with no review: the keys and the send queue are off.
+  get watching() {
+    return this.readOnly && !this.reviewing
+  }
+
+  // Who leads and whether the game is finished, as the server says, decide whether the page may write.
+  follow(writer, finished) {
+    this.writer = writer
+    this.finished = finished
+    if (this.lost) return
+    const unsent = this.queue.items.length > 0
+    this.readOnly = finished || readOnlyFor(writer, this.self)
+    // Unsent actions left from before mean this page wrote last: the server tells it whether it still may.
+    this.claimFirst = claimNeeded(writer, this.self) && !unsent
+    // Unsent actions while another writer leads mean it took the game before they reached the server. Those of a
+    // finished game stay: the server may have them already, and answers for the rest.
+    if (unsent && readOnlyFor(writer, this.self)) this.drop(writer)
+  }
+
+  // The server's journal with the unsent actions on top.
+  showJournal(players, serverEvents) {
+    const { events, removed } = applyQueued(serverEvents, this.queue.items)
+    this.players = restorePlayers(players, removed)
+    this.events = events
   }
 
   // A (re)subscription hears nothing of what changed before it, so a page that only shows reads the journal again.
@@ -197,14 +222,8 @@ export default class extends Controller {
     const journal = await this.fetchJournal()
     if (ticket !== this.latestRefresh) return this.latestRefresh.read
     if (!journal) return false
-    this.players = journal.players
-    this.events = journal.events
-    this.writer = journal.writer
-    this.finished = journal.finished
-    if (!this.lost) {
-      this.readOnly = this.finished || readOnlyFor(this.writer, this.self)
-      this.claimFirst = claimNeeded(this.writer, this.self)
-    }
+    this.follow(journal.writer, journal.finished)
+    this.showJournal(journal.players, journal.events)
     // A page that writes has no question to ask, nor is there a finished game to take over: one left open, or failed,
     // must not come back with a later loss.
     if (!this.readOnly || this.finished) {
@@ -212,6 +231,9 @@ export default class extends Controller {
       this.takeOverError = null
     }
     this.render()
+    // What a finished game refused goes out again once its result is reset. With nothing unsent there is nothing to
+    // report as saved either: after a refused finish that would open the protocol form.
+    if (!this.readOnly && this.queue.items.length > 0) this.queue.flush()
     return true
   }
 
@@ -317,13 +339,18 @@ export default class extends Controller {
   // Rebuilding the screen would take the cursor out of the field the judge is typing in.
   renderStatus() {
     const badge = this.element.querySelector(".lp-status")
-    if (!badge || this.readOnly) return
+    if (!badge || this.watching) return
     badge.textContent = this.textsValue.connection[this.connection]
     badge.classList.toggle("lp-status--bad", ["offline", "rejected"].includes(this.connection))
   }
 
+  // What a key does: a review takes only the keys that write nothing.
+  pressed(key) {
+    return this.reviewing ? reviewKey(this.ui, key) : handleKey(this.ui, this.state, key)
+  }
+
   keydown(event) {
-    if (this.readOnly) {
+    if (this.watching) {
       if (this.confirming && event.code === "Escape") this.writerAction("cancel")
       return
     }
@@ -334,7 +361,7 @@ export default class extends Controller {
     const key = { code: event.code, shift: event.shiftKey, ctrl: event.ctrlKey || event.metaKey, repeat: event.repeat }
     if (event.altKey) return
     const before = this.ui
-    const result = handleKey(this.ui, this.state, key)
+    const result = this.pressed(key)
     if (result.ui === before && !result.action && !result.undo && !result.hint && !result.focus) return
     event.preventDefault()
     this.apply(result)
@@ -355,7 +382,7 @@ export default class extends Controller {
       this.apply({ ui: { ...this.ui, pending: null }, ...(text.trim() ? { action: { type: this.ui.pending.type, text } } : {}) })
     } else {
       event.target.blur()
-      this.apply(handleKey(this.ui, this.state, { code: "Enter", shift: false, ctrl: false, repeat: false }))
+      this.apply(this.pressed({ code: "Enter", shift: false, ctrl: false, repeat: false }))
     }
   }
 
@@ -390,7 +417,7 @@ export default class extends Controller {
       this.render()
       return
     }
-    if (this.readOnly) return
+    if (this.watching) return
     const cancel = event.target.closest("[data-cancel]")
     if (cancel) {
       event.preventDefault()
@@ -404,7 +431,7 @@ export default class extends Controller {
     }
     const button = event.target.closest("[data-code]")
     if (button) {
-      this.apply(handleKey(this.ui, this.state, { code: button.dataset.code, shift: button.dataset.shift === "true", ctrl: false, repeat: false }))
+      this.apply(this.pressed({ code: button.dataset.code, shift: button.dataset.shift === "true", ctrl: false, repeat: false }))
       return
     }
     const seat = event.target.closest("[data-seat]")
@@ -414,11 +441,11 @@ export default class extends Controller {
   clickSeat(seat) {
     const { state } = this
     // An actor named for the speech that ends does not follow into the next one.
-    if (state.stage === "speech" && !this.ui.pending) {
+    if (!this.reviewing && state.stage === "speech" && !this.ui.pending) {
       this.apply({ ui: { ...this.ui, actor: null }, action: { type: "set_speaker", seats: [seat] } })
       return
     }
-    this.apply(handleKey(this.ui, state, { code: `Digit${seat % 10}`, shift: false, ctrl: false, repeat: false }))
+    this.apply(this.pressed({ code: `Digit${seat % 10}`, shift: false, ctrl: false, repeat: false }))
   }
 
   apply(result) {
@@ -478,12 +505,12 @@ export default class extends Controller {
   render(focus) {
     this.saveScroll()
     const view = {
-      writer: this.writer, readOnly: this.readOnly, finished: this.finished, lost: this.lost, confirming: this.confirming, taking: this.taking, error: this.takeOverError, announce: this.announceError
+      writer: this.writer, readOnly: this.readOnly, finished: this.finished, review: this.reviewing, lost: this.lost, confirming: this.confirming, taking: this.taking, error: this.takeOverError, announce: this.announceError
     }
     const kept = this.writerFocus()
     const clock = { hour12: this.hour12Value, locale: document.documentElement.lang || undefined }
     this.element.innerHTML = writerHtml(view, this.textsValue.writer, clock)
-      + renderScreen(this.state, this.ui, this.textsValue, this.hint, this.connection, { readOnly: this.readOnly })
+      + renderScreen(this.state, this.ui, this.textsValue, this.hint, this.connection, { readOnly: this.readOnly, review: this.reviewing })
     this.restoreScroll()
     if (kept) this.focusWriter(kept)
     const field = this.fieldToFocus(focus)
