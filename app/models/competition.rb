@@ -31,6 +31,7 @@ class Competition < ApplicationRecord
   scope :recently_finished, -> { finished.order(ended_on: :desc, id: :desc) }
 
   before_validation :generate_slug, if: -> { slug.blank? && name.present? }
+  before_create :place_last, if: -> { position.nil? }
   # Prepended so the check runs before the children: :destroy above starts destroying the stages.
   before_destroy :refuse_if_subtree_has_records, prepend: true
 
@@ -133,6 +134,11 @@ class Competition < ApplicationRecord
   # still get distinct addresses.
   def generate_slug
     self.slug = parent ? "#{parent.slug}-#{name.parameterize}" : name.parameterize
+  end
+
+  # Last among the competitions with the same parent; without a parent, among the other root competitions.
+  def place_last
+    self.position = self.class.where(parent_id:).maximum(:position).to_i + 1
   end
 
   def parent_is_not_self

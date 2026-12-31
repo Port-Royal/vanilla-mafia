@@ -675,6 +675,16 @@ RSpec.describe SaveGameProtocolService do
         end
       end
 
+      context "when a new stage is entered and the competition has numbered stages" do
+        let_it_be(:second_stage) { create(:competition, :series, parent: season, name: "Серия 13", position: 2) }
+        let_it_be(:first_stage) { create(:competition, :series, parent: season, name: "Серия 12", position: 1) }
+        let(:stage_params) { { stage_id: "", new_stage_name: "Серия 14" } }
+
+        it "lists the new stage last" do
+          expect(season.children.ordered).to eq([ first_stage, second_stage, result.game.competition ])
+        end
+      end
+
       context "when a new stage is entered and a stage selected" do
         let_it_be(:stage) { create(:competition, :series, parent: season, name: "Серия 3") }
         let(:stage_params) { { stage_id: stage.id.to_s, new_stage_name: "Серия 4" } }

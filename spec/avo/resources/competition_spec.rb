@@ -52,6 +52,10 @@ RSpec.describe Avo::Resources::Competition do
       expect(field).to be_a(Avo::Fields::NumberField)
     end
 
+    it "explains that a blank position is filled in" do
+      expect(items.find { |f| f.id == :position }.help).to eq(I18n.t("avo.competition.position_hint"))
+    end
+
     it "includes parent as optional belongs_to" do
       field = items.find { |f| f.id == :parent }
 

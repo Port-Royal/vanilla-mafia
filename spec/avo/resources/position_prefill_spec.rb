@@ -34,11 +34,8 @@ RSpec.describe "Position field prefill" do
   describe "Competition" do
     let(:field) { position_field_for(Avo::Resources::Competition, Competition.new) }
 
-    it "defaults to MAX+1" do
-      create(:competition, :season, position: 3)
-
-      expect(field.default).to be_a(Proc)
-      expect(field.default.call).to eq(4)
+    it "has no default, so the model assigns the position within the parent" do
+      expect(field.default).to be_nil
     end
   end
 
