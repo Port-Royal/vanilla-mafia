@@ -209,10 +209,82 @@ RSpec.describe Competition, type: :model do
   describe '.ordered' do
     let_it_be(:second) { create(:competition, position: 2) }
     let_it_be(:first) { create(:competition, position: 1) }
-    let_it_be(:no_position) { create(:competition, position: nil) }
+    let_it_be(:no_position) { create(:competition) }
+
+    # Competitions saved before the position was assigned on create may have none.
+    before_all { no_position.update_column(:position, nil) }
 
     it 'orders by position ascending with nulls first, then by id' do
       expect(described_class.ordered).to eq([ no_position, first, second ])
+    end
+  end
+
+  describe '#position' do
+    let_it_be(:parent) { create(:competition, :season, position: 9) }
+    let_it_be(:other_parent) { create(:competition, :season, position: 3) }
+    let_it_be(:other_stage) { create(:competition, :series, parent: other_parent, position: 20) }
+
+    context 'when the parent has no stages' do
+      let(:competition) { create(:competition, :series, parent:) }
+
+      it { expect(competition.position).to eq(1) }
+    end
+
+    context 'when the parent has stages' do
+      let(:competition) { create(:competition, :series, parent:) }
+
+      before do
+        create(:competition, :series, parent:, position: 5)
+        create(:competition, :series, parent:, position: 2)
+      end
+
+      it 'follows the highest position among them' do
+        expect(competition.position).to eq(6)
+      end
+    end
+
+    context 'when the competition has no parent' do
+      let(:competition) { create(:competition, :season) }
+
+      it 'follows the highest position among the root competitions' do
+        expect(competition.position).to eq(10)
+      end
+    end
+
+    context 'when the parent is saved together with the competition' do
+      let(:competition) { create(:competition, :series, parent: build(:competition, :season)) }
+
+      it { expect(competition.position).to eq(1) }
+    end
+
+    context 'when it is given' do
+      let(:competition) { create(:competition, :series, parent:, position: 4) }
+
+      it { expect(competition.position).to eq(4) }
+    end
+
+    context 'when an existing competition is updated' do
+      let!(:competition) { create(:competition, :series, parent:, position: 2) }
+
+      before { create(:competition, :series, parent:, position: 7) }
+
+      it 'keeps the position' do
+        expect { competition.update!(name: "Финал") }.not_to change { competition.reload.position }
+      end
+
+      it 'keeps the position under another parent' do
+        expect { competition.update!(parent: other_parent) }.not_to change { competition.reload.position }
+      end
+    end
+
+    context 'when a competition saved without a position is updated' do
+      let!(:competition) { create(:competition, :series, parent:) }
+
+      before { competition.update_column(:position, nil) }
+
+      it 'leaves the position blank' do
+        expect { competition.update!(name: "Финал") }.not_to change { competition.reload.position }.from(nil)
+      end
     end
   end
 

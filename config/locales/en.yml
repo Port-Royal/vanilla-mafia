@@ -205,6 +205,7 @@ en:
       settings_link: "Style, data and scene previews"
     competition:
       slug_hint: "Leave blank to auto-generate from name"
+      position_hint: "Order among the competitions with the same parent. When creating, leave blank to add it last"
     competition_video:
       position_hint: "Order on the competition page. Leave blank to add the video last"
     document:
