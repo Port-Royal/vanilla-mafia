@@ -36,6 +36,7 @@ export default class extends Controller {
     this.self = { webId: this.writerId, userId: this.userIdValue }
     this.writer = JSON.parse(this.writerValue || "null")
     this.readOnly = readOnlyFor(this.writer, this.self)
+    this.finished = false
     this.lost = null
     this.confirming = false
     this.taking = false
@@ -181,7 +182,8 @@ export default class extends Controller {
     this.hint = ""
   }
 
-  // The journal as the server has it. A page that lost the game stays read-only until it takes it back.
+  // The journal as the server has it. A page that lost the game stays read-only until it takes it back, and a page
+  // that only shows a game stays so once the game is finished: nobody leads it then, but the server refuses writes.
   // Only the latest read counts: an older answer arriving late would show an older journal. Says whether the
   // journal that counts was read: a read overtaken by a newer one answers with that one.
   refresh() {
@@ -198,12 +200,14 @@ export default class extends Controller {
     this.players = journal.players
     this.events = journal.events
     this.writer = journal.writer
+    this.finished = journal.finished
     if (!this.lost) {
-      this.readOnly = readOnlyFor(this.writer, this.self)
+      this.readOnly = this.finished || readOnlyFor(this.writer, this.self)
       this.claimFirst = claimNeeded(this.writer, this.self)
     }
-    // A page that writes has no question to ask: one left open, or failed, must not come back with a later loss.
-    if (!this.readOnly) {
+    // A page that writes has no question to ask, nor is there a finished game to take over: one left open, or failed,
+    // must not come back with a later loss.
+    if (!this.readOnly || this.finished) {
       this.confirming = false
       this.takeOverError = null
     }
@@ -474,7 +478,7 @@ export default class extends Controller {
   render(focus) {
     this.saveScroll()
     const view = {
-      writer: this.writer, readOnly: this.readOnly, lost: this.lost, confirming: this.confirming, taking: this.taking, error: this.takeOverError, announce: this.announceError
+      writer: this.writer, readOnly: this.readOnly, finished: this.finished, lost: this.lost, confirming: this.confirming, taking: this.taking, error: this.takeOverError, announce: this.announceError
     }
     const kept = this.writerFocus()
     const clock = { hour12: this.hour12Value, locale: document.documentElement.lang || undefined }

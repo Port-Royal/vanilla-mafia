@@ -182,6 +182,19 @@ describe("writerHtml", () => {
     })
   })
 
+  describe("once the game is finished", () => {
+    const page = (lost = null) => html({ writer: null, readOnly: true, finished: true, lost, confirming: false })
+
+    it("says so in one plain banner", () => {
+      expect(page().innerHTML).toBe(`<div class="lp-writer" role="status"><span class="lp-writer-title">${texts.take_over_finished}</span></div>`)
+    })
+
+    it("says so in the alert of a lost game, in place of the button", () => {
+      expect([page({ writer: mafhost, dropped: 0 }).querySelector(".lp-writer--lost > .lp-writer-hint").textContent, page({ writer: mafhost, dropped: 0 }).querySelector("button")])
+        .toEqual([texts.take_over_finished, null])
+    })
+  })
+
   describe("while confirming the take over", () => {
     const dialog = () => html({ writer: mafhost, readOnly: true, lost: null, confirming: true }).querySelector(".lp-dialog-backdrop [role='dialog'][aria-modal='true']")
 

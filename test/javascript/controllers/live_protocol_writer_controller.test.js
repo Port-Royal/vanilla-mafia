@@ -305,6 +305,41 @@ describe("LiveProtocolController and the writer of the game", () => {
 
     })
 
+    describe("when the game finishes", () => {
+      beforeEach(async () => {
+        respond = (url) => (url === "/journal" ? json(200, { players, events: deal, writer: null, finished: true }) : new Promise(() => {}))
+        cable.callbacks.received({ scope: "journal" })
+        await flushPromises()
+      })
+
+      it("shows the final journal", () => {
+        expect(controller.events).toEqual(deal)
+      })
+
+      it("says the game is finished and offers nothing to take over", () => {
+        expect([banner().textContent.trim(), document.querySelector("[data-writer]")]).toEqual(["writer.take_over_finished", null])
+      })
+
+      it("stays read-only", () => {
+        press("Enter")
+
+        expect([document.querySelector("#lp-work"), controller.events, sent("/events")]).toEqual([null, deal, []])
+      })
+
+      describe("and its result is reset, with nobody leading", () => {
+        beforeEach(async () => {
+          const released = { ...mafhost, released_at: "2026-12-02T16:00:00.000Z" }
+          respond = (url) => (url === "/journal" ? json(200, { players, events, writer: released, finished: false }) : new Promise(() => {}))
+          cable.callbacks.connected()
+          await flushPromises()
+        })
+
+        it("writes again", () => {
+          expect([banner(), document.querySelector("#lp-work") !== null]).toEqual([null, true])
+        })
+      })
+    })
+
     describe("when taking over", () => {
       beforeEach(() => {
         click("[data-writer='take_over']")
@@ -661,6 +696,48 @@ describe("LiveProtocolController and the writer of the game", () => {
             document.querySelector("[data-writer='confirm']"),
             document.activeElement
           ]).toEqual(["writer.take_over_finished", null, document.querySelector("[data-writer='cancel']")])
+        })
+      })
+
+      describe("and the journal says the game finished while the question is open", () => {
+        beforeEach(async () => {
+          respond = (url) => (url === "/journal" ? json(200, { players, events, writer: null, finished: true }) : new Promise(() => {}))
+          cable.callbacks.received({ scope: "journal" })
+          await flushPromises()
+        })
+
+        it("closes the question and says the game is finished", () => {
+          expect([document.querySelector("[role='dialog']"), banner().textContent.trim()]).toEqual([null, "writer.take_over_finished"])
+        })
+      })
+
+      describe("and the journal says the game finished before the take over is refused", () => {
+        beforeEach(async () => {
+          const answer = deferred()
+          respond = (url) => (url === "/writer" ? answer.promise : json(200, { players, events, writer: null, finished: true }))
+          click("[data-writer='confirm']")
+          cable.callbacks.received({ scope: "journal" })
+          await flushPromises()
+          answer.resolve(new Response("", { status: 409 }))
+          await flushPromises()
+        })
+
+        it("does not bring the question back", () => {
+          expect([document.querySelector("[role='dialog']"), banner().textContent.trim(), document.querySelector("#lp-work")])
+            .toEqual([null, "writer.take_over_finished", null])
+        })
+      })
+
+      describe("and the game finished right after the take over", () => {
+        beforeEach(async () => {
+          respond = (url) => (url === "/writer" ? json(200, { writer: null }) : json(200, { players, events, writer: null, finished: true }))
+          click("[data-writer='confirm']")
+          await flushPromises()
+        })
+
+        it("closes the question and stays read-only", () => {
+          expect([document.querySelector("[role='dialog']"), banner().textContent.trim(), document.querySelector("#lp-work")])
+            .toEqual([null, "writer.take_over_finished", null])
         })
       })
 
@@ -1029,6 +1106,27 @@ describe("LiveProtocolController and the writer of the game", () => {
       await flushPromises()
 
       expect(document.querySelector(".lp-writer--lost")).not.toBeNull()
+    })
+
+    describe("and the game finishes", () => {
+      beforeEach(async () => {
+        respond = (url) => (url === "/journal" ? json(200, { players, events, writer: null, finished: true }) : new Promise(() => {}))
+        cable.callbacks.received({ scope: "journal" })
+        await flushPromises()
+      })
+
+      it("keeps the alert with the dropped actions and stays read-only", () => {
+        expect([
+          document.querySelector(".lp-writer--lost .lp-writer-title").textContent,
+          document.querySelectorAll(".lp-writer--lost .lp-writer-hint").length,
+          document.querySelector("#lp-work")
+        ]).toEqual(["writer.lost", 2, null])
+      })
+
+      it("says the game is finished instead of offering to take it back", () => {
+        expect([[...document.querySelectorAll(".lp-writer--lost .lp-writer-hint")].at(-1).textContent, document.querySelector("[data-writer]")])
+          .toEqual(["writer.take_over_finished", null])
+      })
     })
 
     describe("and taking it back", () => {

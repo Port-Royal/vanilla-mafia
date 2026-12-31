@@ -18,6 +18,7 @@ RSpec.describe "Live protocol: one writer per game" do
   let(:controller_js) { 'window.Stimulus.getControllerForElementAndIdentifier(document.getElementById("live-protocol"), "live-protocol")' }
   let(:journal_kinds) { -> { game.game_protocol_events.order(:position).pluck(:kind) } }
   let(:note) { ->(id) { { client_id: "mafhost-#{id}", action_id: "mafhost-#{id}", kind: "note", phase: "day", day_number: 0, text: "Заметка #{id}" } } }
+  let(:finish) { { client_id: "mafhost-end", action_id: "mafhost-end", kind: "game_finished", phase: "day", day_number: 0, metadata: { result: "draw" } } }
   let(:start_game) do
     lambda do
       press_keys(:return)
@@ -202,7 +203,7 @@ RSpec.describe "Live protocol: one writer per game" do
 
     # The take over gets the server's bare 409 for a finished game (spec/requests/judge/live_protocol_writers_spec.rb)
     # in the browser. Finishing the game for real would race the read the page makes once its channel subscribes: a
-    # finished game's journal names no writer, so that read turns the page into a writer and closes the question.
+    # finished game's journal closes the question.
     it "says the game is finished and offers only to cancel" do
       page.execute_script(<<~JS)
         const fetch = window.fetch
@@ -217,6 +218,15 @@ RSpec.describe "Live protocol: one writer per game" do
         expect(page).to have_no_button(texts[:take_over])
         expect(page).to have_button(texts[:cancel])
       end
+    end
+
+    it "stays view only when MafHost finishes the game" do
+      expect(mafhost_writes(finish).first).to eq(200)
+
+      expect(page).to have_css(".lp-writer[role='status']", exact_text: texts[:take_over_finished], wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+      expect(page).to have_css(".lp-log", text: I18n.t("live_protocols.screen.log.kind_game_finished"))
+      expect(page).to have_no_button(texts[:take_over])
+      expect(page).to have_no_css("#lp-work")
     end
 
     it "keeps MafHost as the writer when the take over is cancelled" do

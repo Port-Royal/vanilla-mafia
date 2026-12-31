@@ -165,7 +165,8 @@ RSpec.describe "Judge live protocol: taking over and reading the journal" do
         expect(response.parsed_body).to eq(
           "players" => [ { "seat" => 2, "name" => "Мила", "role_code" => nil, "status" => "alive" } ],
           "events" => JSON.parse([ event ].to_json),
-          "writer" => { "kind" => "api_token", "device" => "Pixel 8 стол 1", "user" => "Анна", "claimed_at" => "2026-12-02T18:22:00.000Z" }
+          "writer" => { "kind" => "api_token", "device" => "Pixel 8 стол 1", "user" => "Анна", "claimed_at" => "2026-12-02T18:22:00.000Z" },
+          "finished" => false
         )
       end
 
@@ -192,8 +193,8 @@ RSpec.describe "Judge live protocol: taking over and reading the journal" do
         get live_journal_judge_protocol_path(game), as: :json
       end
 
-      it "hands over no writer" do
-        expect(response.parsed_body["writer"]).to be_nil
+      it "hands over no writer and says the game is finished" do
+        expect(response.parsed_body.slice("writer", "finished")).to eq("writer" => nil, "finished" => true)
       end
     end
 
