@@ -573,6 +573,7 @@ en:
         own_seat: "The leaving player cannot be named in their own will"
         red_and_black: "A seat cannot be both red and black"
         cannot_delete: "This record can only be undone with Ctrl+Z, step by step"
+        finish_outdated: "The game was already finished and its result was reset. Your finish does not count: if the game is over, finish it again"
   game_protocols:
     next_game_number:
       hint: "Last game at this table that day: #%{number}"

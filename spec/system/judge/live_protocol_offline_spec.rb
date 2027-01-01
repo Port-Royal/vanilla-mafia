@@ -89,6 +89,34 @@ RSpec.describe "Live protocol send queue" do
     expect(page).to have_css(".lp-status--bad", text: I18n.t("live_protocols.screen.connection.rejected"))
   end
 
+  context "when the game is finished and its result reset elsewhere while the finish of this page is unsent" do
+    before do
+      cut_connection.call
+      press_keys([ :shift, "d" ])
+      expect(page).to have_css(".lp-status--bad", text: I18n.t("live_protocols.screen.connection.offline"))
+      game.update!(result: "peace_victory")
+      game.update!(result: "in_progress")
+    end
+
+    it "does not finish the game again once the connection is back" do
+      restore_connection.call
+      expect(page).to have_css(".lp-flash", exact_text: I18n.t("live_protocols.screen.errors.finish_outdated"), wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+      expect(page).to have_css(".lp-seat--speaking", text: "1")
+      expect([ game.reload.result, journal_kinds.call ]).to eq([ "in_progress", %w[deal roles] ])
+    end
+
+    it "does not finish the game again after a reload, and lets the judge finish it" do
+      visit live_judge_protocol_path(game)
+      expect_controller_connected("#live-protocol[data-live-protocol-connected]")
+      expect(page).to have_css(".lp-flash", exact_text: I18n.t("live_protocols.screen.errors.finish_outdated"))
+      expect([ game.reload.result, journal_kinds.call ]).to eq([ "in_progress", %w[deal roles] ])
+
+      press_keys([ :shift, "d" ])
+      expect(page).to have_current_path(edit_judge_protocol_path(game), wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+      expect(game.reload.result).to eq("draw")
+    end
+  end
+
   # The page was opened on a finished game: a copy of it kept by Turbo would still say so after the reset.
   context "when the judge leaves a game reopened on the page with its new finish unsent, and comes back" do
     let(:queued_kinds) { -> { JSON.parse(page.evaluate_script("localStorage.getItem('live_protocol_queue_#{game.id}')")).flat_map { |item| item["events"].pluck("kind") } } }

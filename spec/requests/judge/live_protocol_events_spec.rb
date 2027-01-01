@@ -144,6 +144,17 @@ RSpec.describe "Judge live protocol" do
     end
   end
 
+  describe "GET /judge/protocols/:id/live: how many times the game was finished" do
+    before do
+      %w[draw in_progress].each { |result| game.update!(result:) }
+      get live_judge_protocol_path(game)
+    end
+
+    it "hands the number over" do
+      expect(css_select("#live-protocol").first["data-live-protocol-finishes-count-value"]).to eq("1")
+    end
+  end
+
   describe "GET /judge/protocols/:id/live with a writer" do
     let(:writer_value) { JSON.parse(css_select("#live-protocol").first["data-live-protocol-writer-value"]) }
 
@@ -244,6 +255,39 @@ RSpec.describe "Judge live protocol" do
   end
 
   describe "POST /judge/protocols/:id/live/events" do
+    context "when the result was reset since the page last read the game" do
+      let(:finish) { event.merge(kind: "game_finished", metadata: { result: "draw" }) }
+
+      before do
+        %w[peace_victory in_progress].each { |result| game.update!(result:) }
+        post live_events_judge_protocol_path(game), params: { events: [ finish ], finishes_count:, writer_id: }, as: :json
+      end
+
+      context "with a finish from before" do
+        let(:finishes_count) { 0 }
+
+        it "answers a bare 409, as for a finished game" do
+          expect([ response.status, response.body, game.reload.result ]).to eq([ 409, "", "in_progress" ])
+        end
+      end
+
+      context "with a finish made since" do
+        let(:finishes_count) { 1 }
+
+        it "finishes the game" do
+          expect([ response.status, game.reload.result ]).to eq([ 200, "draw" ])
+        end
+      end
+
+      context "with a finish of a page that does not send the number" do
+        let(:finishes_count) { nil }
+
+        it "finishes the game" do
+          expect([ response.status, game.reload.result ]).to eq([ 200, "draw" ])
+        end
+      end
+    end
+
     context "when a retry was waiting for the lock" do
       let(:left) { event.merge(kind: "player_left", target_seats: [ 2 ], metadata: { reason: "killed" }) }
 

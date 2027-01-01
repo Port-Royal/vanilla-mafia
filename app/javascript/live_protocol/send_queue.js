@@ -27,8 +27,9 @@ export class SendQueue {
     this.failures = 0
   }
 
-  enqueue(events) {
-    this.items.push({ type: "post", events })
+  // `finishesCount`: how many finishes of the game the page knew of when the judge made the events.
+  enqueue(events, finishesCount) {
+    this.items.push({ type: "post", events, finishesCount })
     this.persist()
     this.flush()
   }
@@ -74,6 +75,11 @@ export class SendQueue {
       .filter((item) => !item.finish && (item.type !== "post" || item.events.length > 0))
     this.dropLoneClaim()
     this.persist()
+  }
+
+  // The group that holds an unsent finish, on its way or not.
+  get finish() {
+    return this.items.find((item) => item.type === "post" && item.events.some(isFinish))
   }
 
   flush() {

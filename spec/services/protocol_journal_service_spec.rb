@@ -66,6 +66,72 @@ RSpec.describe ProtocolJournalService do
       end
     end
 
+    context "with an event of no kind" do
+      it "rejects it" do
+        expect { service.write([ note.except(:kind) ]) }.to raise_error(described_class::EventRejected)
+      end
+    end
+
+    context "when the game was finished and its result reset" do
+      let(:finish) { note.merge(client_id: "end", kind: "game_finished", metadata: { result: "draw" }) }
+      let(:service) { described_class.new(game, sender:, finishes_count:) }
+      let(:outcome) { -> { [ journal.pluck(:client_id), game.reload.result ] } }
+
+      before { %w[peace_victory in_progress].each { |result| game.update!(result:) } }
+
+      context "with a finish made before that" do
+        let(:finishes_count) { 0 }
+
+        it "refuses the finish as a finished game does" do
+          expect { service.write([ finish ]) }.to raise_error(described_class::GameFinished)
+        end
+
+        it "saves nothing of its batch and tells nobody" do
+          capture_error { service.write([ note, finish ]) }
+
+          expect([ outcome.call, GameWriter.exists?(game:), sent, judges ]).to eq([ [ [], "in_progress" ], false, [], [] ])
+        end
+
+        it "writes the other events" do
+          service.write([ note ])
+
+          expect(outcome.call).to eq([ [ "c1" ], "in_progress" ])
+        end
+
+        it "accepts a retry of a finish that was saved" do
+          create(:game_protocol_event, game:, client_id: "end", kind: "game_finished", metadata: { "result" => "draw" })
+
+          expect([ service.write([ finish ]), game.reload.result ]).to eq([ [ "end" ], "in_progress" ])
+        end
+
+        it "names another writer first" do
+          create(:game_writer, :api, game:, user: other_token.user, api_token: other_token)
+
+          expect { service.write([ finish ]) }.to raise_error(GameWriterService::Conflict)
+        end
+      end
+
+      context "with a finish made since" do
+        let(:finishes_count) { 1 }
+
+        it "finishes the game" do
+          service.write([ finish ])
+
+          expect(outcome.call).to eq([ [ "end" ], "draw" ])
+        end
+      end
+
+      context "with a finish that does not say when it was made" do
+        let(:service) { described_class.new(game, sender:) }
+
+        it "finishes the game" do
+          service.write([ finish ])
+
+          expect(outcome.call).to eq([ [ "end" ], "draw" ])
+        end
+      end
+    end
+
     context "when another writer leads" do
       before { create(:game_writer, :api, game:, user: other_token.user, api_token: other_token) }
 
