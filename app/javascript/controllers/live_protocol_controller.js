@@ -88,6 +88,11 @@ export default class extends Controller {
     return this.readOnly && !this.reviewing
   }
 
+  // A page that only shows a game has nothing to send, unless the game was finished before its last actions got through.
+  get silent() {
+    return this.watching && this.queue.items.length === 0
+  }
+
   // Who leads and whether the game is finished, as the server says, decide whether the page may write.
   follow(writer, finished) {
     this.writer = writer
@@ -109,10 +114,10 @@ export default class extends Controller {
     this.events = events
   }
 
-  // A (re)subscription hears nothing of what changed before it, so a page that only shows reads the journal again.
+  // A (re)subscription hears nothing of what changed before it, so the page reads the journal again.
   subscribed() {
     this.element.dataset.liveProtocolSubscribed = "true"
-    if (this.readOnly) this.refresh()
+    this.refresh()
   }
 
   unmarkSubscribed() {
@@ -140,7 +145,9 @@ export default class extends Controller {
     this.queue.enqueue(events)
   }
 
+  // An undone finish must not open the protocol form. The queue may report "saved" at once, so this comes first.
   remove(actionId) {
+    this.finishing &&= this.events.some((event) => event.kind === "game_finished")
     this.claimIfNeeded()
     this.queue.enqueueDelete(actionId)
   }
@@ -157,13 +164,26 @@ export default class extends Controller {
   // means another writer took the game, and a bare conflict that the game is finished.
   async request(url, method, body = {}) {
     const response = await this.fetchJson(url, method, { ...body, writer_id: this.writerId })
-    if (response.ok) return
+    if (response.ok) {
+      // The journal being read after a refusal may be older than this write.
+      if (this.refused) this.refresh()
+      return
+    }
     if (response.status >= 500) throw new Error(`Server error: ${response.status}`)
     if (response.status !== 409) throw new PermanentError(response.status)
     const refusal = await response.json().catch(() => null)
     if (refusal && refusal.writer) this.lose(refusal.writer)
-    else this.queue.dropFinish()
+    else this.refusedByFinished()
     throw new PermanentError(response.status, refusal)
+  }
+
+  // The finish of this page, if any, went from the queue too: what is sent after a reset must not open the form.
+  // Until the journal is read, the page is out of step with the server, even if the result is reset by then.
+  refusedByFinished() {
+    this.refused = true
+    this.queue.dropFinish()
+    this.finishing = false
+    this.refresh()
   }
 
   fetchJson(url, method = "GET", body = null, signal = undefined) {
@@ -176,9 +196,11 @@ export default class extends Controller {
     })
   }
 
+  // A page that writes knows its own changes: it reads the journal only to stop once the game is finished, and again
+  // when more news comes before that answer, or after a refusal, which may be a reset of the result.
   received(data) {
     if (data.scope === "writer") this.writerChanged(data.writer)
-    else if (data.scope === "journal" && this.readOnly) this.refresh()
+    else if (data.scope === "journal" && (this.readOnly || data.finished || this.refused || this.latestRefresh?.pending)) this.refresh()
   }
 
   writerChanged(writer) {
@@ -212,9 +234,10 @@ export default class extends Controller {
   // The journal as the server has it. A page that lost the game stays read-only until it takes it back, and a page
   // that only shows a game stays so once the game is finished: nobody leads it then, but the server refuses writes.
   // Only the latest read counts: an older answer arriving late would show an older journal. Says whether the
-  // journal that counts was read: a read overtaken by a newer one answers with that one.
+  // journal that counts was read: a read overtaken by a newer one answers with that one. The journal of a page that
+  // writes is ahead of the server's, so it takes the answer only when the game was finished elsewhere or refused a write.
   refresh() {
-    const ticket = {}
+    const ticket = { pending: true }
     this.latestRefresh = ticket
     ticket.read = this.readJournal(ticket)
     return ticket.read
@@ -223,7 +246,16 @@ export default class extends Controller {
   async readJournal(ticket) {
     const journal = await this.fetchJournal()
     if (ticket !== this.latestRefresh) return this.latestRefresh.read
+    ticket.pending = false
     if (!journal) return false
+    if (!this.readOnly) {
+      if (journal.finished ? this.finishedHere : !this.refused) return true
+      if (journal.finished) {
+        this.ui = { ...emptyUi(), tab: this.ui.tab }
+        this.hint = ""
+      }
+    }
+    this.refused = false
     this.follow(journal.writer, journal.finished)
     this.showJournal(journal.players, journal.events)
     // The player chosen in a review goes with it.
@@ -241,6 +273,12 @@ export default class extends Controller {
     // report as saved either: after a refused finish that would open the protocol form.
     if (!this.readOnly && this.queue.items.length > 0) this.queue.flush()
     return true
+  }
+
+  // This page's own finish, saved or on its way: it opens the protocol form, so the console stays until then. After a
+  // refusal the queue has stopped, and a finish behind the refused action goes nowhere.
+  get finishedHere() {
+    return this.finishing && this.connection !== "rejected" && this.events.some((event) => event.kind === "game_finished")
   }
 
   async fetchJournal() {
@@ -355,9 +393,9 @@ export default class extends Controller {
   // Rebuilding the screen would take the cursor out of the field the judge is typing in.
   renderStatus() {
     const badge = this.element.querySelector(".lp-status")
-    if (!badge || this.watching) return
-    badge.textContent = this.texts.connection[this.connection]
-    badge.classList.toggle("lp-status--bad", ["offline", "rejected"].includes(this.connection))
+    if (!badge) return
+    badge.textContent = this.silent ? "" : this.texts.connection[this.connection]
+    badge.classList.toggle("lp-status--bad", !this.silent && ["offline", "rejected"].includes(this.connection))
   }
 
   // What a key does: a review takes only the keys that write nothing.
@@ -526,7 +564,7 @@ export default class extends Controller {
     const kept = this.writerFocus()
     const clock = { hour12: this.hour12Value, locale: document.documentElement.lang || undefined }
     this.element.innerHTML = writerHtml(view, this.textsValue.writer, clock)
-      + renderScreen(this.state, this.ui, this.texts, this.hint, this.connection, { readOnly: this.readOnly, review: this.reviewing })
+      + renderScreen(this.state, this.ui, this.texts, this.hint, this.connection, { readOnly: this.readOnly, review: this.reviewing, silent: this.silent })
     this.restoreScroll()
     if (kept) this.focusWriter(kept)
     const field = this.fieldToFocus(focus)

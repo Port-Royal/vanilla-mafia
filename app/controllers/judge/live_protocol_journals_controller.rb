@@ -1,6 +1,6 @@
 # The journal as the live protocol page replays it, with who leads: a page that is not the writer reads it again on
-# every change LiveProtocolChannel signals, and after taking the game over. A finished game names no writer, so `finished`
-# tells it from a game nobody leads.
+# every change LiveProtocolChannel signals, and after taking the game over; the writer's page reads it to learn that the
+# game was finished elsewhere. A finished game names no writer, so `finished` tells it from a game nobody leads.
 class Judge::LiveProtocolJournalsController < Judge::LiveProtocolBaseController
   def show
     no_store
