@@ -13,12 +13,15 @@ export class PermanentError extends Error {
   }
 }
 
+const isFinish = (event) => event.kind === "game_finished"
+
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
 
 export class SendQueue {
-  constructor({ post, remove, claim, storage, storageKey, onStatus, sleep = wait }) {
-    Object.assign(this, { post, remove, claim, storage, storageKey, onStatus, sleep })
+  constructor({ post, remove, claim, storage, storageKey, onStatus, onClaimDropped, sleep = wait }) {
+    Object.assign(this, { post, remove, claim, storage, storageKey, onStatus, onClaimDropped, sleep })
     this.items = this.load()
+    this.dropLoneClaim()
     this.current = null
     this.draining = null
     this.failures = 0
@@ -48,12 +51,18 @@ export class SendQueue {
     this.persist()
   }
 
+  // Whether a finish waits that the server cannot have: never sent, or refused. One on its way may have arrived.
+  get finishWaiting() {
+    return this.items.some((item) => item !== this.current && item.type === "post" && item.events.some(isFinish))
+  }
+
   // The game is finished already, so its finish has nothing left to do: sent after the result is reset, it would
-  // finish the game again. The rest stays.
+  // finish the game again. The rest stays, the very same items: one on its way is known by its identity.
   dropFinish() {
     this.items = this.items
-      .map((item) => (item.type === "post" ? { ...item, events: item.events.filter((event) => event.kind !== "game_finished") } : item))
+      .map((item) => (item.type === "post" && item.events.some(isFinish) ? { ...item, events: item.events.filter((event) => !isFinish(event)) } : item))
       .filter((item) => item.type !== "post" || item.events.length > 0)
+    this.dropLoneClaim()
     this.persist()
   }
 
@@ -71,7 +80,16 @@ export class SendQueue {
     this.items = this.items
       .map((item) => (inQueue(item) ? { ...item, events: item.events.filter((event) => event.action_id !== actionId) } : item))
       .filter((item) => item.type !== "post" || item.events.length > 0)
+    this.dropLoneClaim()
     return true
+  }
+
+  // A claim is only for the writes after it: left alone it could be refused on every reload. One on its way goes too,
+  // and is not repeated. The page is told, since its next write needs a claim again.
+  dropLoneClaim() {
+    if (this.items.at(-1)?.type !== "claim") return
+    this.items.pop()
+    this.onClaimDropped()
   }
 
   async drain() {

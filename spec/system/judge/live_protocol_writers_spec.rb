@@ -153,6 +153,27 @@ RSpec.describe "Live protocol: one writer per game" do
       expect(page).to have_css(".lp-status", exact_text: saved_text, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
       expect(journal_kinds.call).to eq(%w[deal roles nominate])
     end
+
+    it "does not finish the game again with a finish that waited behind a refused action" do
+      page.execute_script(<<~JS)
+        const fetch = window.fetch
+        window.refusing = true
+        window.fetch = (url, options = {}) => window.refusing && String(url).endsWith("/live/events") ? Promise.resolve(new Response("{}", { status: 422 })) : fetch(url, options)
+      JS
+      press_keys("n", "5")
+      expect(page).to have_css(".lp-status--bad", exact_text: I18n.t("live_protocols.screen.connection.rejected"))
+      press_keys([ :shift, "d" ])
+      expect(page).to have_css(".lp-log", text: I18n.t("live_protocols.screen.log.kind_game_finished"))
+
+      pick_result.call("draw")
+      expect(page).to have_css(".lp-writer[role='status']", exact_text: texts[:take_over_finished], wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+
+      page.execute_script("window.refusing = false")
+      pick_result.call("in_progress")
+      expect(page).to have_css("#lp-work", wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+      expect(page).to have_css(".lp-status", exact_text: saved_text, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+      expect([ journal_kinds.call, game.reload.result ]).to eq([ %w[deal roles nominate], "in_progress" ])
+    end
   end
 
   context "when MafHost leads before the page opens" do

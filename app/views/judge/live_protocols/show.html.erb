@@ -1,3 +1,5 @@
+<%# The page drops an unsent finish when it opens on a finished game, so Back must not show a copy from before a reset. %>
+<% content_for :head, tag.meta(name: "turbo-cache-control", content: "no-cache") %>
 <div id="live-protocol-bar" class="mb-2 flex flex-wrap items-baseline gap-4">
   <h1 class="text-xl font-bold text-maroon"><%= @game.full_name %></h1>
   <% if @game.unfinished_from_past_day? %>

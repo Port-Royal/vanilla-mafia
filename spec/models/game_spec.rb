@@ -681,6 +681,88 @@ RSpec.describe Game, type: :model do
     end
   end
 
+  describe '#replaced_state' do
+    let(:game) { create(:game, result: "draw", hide_roles: true) }
+
+    before do
+      Game.where(id: game.id).update_all(result: "in_progress", judge: "Судья")
+      game.update!(changes)
+    end
+
+    context 'when the save changes the result' do
+      let(:changes) { { result: "mafia_victory" } }
+
+      it 'is the row the save replaced, with what another request stored' do
+        expect(game.replaced_state).to have_attributes(id: game.id, result: "in_progress", judge: "Судья")
+      end
+    end
+
+    context 'when the save changes hide_roles' do
+      let(:changes) { { hide_roles: false } }
+
+      it 'is the row the save replaced, with what another request stored' do
+        expect(game.replaced_state).to have_attributes(id: game.id, result: "in_progress", hide_roles: true)
+      end
+    end
+
+    context 'when the save changes another field' do
+      let(:changes) { { name: "Финал" } }
+
+      it 'is nil' do
+        expect(game.replaced_state).to be_nil
+      end
+    end
+  end
+
+  # A request caches its queries, and a write on another connection does not clear them.
+  describe 'the stored state and the query cache' do
+    let(:game) { create(:game, result: "draw", hide_roles: true) }
+    let(:seen) { [] }
+    let(:write_elsewhere) { -> { described_class.connection.raw_connection.execute("UPDATE games SET judge = 'Судья' WHERE id = #{game.id}") } }
+    let(:in_request) do
+      lambda do |&block|
+        described_class.cache do
+          described_class.find(game.id)
+          write_elsewhere.call
+          block.call
+        end
+      end
+    end
+
+    it 'yields the row as stored, not as cached' do
+      in_request.call { game.with_stored_state { |stored| seen << stored.judge } }
+      expect(seen).to eq([ "Судья" ])
+    end
+
+    it 'remembers the replaced row as stored, not as cached' do
+      in_request.call { game.update!(hide_roles: false) }
+      expect(game.replaced_state.judge).to eq("Судья")
+    end
+  end
+
+  describe '#with_stored_state' do
+    let(:game) { create(:game, result: "draw").tap { |game| Game.where(id: game.id).update_all(result: "in_progress") } }
+    let(:seen) { [] }
+    let(:open_transactions) { -> { described_class.connection.open_transactions } }
+
+    it 'yields the game as stored' do
+      expect { |block| game.with_stored_state(&block) }.to yield_with_args(have_attributes(id: game.id, result: "in_progress"))
+    end
+
+    it 'returns what the block returns' do
+      expect(game.with_stored_state(&:result)).to eq("in_progress")
+    end
+
+    it 'leaves the record itself alone' do
+      expect { game.with_stored_state { nil } }.not_to change(game, :result).from("draw")
+    end
+
+    it 'holds a transaction, which keeps other writers out, while the block runs' do
+      game.with_stored_state { seen << open_transactions.call }
+      expect(seen).to eq([ open_transactions.call + 1 ])
+    end
+  end
+
   describe '#unfinished_from_past_day?' do
     subject { build(:game, played_on:, result:).unfinished_from_past_day? }
 

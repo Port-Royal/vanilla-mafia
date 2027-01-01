@@ -25,6 +25,7 @@ describe("SendQueue", () => {
   let remove
   let claim
   let claimed
+  let claimsDropped
 
   const build = () => new SendQueue({
     post,
@@ -33,6 +34,7 @@ describe("SendQueue", () => {
     storage,
     storageKey: "queue",
     onStatus: (status) => statuses.push(status),
+    onClaimDropped: () => { claimsDropped += 1 },
     sleep: (ms) => { delays.push(ms); return Promise.resolve() }
   })
 
@@ -45,6 +47,7 @@ describe("SendQueue", () => {
     post = vi.fn(async (events) => { posted.push(events) })
     remove = vi.fn(async (id) => { removed.push(id) })
     claimed = []
+    claimsDropped = 0
     claim = vi.fn(async () => { claimed.push(posted.length) })
   })
 
@@ -370,6 +373,65 @@ describe("SendQueue", () => {
 
       expect([posted, statuses.at(-1)]).toEqual([[], "rejected"])
     })
+
+    describe("with nothing left to write after it", () => {
+      const finish = { client_id: "f", action_id: "f", kind: "game_finished" }
+      const stored = () => JSON.parse(storage.data.queue)
+
+      it("does not send a claim left alone in storage by an earlier visit", async () => {
+        storage = memoryStorage({ queue: JSON.stringify([{ type: "claim" }]) })
+        const queue = build()
+        await queue.flush()
+
+        expect([queue.items, claim.mock.calls.length, statuses]).toEqual([[], 0, ["saved"]])
+      })
+
+      it("drops the claim with the undone action behind it, and tells so", async () => {
+        claim = vi.fn(async () => { throw new PermanentError(422) })
+        const queue = build()
+        queue.enqueueClaim()
+        queue.enqueue([event("a", "x")])
+        await queue.flush()
+        queue.enqueueDelete("x")
+        await queue.flush()
+
+        expect([stored(), claim.mock.calls.length, claimsDropped, statuses.at(-1)]).toEqual([[], 1, 1, "saved"])
+      })
+
+      it("does not repeat a claim that failed on its way", async () => {
+        claim.mockRejectedValueOnce(new TypeError("x"))
+        const queue = build()
+        const pause = deferred()
+        queue.sleep = () => pause.promise
+        queue.enqueueClaim()
+        queue.enqueue([event("a", "x")])
+        await new Promise((resolve) => { setTimeout(resolve) })
+        queue.enqueueDelete("x")
+        pause.resolve()
+        await queue.flush()
+
+        expect([stored(), claim.mock.calls.length, statuses.at(-1)]).toEqual([[], 1, "saved"])
+      })
+
+      it("drops the claim with the finish behind it, and tells so", () => {
+        storage = memoryStorage({ queue: JSON.stringify([{ type: "claim" }, { type: "post", events: [finish] }]) })
+        const queue = build()
+        queue.dropFinish()
+
+        expect([queue.items, stored(), claimsDropped]).toEqual([[], [], 1])
+      })
+
+      it("keeps the claim while another action waits behind it", () => {
+        claim = vi.fn(() => new Promise(() => {}))
+        const queue = build()
+        queue.enqueueClaim()
+        queue.enqueue([event("a", "x")])
+        queue.enqueue([event("b", "y")])
+        queue.enqueueDelete("x")
+
+        expect([stored(), claimsDropped]).toEqual([[{ type: "claim" }, { type: "post", events: [event("b", "y")] }], 0])
+      })
+    })
   })
 
   describe("dropping the finish of the game", () => {
@@ -388,6 +450,33 @@ describe("SendQueue", () => {
 
       const kept = [{ type: "claim" }, { type: "post", events: [event("a")] }, { type: "delete", actionId: "x" }, { type: "post", events: [event("b")] }]
       expect([queue.items, stored()]).toEqual([kept, kept])
+    })
+
+    it("does not send the action on its way twice", async () => {
+      const first = deferred()
+      post = vi.fn(() => first.promise)
+      const queue = build()
+      queue.enqueue([event("a")])
+      queue.enqueue([finish])
+      queue.dropFinish()
+      first.resolve()
+      await queue.flush()
+
+      expect([post.mock.calls, stored(), statuses.at(-1)]).toEqual([[[[event("a")]]], [], "saved"])
+    })
+
+    it("does not repeat a finish that failed on its way", async () => {
+      post.mockRejectedValueOnce(new TypeError("x"))
+      const queue = build()
+      const pause = deferred()
+      queue.sleep = () => pause.promise
+      queue.enqueue([finish])
+      await new Promise((resolve) => { setTimeout(resolve) })
+      queue.dropFinish()
+      pause.resolve()
+      await queue.flush()
+
+      expect([post.mock.calls.length, stored(), statuses.at(-1)]).toEqual([1, [], "saved"])
     })
   })
 

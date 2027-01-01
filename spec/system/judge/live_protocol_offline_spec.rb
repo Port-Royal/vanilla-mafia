@@ -89,6 +89,40 @@ RSpec.describe "Live protocol send queue" do
     expect(page).to have_css(".lp-status--bad", text: I18n.t("live_protocols.screen.connection.rejected"))
   end
 
+  # The page was opened on a finished game: a copy of it kept by Turbo would still say so after the reset.
+  context "when the judge leaves a game reopened on the page with its new finish unsent, and comes back" do
+    let(:queued_kinds) { -> { JSON.parse(page.evaluate_script("localStorage.getItem('live_protocol_queue_#{game.id}')")).flat_map { |item| item["events"].pluck("kind") } } }
+    let(:refuse_writes) do
+      lambda do
+        page.execute_script(<<~JS)
+          const fetch = window.fetch
+          window.fetch = (url, options = {}) => String(url).endsWith("/live/events") ? Promise.resolve(new Response("{}", { status: 422 })) : fetch(url, options)
+        JS
+      end
+    end
+
+    before do
+      game.update!(result: "draw")
+      visit live_judge_protocol_path(game)
+      expect_controller_connected("#live-protocol[data-live-protocol-subscribed]")
+      game.update!(result: "in_progress")
+      LiveProtocolChannel.journal_changed(game)
+      expect(page).to have_css("#lp-work .lp-act", wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+      refuse_writes.call
+      press_keys([ :shift, "d" ])
+      expect(page).to have_css(".lp-status--bad", exact_text: I18n.t("live_protocols.screen.connection.rejected"))
+    end
+
+    it "keeps the finish" do
+      click_link I18n.t("live_protocols.edit_link")
+      expect_controller_connected("[data-protocol-autosave-connected]")
+      page.go_back
+      expect_controller_connected("#live-protocol[data-live-protocol-connected]")
+      expect(page).to have_css(".lp-log", text: I18n.t("live_protocols.screen.log.kind_game_finished"))
+      expect(queued_kinds.call).to eq(%w[game_finished])
+    end
+  end
+
   context "when the game is finished elsewhere before the actions are sent" do
     let(:finished_text) { I18n.t("live_protocols.screen.connection.rejected_finished") }
     let(:reopen) do
@@ -114,6 +148,34 @@ RSpec.describe "Live protocol send queue" do
       reopen.call
       expect(page).to have_css(".lp-status", exact_text: saved_text, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
       expect(journal_kinds.call).to eq(%w[deal roles nominate])
+    end
+  end
+
+  context "when the only action behind a claim is undone and the game is finished elsewhere" do
+    let(:reopen) do
+      lambda do
+        visit live_judge_protocol_path(game)
+        expect_controller_connected("#live-protocol[data-live-protocol-connected]")
+      end
+    end
+    let(:stored_queue) { -> { JSON.parse(page.evaluate_script("localStorage.getItem('live_protocol_queue_#{game.id}')")) } }
+
+    before do
+      game.game_writer.update!(web_id: "another-browser", released_at: Time.current)
+      reopen.call
+      cut_connection.call
+      press_keys("n", "5")
+      expect(page).to have_css(".lp-status--bad")
+      press_keys([ :control, "z" ])
+      expect(page).to have_no_css(".lp-chip")
+      game.update!(result: "draw")
+    end
+
+    it "has nothing to send and shows no refusal after a reload" do
+      expect(stored_queue.call).to eq([])
+
+      reopen.call
+      expect(page).to have_css(".lp-status", exact_text: saved_text, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
     end
   end
 end

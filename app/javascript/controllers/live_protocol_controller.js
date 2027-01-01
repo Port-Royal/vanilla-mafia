@@ -44,10 +44,11 @@ export default class extends Controller {
     this.queue = new SendQueue({
       post: (events) => this.request(this.eventsUrlValue, "POST", { events }),
       remove: (actionId) => this.request(`${this.eventsUrlValue}/${encodeURIComponent(actionId)}`, "DELETE"),
-      claim: () => this.request(this.writerUrlValue, "POST", { take_over: false }),
+      claim: () => this.claim(),
       storage: window.localStorage,
       storageKey: `live_protocol_queue_${this.gameIdValue}`,
-      onStatus: (status, refusal) => this.connectionChanged(status, refusal)
+      onStatus: (status, refusal) => this.connectionChanged(status, refusal),
+      onClaimDropped: () => { this.claimFirst = true }
     })
     this.follow(JSON.parse(this.writerValue || "null"), this.finishedValue)
     this.showJournal(this.playersValue, this.eventsValue)
@@ -98,6 +99,7 @@ export default class extends Controller {
     this.writer = writer
     this.finished = finished
     if (this.lost) return
+    if (finished) this.dropFinish()
     const unsent = this.queue.items.length > 0
     this.readOnly = finished || readOnlyFor(writer, this.self)
     // Unsent actions left from before mean this page wrote last: the server tells it whether it still may.
@@ -159,6 +161,12 @@ export default class extends Controller {
     this.queue.enqueueClaim()
   }
 
+  // A claim dropped from the queue on its way may still get through: the next write needs no other then.
+  async claim() {
+    await this.request(this.writerUrlValue, "POST", { take_over: false })
+    this.claimFirst = false
+  }
+
   // A network failure or a server error is worth repeating. Anything else the server refused
   // will be refused again, so the queue stops and the screen says so. A refusal naming the writer
   // means another writer took the game, and a bare conflict that the game is finished.
@@ -177,13 +185,17 @@ export default class extends Controller {
     throw new PermanentError(response.status, refusal)
   }
 
-  // The finish of this page, if any, went from the queue too: what is sent after a reset must not open the form.
   // Until the journal is read, the page is out of step with the server, even if the result is reset by then.
   refusedByFinished() {
     this.refused = true
+    this.dropFinish()
+    this.refresh()
+  }
+
+  // The game was finished without the finish of this page, if any: what is sent after a reset must not open the form.
+  dropFinish() {
     this.queue.dropFinish()
     this.finishing = false
-    this.refresh()
   }
 
   fetchJson(url, method = "GET", body = null, signal = undefined) {
@@ -197,9 +209,11 @@ export default class extends Controller {
   }
 
   // A page that writes knows its own changes: it reads the journal only to stop once the game is finished, and again
-  // when more news comes before that answer, or after a refusal, which may be a reset of the result.
+  // when more news comes before that answer, or after a refusal, which may be a reset of the result. A finish heard of
+  // while this page's own cannot have arrived is another's: that counts even if the journal cannot be read.
   received(data) {
     if (data.scope === "writer") this.writerChanged(data.writer)
+    else if (data.scope === "journal" && data.finished && this.queue.finishWaiting) this.refusedByFinished()
     else if (data.scope === "journal" && (this.readOnly || data.finished || this.refused || this.latestRefresh?.pending)) this.refresh()
   }
 
@@ -268,7 +282,7 @@ export default class extends Controller {
     if (!journal) return false
     if (this.takenBy(journal.writer)) this.drop(journal.writer)
     if (!this.readOnly) {
-      if (journal.finished ? this.finishedHere : !this.refused) return true
+      if (journal.finished ? this.finishedHere(journal) : !this.refused) return true
       if (journal.finished) {
         this.ui = { ...emptyUi(), tab: this.ui.tab }
         this.hint = ""
@@ -294,10 +308,11 @@ export default class extends Controller {
     return true
   }
 
-  // This page's own finish, saved or on its way: it opens the protocol form, so the console stays until then. After a
-  // refusal the queue has stopped, and a finish behind the refused action goes nowhere.
-  get finishedHere() {
-    return this.finishing && this.connection !== "rejected" && this.events.some((event) => event.kind === "game_finished")
+  // This page's own finish reached the journal: it opens the protocol form once the answer comes, so the console stays
+  // until then. A finish the journal of a finished game does not have is late: the game was finished elsewhere.
+  finishedHere(journal) {
+    const saved = new Set(journal.events.map((event) => event.client_id))
+    return this.finishing && this.events.some((event) => event.kind === "game_finished" && saved.has(event.client_id))
   }
 
   async fetchJournal() {
