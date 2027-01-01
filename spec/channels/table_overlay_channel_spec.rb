@@ -52,6 +52,43 @@ RSpec.describe TableOverlayChannel do
     end
   end
 
+  describe "#report_current" do
+    before do
+      subscribe(table: 6)
+      current
+      perform(:report_current)
+    end
+
+    context "with a current game at the table" do
+      let(:current) { create(:game, table_number: 6, played_on: Date.current) }
+
+      it "sends its id, marked as an answer" do
+        expect(transmissions.last).to eq("game_id" => current.id, "answer" => true)
+      end
+    end
+
+    context "with no game at the table" do
+      let(:current) { nil }
+
+      it "sends an empty table" do
+        expect(transmissions.last).to eq("game_id" => nil, "answer" => true)
+      end
+    end
+  end
+
+  describe "#report_current for table 1 given as text" do
+    let_it_be(:no_table) { create(:game, table_number: nil, played_on: Date.current) }
+
+    before do
+      subscribe(table: "1")
+      perform(:report_current)
+    end
+
+    it "counts the game without a table number" do
+      expect(transmissions.last).to eq("game_id" => no_table.id, "answer" => true)
+    end
+  end
+
   describe ".broadcast_current" do
     context "with a current game at the table" do
       let_it_be(:game) { create(:game, table_number: 4, played_on: Date.current) }

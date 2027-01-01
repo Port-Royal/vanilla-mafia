@@ -78,6 +78,22 @@ RSpec.describe "Table overlays" do
     end
   end
 
+  # TableOverlayChannel tells the page which game is current, by the site's day.
+  describe "the table's day for a viewer of another time zone" do
+    let_it_be(:game) { create(:game, table_number: 1, played_on: Date.new(2026, 12, 16)) }
+
+    before do
+      # Already the next day in Kiritimati.
+      travel_to Time.utc(2026, 12, 16, 20)
+      cookies[:tz] = "Pacific/Kiritimati"
+      get overlay_path
+    end
+
+    it "is the site's day" do
+      expect(overlay["data-table-overlay-game-id-value"]).to eq(game.id.to_s)
+    end
+  end
+
   describe "GET /overlay/tables/:number" do
     let_it_be(:first) { create(:game, table_number: 1, played_on: today) }
     let_it_be(:second) { create(:game, table_number: 2, played_on: today) }

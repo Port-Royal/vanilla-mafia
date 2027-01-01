@@ -86,6 +86,30 @@ RSpec.describe "API v1: game events" do
     end
   end
 
+  context "with the finish of a game" do
+    before do
+      create(:game_protocol_event, game:, position: 4, client_id: "end", kind: "game_finished", metadata: { "result" => "draw" })
+      game.update!(result:)
+      request!(headers)
+    end
+
+    context "when the game is finished" do
+      let(:result) { "draw" }
+
+      it "returns it" do
+        expect(json["events"].pluck("client_id")).to eq(%w[9b4e8c1e 2e8d 1d7c end])
+      end
+    end
+
+    context "when the result was reset since" do
+      let(:result) { "in_progress" }
+
+      it "leaves it out" do
+        expect(json["events"].pluck("client_id")).to eq(%w[9b4e8c1e 2e8d 1d7c])
+      end
+    end
+  end
+
   context "with a game without a journal" do
     let_it_be(:empty_game) { create(:game, result: "draw") }
     let(:slug) { empty_game.slug }

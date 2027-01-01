@@ -11,7 +11,7 @@ RSpec.describe "Breakdown speech summary autosave" do
   let(:regular) { speech(breakdown.phases.find_by!(position: 0), 1) }
   let(:field_id) { "#{ActionView::RecordIdentifier.dom_id(regular)}_breakdown_speech_summary" }
   let(:stored_summary) do
-    page.document.synchronize do
+    page.document.synchronize(StimulusHelpers::SERVER_ANSWER_WAIT) do
       summary = regular.reload.summary
       raise Capybara::ExpectationNotMet, "summary not saved yet: #{summary.inspect}" unless summary == "Подозревает 7"
 

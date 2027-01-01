@@ -27,16 +27,17 @@ export class SendQueue {
     this.failures = 0
   }
 
-  enqueue(events) {
-    this.items.push({ type: "post", events })
+  // `finishesCount`: how many finishes of the game the page knew of when the judge made the events.
+  enqueue(events, finishesCount) {
+    this.items.push({ type: "post", events, finishesCount })
     this.persist()
     this.flush()
   }
 
-  // A finish on its way is not repeated once undone: arriving again, it would end the game for good. Its deletion still
-  // goes: the server refuses it if the finish got through, and so the page learns that the game is finished.
+  // A finish that may have arrived is not repeated once undone: arriving again, it would end the game for good. Its
+  // deletion still goes: the server refuses it if the finish got through, and so the page learns that the game is finished.
   enqueueDelete(actionId) {
-    if (this.finishOnItsWay(actionId)) {
+    if (this.finishMayHaveArrived(actionId)) {
       this.dropFinish()
       this.items.push({ type: "delete", actionId, finish: true })
     } else if (!this.dropUnsent(actionId)) this.items.push({ type: "delete", actionId })
@@ -50,30 +51,36 @@ export class SendQueue {
     this.flush()
   }
 
-  // Another writer took the game: nothing unsent may reach it any more.
+  // Another writer took the game, or the judge deletes what a finished game refused: nothing unsent goes out any more.
   discard() {
     this.items = []
     this.persist()
   }
 
-  // Whether a finish waits that the server cannot have: never sent, or refused. One on its way may have arrived.
+  // Whether a finish waits that is not on its way: never sent, or refused. One on its way may be the very finish heard of.
   get finishWaiting() {
     return this.items.some((item) => item !== this.current && item.type === "post" && item.events.some(isFinish))
   }
 
-  finishOnItsWay(actionId) {
-    return this.current?.type === "post" && this.current.events.some((event) => isFinish(event) && event.action_id === actionId)
+  // On its way, or refused after an attempt that got no answer: that attempt may have saved it.
+  finishMayHaveArrived(actionId) {
+    return this.items.some((item) => (item === this.current || item.unanswered) && item.events?.some((event) => isFinish(event) && event.action_id === actionId))
   }
 
   // The game is finished already, so its finish has nothing left to do: sent after the result is reset, it would
-  // finish the game again. Nor has the deletion of one, which the server never grants. The rest stays, the very
-  // same items: one on its way is known by its identity.
+  // finish the game again. Nor has the deletion of one: the server refuses it until a reset, and then the old finish
+  // does not count anyway. The rest stays, the very same items: one on its way is known by its identity.
   dropFinish() {
     this.items = this.items
       .map((item) => (item.type === "post" && item.events.some(isFinish) ? { ...item, events: item.events.filter((event) => !isFinish(event)) } : item))
       .filter((item) => !item.finish && (item.type !== "post" || item.events.length > 0))
     this.dropLoneClaim()
     this.persist()
+  }
+
+  // The group that holds an unsent finish, on its way or not.
+  get finish() {
+    return this.items.find((item) => item.type === "post" && item.events.some(isFinish))
   }
 
   flush() {
@@ -127,6 +134,10 @@ export class SendQueue {
       if (error instanceof PermanentError) {
         this.onStatus("rejected", error)
         return true
+      }
+      if (this.current.events?.some(isFinish)) {
+        this.current.unanswered = true
+        this.persist()
       }
       this.onStatus("offline")
       await this.sleep(RETRY_DELAYS[Math.min(this.failures, RETRY_DELAYS.length - 1)])

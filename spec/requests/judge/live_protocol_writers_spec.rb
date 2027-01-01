@@ -189,7 +189,8 @@ RSpec.describe "Judge live protocol: taking over and reading the journal" do
           "players" => [ { "seat" => 2, "name" => "Мила", "role_code" => nil, "status" => "alive" } ],
           "events" => JSON.parse([ event ].to_json),
           "writer" => { "kind" => "api_token", "device" => "Pixel 8 стол 1", "user" => "Анна", "claimed_at" => "2026-12-02T18:22:00.000Z" },
-          "finished" => false
+          "finished" => false,
+          "finishes_count" => 0
         )
       end
 
@@ -208,6 +209,17 @@ RSpec.describe "Judge live protocol: taking over and reading the journal" do
       end
     end
 
+    context "with the finish from before the result was reset" do
+      before do
+        create(:game_protocol_event, game:, position: 2, kind: "game_finished", metadata: { "result" => "draw" })
+        get live_journal_judge_protocol_path(game), as: :json
+      end
+
+      it "leaves the finish out" do
+        expect(response.parsed_body["events"].pluck("client_id")).to eq([ "c1" ])
+      end
+    end
+
     context "when the game is finished" do
       let(:game) { create(:game, result: "draw") }
 
@@ -218,6 +230,17 @@ RSpec.describe "Judge live protocol: taking over and reading the journal" do
 
       it "hands over no writer and says the game is finished" do
         expect(response.parsed_body.slice("writer", "finished")).to eq("writer" => nil, "finished" => true)
+      end
+    end
+
+    context "when the result was reset" do
+      before do
+        %w[draw in_progress].each { |result| game.update!(result:) }
+        get live_journal_judge_protocol_path(game), as: :json
+      end
+
+      it "says how many times the game was finished" do
+        expect(response.parsed_body.slice("finished", "finishes_count")).to eq("finished" => false, "finishes_count" => 1)
       end
     end
 

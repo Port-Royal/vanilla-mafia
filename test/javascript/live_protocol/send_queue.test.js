@@ -60,6 +60,25 @@ describe("SendQueue", () => {
     expect(posted).toEqual([[event("a")], [event("b")]])
   })
 
+  it("keeps the number of finishes each group was made with, also after a reload", () => {
+    post = vi.fn(() => new Promise(() => {}))
+    build().enqueue([event("a")], 3)
+
+    expect(build().items).toEqual([{ type: "post", events: [event("a")], finishesCount: 3 }])
+  })
+
+  it("names the group that holds a finish, sent or not", () => {
+    post = vi.fn(() => new Promise(() => {}))
+    const queue = build()
+    const before = queue.finish
+    queue.enqueue([event("a")], 3)
+    queue.enqueueDelete("x")
+    const without = queue.finish
+    queue.enqueue([event("b"), { ...event("c"), kind: "game_finished" }], 4)
+
+    expect([before, without, queue.finish]).toEqual([undefined, undefined, queue.items[2]])
+  })
+
   it("sends one request at a time", async () => {
     const first = deferred()
     post = vi.fn(() => first.promise)
@@ -558,6 +577,71 @@ describe("SendQueue", () => {
       queue.enqueueDelete("g")
 
       expect(stored()).toEqual([deletion])
+    })
+  })
+
+  describe("undoing the finish of the game once it was refused", () => {
+    const finish = { client_id: "f", action_id: "f", kind: "game_finished" }
+    const lost = () => Promise.reject(new TypeError("x"))
+    const refused = () => Promise.reject(new PermanentError(401))
+    const stored = () => JSON.parse(storage.data.queue)
+    let queue
+
+    const send = async (...answers) => {
+      answers.forEach((answer) => post.mockImplementationOnce(answer))
+      queue = build()
+      queue.enqueue([finish])
+      await queue.flush()
+    }
+
+    it("sends its deletion when an earlier answer was lost", async () => {
+      await send(lost, refused)
+      queue.enqueueDelete("f")
+      const waiting = stored()
+      await queue.flush()
+
+      expect([waiting, post.mock.calls.length, removed, stored()]).toEqual([[{ type: "delete", actionId: "f", finish: true }], 2, ["f"], []])
+    })
+
+    it("sends its deletion when it is refused again after a reload", async () => {
+      await send(lost, refused)
+      post.mockImplementationOnce(refused)
+      const reloaded = build()
+      await reloaded.flush()
+      reloaded.enqueueDelete("f")
+      await reloaded.flush()
+
+      expect([post.mock.calls.length, removed]).toEqual([3, ["f"]])
+    })
+
+    it("sends nothing when no answer was lost", async () => {
+      await send(refused)
+      queue.enqueueDelete("f")
+      await queue.flush()
+
+      expect([post.mock.calls.length, removed, stored(), statuses.at(-1)]).toEqual([1, [], [], "saved"])
+    })
+
+    it("sends its deletion when the finish was not alone in its group", async () => {
+      post.mockImplementationOnce(lost).mockImplementationOnce(refused)
+      queue = build()
+      queue.enqueue([event("e", "f"), finish])
+      await queue.flush()
+      queue.enqueueDelete("f")
+      await queue.flush()
+
+      expect([post.mock.calls.at(-1), removed, stored()]).toEqual([[[event("e", "f")]], ["f"], []])
+    })
+
+    it("sends nothing for an action that is not a finish", async () => {
+      post.mockImplementationOnce(lost).mockImplementationOnce(refused)
+      queue = build()
+      queue.enqueue([event("a")])
+      await queue.flush()
+      queue.enqueueDelete("a")
+      await queue.flush()
+
+      expect([post.mock.calls.length, removed, stored()]).toEqual([2, [], []])
     })
   })
 

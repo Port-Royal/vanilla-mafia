@@ -235,6 +235,9 @@ The whole journal, ordered by `position`. A game has a few hundred events at mos
 incremental read. `position` orders events but is not a revision counter: an undo frees the last position and the next
 event reuses it, and a delete from the middle leaves a gap. The client compares journals by `client_id`.
 
+Once the result of a finished game is reset to `in_progress`, its old `game_finished` event is left out of the journal,
+as if undone (see "Finished game").
+
 The response carries an `ETag`; `If-None-Match` with the current one answers 304. A client polling in read-only mode
 should use it. The ETag is a digest of `rules_version`, `result` and the `client_id`s in position order. It is not
 built from the event count, the last position or `updated_at`: an undo followed by a new event keeps the count and the
@@ -309,10 +312,9 @@ broadcasts as for a write. `Ctrl+Z` on the web is this call with the last action
   on. The rule is `GameProtocolEvent.removable_group?`: the group holds the last event by position, or every event is
   one of `suspect`, `red`, `team`, `check_request`, `claim`, `shown_check`, `note`, `will`, `best_move`, or a
   `nominate` of a day that has no `vote` yet.
-- `422 action_not_removable` with `details.reason: "game_finished"`: the action holds a `game_finished` event. While
-  the game is finished this is `409 game_finished`; it can still happen after the result was reset to `in_progress` in
-  the protocol form, because `game_finished` is never reverted (`SyncProtocolEventService::RevertForbidden`, which the
-  web answers with a bare 422 today). The other reason is `"depended_on"` (the rule above).
+- `422 action_not_removable` with `details.reason: "game_finished"` is no longer sent (gh-1568). An action that holds a
+  `game_finished` event is `409 game_finished` while the game is finished; once the result is reset to `in_progress`,
+  it is deleted like any other (`204`).
 
 **Deleted client ids.** Deleted events are destroyed, so without a trace a late duplicate of the `POST` that wrote them
 would write them again: the client posts A, times out, retries as A' (saved), undoes the action, and then the original
@@ -435,7 +437,7 @@ Notes for the port, all current behaviour:
 - **Server-side effects** (`SyncProtocolEventService`): `roles` writes `role_code`; `player_left` writes the status
   (`killed_by_mafia`, `voted_out`, `banned`) and, for a kill on night 0, the first killed flag; `player_restored`
   writes `banned` → `alive`; `best_move` writes `best_move_seats`; `game_finished` writes `games.result` and reveals
-  the roles on the overlay. Undo reverts each; `game_finished` cannot be reverted.
+  the roles on the overlay. Undo reverts each; `game_finished` cannot be undone while the game is finished.
 
 ### Rules version
 
@@ -496,7 +498,7 @@ Client guidance:
 | 422 | `event_invalid` | an event failed validation, or the shared write path refused it (see "Server prerequisites"); nothing of the batch was saved | `{client_id, index, errors: {field: [codes]}}`; codes are Rails error types (`blank`, `invalid`, `inclusion`, `too_long`, `taken`) plus `not_seated`; `base: ["rejected"]` for a refusal outside validation |
 | 422 | `batch_too_large` | more than 500 events | `{limit: 500}` |
 | 422 | `batch_invalid` | `events` is present but not an array (`events must be an array`), or holds an element that is not an object (`events must be an array of objects`); nothing of the batch was saved | |
-| 422 | `action_not_removable` | delete of an action later events depend on, or of an action holding `game_finished` | `{action_id, reason: "depended_on"\|"game_finished"}` |
+| 422 | `action_not_removable` | delete of an action later events depend on | `{action_id, reason: "depended_on"}` |
 | 422 | `invalid_host_state` | host state fails validation | `{errors}` |
 | 422 | `rules_version_required` | write without `rules_version` | |
 | 422 | `invalid_parameter` | `GET /api/v1/games` with an unknown `filter` or a `table` that is not a positive decimal integer | `{parameter}` |
@@ -565,8 +567,13 @@ Wi-Fi) share it.
   out of `filter=in_progress`.
 - From then on the journal is read-only through the API: a batch with any new event, a delete of an existing action
   and a host state are `409 game_finished`. Retries that change nothing still succeed.
-- Undo of `game_finished` is not possible from the API or the web; the result is corrected in the protocol form, as
-  today.
+- Undo of `game_finished` is not possible from the API or the web while the game is finished; the result is corrected in
+  the protocol form, as today.
+- The protocol form and the admin can also reset the result to `in_progress`. The old `game_finished` event then counts
+  no more (gh-1568): `GET events` leaves it out, the last action before it is the last one to undo, and the next write
+  that changes something deletes it, with a tombstone like any undone event. Its `DELETE` succeeds, and a retry of the
+  `POST` that wrote it is answered as saved without finishing the game again. If the result is set again before such a
+  write, the event is back in the journal.
 - Reading stays available, so MafHost can show the finished protocol.
 - The writer claim stays on the record for information but no longer gates anything.
 
