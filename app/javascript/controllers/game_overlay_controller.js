@@ -218,7 +218,7 @@ export default class extends Controller {
     const value = data.value
 
     if (data.field === "player_name") {
-      this.updatePlayerName(seat, value)
+      this.updatePlayer(seat, value, data.photo)
     } else if (data.field === "role_code") {
       if (this.rolesHidden()) return
       this.updateRoleBadge(seat, value)
@@ -230,7 +230,8 @@ export default class extends Controller {
     }
   }
 
-  updatePlayerName(seat, name) {
+  // A player without a photo comes without one.
+  updatePlayer(seat, name, photo) {
     const trimmed = (name || "").trim()
     const nameTarget = this.seatTarget(this.playerNameTargets, seat)
     if (nameTarget) {
@@ -238,6 +239,7 @@ export default class extends Controller {
       this.fitName(nameTarget)
     }
 
+    this.showPhoto(seat, photo || this.defaultPhotoValue, trimmed)
     if (trimmed === "") this.clearSeat(seat)
   }
 
@@ -270,12 +272,14 @@ export default class extends Controller {
     this.updateSeatRole(seat, null)
     this.updateStatus(seat, null)
     this.renderBestMove(seat, [])
+  }
 
+  // The browser keeps the old photo until the new one has loaded. The same address is not set again: that would load it anew.
+  showPhoto(seat, src, name) {
     const photo = this.seatTarget(this.photoTargets, seat)
-    if (photo) {
-      photo.src = this.defaultPhotoValue
-      photo.alt = ""
-    }
+    if (!photo) return
+    if (photo.getAttribute("src") !== src) photo.src = src
+    photo.alt = name
   }
 
   updateRoleBadge(seat, roleCode) {

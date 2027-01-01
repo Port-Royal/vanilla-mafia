@@ -69,17 +69,11 @@
            data-game-overlay-target="tile"
            data-seat="<%= seat %>">
         <div class="overlay-photo min-h-0 flex-1">
-          <% if player && player.photo.attached? %>
-            <%= image_tag player.photo.variant(resize_to_fill: [ 300, 400 ]),
-                          alt: player.name,
-                          class: "h-full w-full object-cover",
-                          data: { game_overlay_target: "photo", seat: seat } %>
-          <% else %>
-            <%= image_tag Player::DEFAULT_PHOTO_PATH,
-                          alt: player ? player.name : "",
-                          class: "h-full w-full object-cover",
-                          data: { game_overlay_target: "photo", seat: seat } %>
-          <% end %>
+          <% photo_path = OverlayPlayer.photo_path(player) if player %>
+          <%= image_tag photo_path || Player::DEFAULT_PHOTO_PATH,
+                        alt: player ? player.name : "",
+                        class: "h-full w-full object-cover",
+                        data: { game_overlay_target: "photo", seat: seat } %>
         </div>
 
         <div class="overlay-fouls" data-game-overlay-target="fouls" data-seat="<%= seat %>"><% overlay_foul_pips(@fouls[seat]).each do |pip| %><span class="overlay-<%= pip %>"></span><% end %></div>

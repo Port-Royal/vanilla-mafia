@@ -1160,7 +1160,7 @@ en:
         block_nominees: "Top right, \"Nominated\": the day's candidates in nomination order. Cleared when the night begins."
         block_night: "Top left, nights by column: the shot, the don's checks and the sheriff's checks. A miss and a skipped check show as a cross."
         realtime_title: "Real-Time Updates"
-        realtime_description: "The overlay receives live updates via WebSocket. As soon as the judge saves a change in the protocol, it appears on the overlay — no page refresh needed."
+        realtime_description: "The overlay receives live updates via WebSocket. As soon as the judge saves a change in the protocol, it appears on the overlay — no page refresh needed. So do a player’s new name or photo and a competition’s new name."
         broadcast_title: "Broadcast scenes from the site"
         broadcast_description: "The “Starting soon”, “Break”, “Night” and “Technical break” screens and the cover no longer need a local folder: the style's files are uploaded to the site and OBS opens every scene at a fixed link. One button switches the style of every scene, and the scenes open in OBS reload by themselves — as they do when the judge or the game at the table changes."
         broadcast_step_style: "The club's three styles come with the site: «Классика» (the default style), «Цвета клуба» and «Зимний сезон». An admin can replace their files or create a style of their own in the admin (“Broadcast styles”) and upload the files of the scene folder to it: the scene pages and everything they load. A <name>.html page becomes the scene <name>: a new intro.html page is the intro scene right away."
