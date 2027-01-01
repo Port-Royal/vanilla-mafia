@@ -110,7 +110,7 @@ export default class extends Controller {
       this.renderHostState()
     } else if (data.scope === "host_state") {
       this.hostStateHeard = true
-      this.receiveHostState(data, 0)
+      this.receiveHostState(data, data.age_ms || 0)
     } else if (data.scope === "version") {
       this.receiveVersion(data)
     } else if (data.scope === "finished" && this.phase !== "finished") {
@@ -119,7 +119,7 @@ export default class extends Controller {
     }
   }
 
-  // `ageMs`: how long the server has held the state, for the one the page loads with; a broadcast is new.
+  // `ageMs`: how long the server had held the state when it sent it.
   receiveHostState(state, ageMs) {
     this.hostState = state
     this.hostStateReceivedAt = Date.now() - ageMs

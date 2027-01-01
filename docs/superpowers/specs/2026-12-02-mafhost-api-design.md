@@ -708,12 +708,13 @@ Response `200`:
 ```
 
 - The server stamps `received_at`, keeps the last state per game and broadcasts it on `GameProtocolChannel`:
-  `{scope: "host_state", phase, timer, speaker_seat}`.
+  `{scope: "host_state", phase, timer, speaker_seat, age_ms}`. The message carries the state stored when it goes out, so
+  after two quick reports the last message is never the older state.
 - Writer rules apply (it is a write). A finished game refuses it with `409 game_finished`. The overlay hides the block
   once the game is finished, and when the game's `hide_host_state` display setting is on (with the speaker highlight).
-- **No cross-device clocks.** The overlay starts ticking from its own clock at the moment the broadcast arrives. On
-  page load it gets the stored state with `age_ms = now - received_at` computed by the server and subtracts it from
-  `remaining_ms` when running. A `sent_at` is only ever compared with an earlier `sent_at` of the same writer, never
+- **No cross-device clocks.** The overlay ticks on its own clock. On page load and with each broadcast it gets the
+  stored state with `age_ms = now - received_at` computed by the server and subtracts it from `remaining_ms` when
+  running. A `sent_at` is only ever compared with an earlier `sent_at` of the same writer, never
   with the server's clock or another device's.
 - **No per-tick traffic.** MafHost sends a state on every change (phase, timer start, pause, reset, mode) and, while a
   timer runs or a phase lasts, a heartbeat with the current state every 30 s. The overlay hides the block when the last
@@ -732,7 +733,7 @@ protocol spec stay and the API adds nothing to it but the host state:
 - API writes produce exactly the broadcasts web writes produce, through the same shared code: `nominees`, `shots`,
   `fouls`, `participation` statuses and best move, and `checks` and `role_code` only when `Game#roles_public?`.
   `game_finished` reveals the roles through `BroadcastOverlayRolesService` as today.
-- The new broadcast is `{scope: "host_state", phase, timer, speaker_seat}`: no role, no target, no journal content.
+- The new broadcast is `{scope: "host_state", phase, timer, speaker_seat, age_ms}`: no role, no target, no journal content.
 - The writer claim (who leads, since when) is judge information and never goes to `GameProtocolChannel`. The read-only
   web page (gh-1277) needs live journal and writer updates; they go through a new channel that requires a signed-in
   user with `can_manage_protocols?` and the `live_protocol` toggle, never through `GameProtocolChannel`.

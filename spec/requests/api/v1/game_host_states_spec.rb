@@ -68,7 +68,7 @@ RSpec.describe "API v1: the host state of a game" do
     end
 
     it "broadcasts the phase, the timer and the speaker to the overlay" do
-      expect(viewers).to eq([ { scope: "host_state", phase: "day", timer: timer.stringify_keys, speaker_seat: 7 } ])
+      expect(viewers).to eq([ { scope: "host_state", phase: "day", timer: timer.stringify_keys, speaker_seat: 7, age_ms: 0 } ])
     end
 
     it "claims the game for the token" do
@@ -344,7 +344,7 @@ RSpec.describe "API v1: the host state of a game" do
     end
 
     it "broadcasts no seat" do
-      expect(viewers).to eq([ { scope: "host_state", phase: "night", timer: nil, speaker_seat: nil } ])
+      expect(viewers).to eq([ { scope: "host_state", phase: "night", timer: nil, speaker_seat: nil, age_ms: 0 } ])
     end
   end
 end
