@@ -352,6 +352,7 @@ en:
         read_only_hint: "View only: the protocol updates itself, the recording keys are off."
         here:
           lost: "This game's protocol was changed in another tab"
+          moved: "Recording of this game moved to another tab"
           take_back: "Continue here"
           confirm_title: "Continue recording here?"
           confirm_text: "The protocol opens as the server has it. Record the game in one tab only: actions from two tabs get in each other's way."
@@ -1039,7 +1040,7 @@ en:
         roles_title: "Hiding roles"
         roles: "By day the screen shows no roles, checks or deal, so nobody at the table sees them. Hold H to look. At night and during the deal roles show: the players wear masks. After the game everything is open. The \"Hide roles\" setting in the form only affects the overlay."
         network_title: "Connection"
-        network: "Records go to the server one by one and survive a lost connection or a reload. The state shows in the top right. If the server refuses a record, the screen says so: reload the page. Records that an already finished game refused stay in the browser and are sent if its result is reset. If you do not need them, delete them with the button next to the state: they cannot be restored."
+        network: "Records go to the server one by one and survive a lost connection or a reload. The state shows in the top right. If the server refuses a record, the screen says so: reload the page. Records that an already finished game refused stay in the browser and are sent if its result is reset. If you do not need them, delete them with the button next to the state: they cannot be restored. If the game is open in several tabs of a browser, the one opened last records and the others only show the protocol. “Continue here” moves the recording to that tab, together with the actions not sent yet."
         after_title: "After the game"
         after: "\"Finish the game\" records the result and opens the form for points. The Sheet tab gathers shooting, checks, votes, wills and best moves. When you open a finished game again, a seat number or a click shows one player's events."
       mafhost:

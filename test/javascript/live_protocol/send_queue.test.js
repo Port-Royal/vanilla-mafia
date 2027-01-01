@@ -1,11 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { applyQueued, PermanentError, SendQueue } from "../../../app/javascript/live_protocol/send_queue.js"
 
 const event = (client_id, action_id = client_id) => ({ client_id, action_id })
 
 function memoryStorage(initial = {}) {
   const data = { ...initial }
-  return { getItem: (key) => data[key] ?? null, setItem: (key, value) => { data[key] = value }, data }
+  return { getItem: (key) => data[key] ?? null, setItem: (key, value) => { data[key] = value }, removeItem: (key) => { delete data[key] }, key: (index) => Object.keys(data)[index] ?? null, get length() { return Object.keys(data).length }, data }
 }
 
 function deferred() {
@@ -16,6 +16,8 @@ function deferred() {
 }
 
 describe("SendQueue", () => {
+  let taken
+  let shown
   let posted
   let removed
   let statuses
@@ -35,10 +37,14 @@ describe("SendQueue", () => {
     storageKey: "queue",
     onStatus: (status) => statuses.push(status),
     onClaimDropped: () => { claimsDropped += 1 },
+    onTaken: () => { taken += 1 },
+    shown: () => shown,
     sleep: (ms) => { delays.push(ms); return Promise.resolve() }
   })
 
   beforeEach(() => {
+    taken = 0
+    shown = "the screen"
     posted = []
     removed = []
     statuses = []
@@ -64,7 +70,7 @@ describe("SendQueue", () => {
     post = vi.fn(() => new Promise(() => {}))
     build().enqueue([event("a")], 3)
 
-    expect(build().items).toEqual([{ type: "post", events: [event("a")], finishesCount: 3 }])
+    expect(build().items).toEqual([{ type: "post", events: [event("a")], finishesCount: 3, unanswered: true }])
   })
 
   it("names the group that holds a finish, sent or not", () => {
@@ -248,6 +254,246 @@ describe("SendQueue", () => {
     storage = memoryStorage({ queue: stored })
 
     expect(build().items).toEqual([])
+  })
+
+  describe("when another tab opens the same storage", () => {
+    let first
+    let second
+    let release
+
+    beforeEach(() => {
+      post = vi.fn(() => new Promise((_resolve, reject) => { release = () => reject(new Error("offline")) }))
+      first = build()
+      first.enqueue([event("a")])
+      first.enqueue([event("b")])
+      second = build()
+    })
+
+    it("gives it the queue with what was not sent", () => {
+      expect([first.owned, second.owned, second.items.map((item) => item.events)]).toEqual([false, true, [[event("a")], [event("b")]]])
+    })
+
+    it("stores nothing of the first tab any more", () => {
+      first.discard()
+
+      expect(JSON.parse(storage.data.queue).map((item) => item.events)).toEqual([[event("a")], [event("b")]])
+    })
+
+    it("sends the first action and its deletion when it is undone, as the first tab may have sent it", () => {
+      second.enqueueDelete("a")
+
+      expect(second.items.map((item) => item.actionId ?? item.events[0].client_id)).toEqual(["a", "b", "a"])
+    })
+
+    it("drops a later action when it is undone: the first tab cannot have sent it yet", () => {
+      second.enqueueDelete("b")
+
+      expect(second.items.map((item) => item.events)).toEqual([[event("a")]])
+    })
+
+    it("knows whether it has added anything since it loaded the queue", () => {
+      const loaded = second.added
+      second.enqueueDelete("b")
+      const undone = second.added
+      first.take()
+      const taken = first.added
+      first.enqueue([event("c")])
+
+      expect([loaded, undone, taken, first.added]).toEqual([false, true, false, true])
+    })
+
+    it("drops the first action when it is undone after a refusal, which means that no attempt saved it", async () => {
+      post = vi.fn(() => Promise.reject(new PermanentError(422)))
+      const reloaded = build()
+      await reloaded.flush()
+      post = vi.fn(async () => {})
+      reloaded.post = post
+      reloaded.enqueueDelete("a")
+      await reloaded.flush()
+
+      expect([post.mock.calls, removed, JSON.parse(storage.data.queue)]).toEqual([[[[event("b")]]], [], []])
+    })
+
+    describe("and asks what the first tab showed", () => {
+      beforeEach(() => {
+        vi.spyOn(Date, "now").mockReturnValue(1000)
+        second.discard()
+      })
+
+      afterEach(() => { vi.restoreAllMocks() })
+
+      it("tells it unless something newer is known", () => {
+        expect([999, 1000, 1001].map((since) => first.shownSince(since))).toEqual(["the screen", "the screen", null])
+      })
+
+      it("stores it under a name of its own", () => {
+        expect(JSON.parse(storage.data.queue_shown)).toEqual({ at: 1000, shown: "the screen" })
+      })
+
+      it("knows nothing when nothing was stored", () => {
+        storage = memoryStorage()
+
+        expect(build().shownSince(0)).toBeNull()
+      })
+    })
+
+    it("marks no claim or deletion as unanswered", () => {
+      storage.data.queue = JSON.stringify([{ type: "delete", actionId: "z" }, { type: "post", events: [event("a")] }])
+
+      expect(build().items).toEqual([{ type: "delete", actionId: "z" }, { type: "post", events: [event("a")] }])
+    })
+
+    it("stops the first tab before its next request and says so", async () => {
+      release()
+      await first.flush()
+
+      expect([post.mock.calls.length, first.items, taken, statuses]).toEqual([1, [], 1, ["saving", "offline", "saving"]])
+    })
+
+    it("gives the queue back with what the second tab added", () => {
+      second.enqueue([event("c")])
+      first.take()
+
+      expect([first.owned, second.owned, first.items.flatMap((item) => item.events)]).toEqual([true, false, [event("a"), event("b"), event("c")]])
+    })
+
+    it("drops a claim left alone when it takes the queue", () => {
+      storage.data.queue = JSON.stringify([{ type: "claim" }])
+      first.take()
+
+      expect([first.items, claimsDropped]).toEqual([[], 1])
+    })
+
+    it("leaves the queue as it is when it has it already", () => {
+      const { items } = second
+      second.take()
+
+      expect(second.items).toBe(items)
+    })
+  })
+
+  describe("the actions that never reached the storage", () => {
+    let release
+
+    beforeEach(() => {
+      storage.setItem = () => { throw new Error("quota") }
+      post = vi.fn(() => new Promise((resolve) => { release = resolve }))
+    })
+
+    it("names them until a write gets through", () => {
+      const queue = build()
+      queue.enqueue([event("a1", "a"), event("a2", "a")])
+      queue.enqueue([event("b")])
+      const before = [...queue.unstored]
+      storage.setItem = () => {}
+      queue.enqueue([event("c")])
+
+      expect([before, [...queue.unstored]]).toEqual([["a", "b"], []])
+    })
+
+    it("leaves out what the server has answered, but not its deletion still waiting", async () => {
+      const queue = build()
+      queue.enqueue([event("a")])
+      queue.enqueue([event("b")])
+      queue.enqueueDelete("a")
+      remove = vi.fn(() => new Promise(() => {}))
+      queue.remove = remove
+      release()
+      await Promise.resolve()
+      await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(2))
+      const waiting = [...queue.unstored]
+      release()
+      await vi.waitFor(() => expect(remove).toHaveBeenCalled())
+
+      expect([waiting, [...queue.unstored]]).toEqual([["a", "b"], ["a"]])
+    })
+
+    it("does not count a claim", () => {
+      const queue = build()
+      queue.enqueueClaim()
+
+      expect(queue.unstored.size).toBe(0)
+    })
+  })
+
+  describe("the copies of what the tabs show", () => {
+    const HOUR = 3600000
+    const now = 1000 * HOUR
+    const copy = (hours) => JSON.stringify({ at: now - hours * HOUR, shown: "a screen" })
+    const unsent = JSON.stringify([{ type: "post", events: [event("a")] }])
+    // Refuses what would make the storage longer than its limit, as a browser does.
+    const limit = (size) => {
+      const { setItem } = storage
+      storage.setItem = (key, value) => {
+        const rest = Object.entries(storage.data).filter(([name]) => name !== key).flat().join("")
+        if (rest.length + key.length + value.length > size) throw new Error("quota")
+        setItem(key, value)
+      }
+    }
+
+    beforeEach(() => {
+      vi.spyOn(Date, "now").mockReturnValue(now)
+      post = vi.fn(() => new Promise(() => {}))
+    })
+
+    afterEach(() => { vi.restoreAllMocks() })
+
+    it("removes its own once nobody needs it", () => {
+      const queue = build()
+      queue.discard()
+      const before = "queue_shown" in storage.data
+      shown = null
+      queue.discard()
+
+      expect([before, "queue_shown" in storage.data]).toEqual([true, false])
+    })
+
+    it("removes the old ones of other games when a page opens, and nothing else", () => {
+      storage = memoryStorage({
+        live_protocol_queue_12_shown: copy(12), live_protocol_queue_12: "[]", live_protocol_queue_12_tab: "x", live_protocol_queue_2_shown: "{broken",
+        live_protocol_queue_3_shown: copy(11), live_protocol_queue_3: "[]", live_protocol_queue_4_shown: copy(99), live_protocol_queue_4: unsent, my_live_protocol_queue_5_shown: copy(99), live_protocol_queue_5_shown_too: copy(99)
+      })
+      build()
+
+      expect(Object.keys(storage.data).sort()).toEqual([
+        "live_protocol_queue_12", "live_protocol_queue_12_tab", "live_protocol_queue_3", "live_protocol_queue_3_shown",
+        "live_protocol_queue_4", "live_protocol_queue_4_shown", "live_protocol_queue_5_shown_too", "my_live_protocol_queue_5_shown", "queue_tab"
+      ])
+    })
+
+    it("gives their place to the queue in a full storage", () => {
+      const queue = build()
+      storage.data.live_protocol_queue_3_shown = copy(1)
+      storage.data.other = "kept"
+      limit(JSON.stringify(storage.data).length)
+      queue.enqueue([event("a")])
+
+      expect([JSON.parse(storage.data.queue), "live_protocol_queue_3_shown" in storage.data, storage.data.other]).toEqual([[{ type: "post", events: [event("a")] }], false, "kept"])
+    })
+
+    it("keeps no outdated copy when the new one does not fit", () => {
+      const queue = build()
+      queue.enqueue([event("a")])
+      limit(JSON.stringify(storage.data).length)
+      shown = "a longer screen".repeat(50)
+      queue.discard()
+
+      expect([storage.data.queue, queue.shownSince(0)]).toEqual(["[]", null])
+    })
+  })
+
+  it("has the queue in a full storage that holds the mark of an earlier tab", () => {
+    storage = memoryStorage({ queue_tab: "earlier", queue: JSON.stringify([{ type: "post", events: [event("a")] }]) })
+    storage.setItem = () => { throw new Error("quota") }
+
+    expect([build().owned, build().items.length]).toEqual([true, 1])
+  })
+
+  it("has the queue when the storage is blocked", () => {
+    const blocked = () => { throw new Error("blocked") }
+    storage = { getItem: blocked, setItem: blocked, removeItem: blocked }
+
+    expect(build().owned).toBe(true)
   })
 
   it("keeps working when the storage refuses to write", async () => {

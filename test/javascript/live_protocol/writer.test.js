@@ -29,7 +29,7 @@ const texts = {
   dropped_few: "%{count} действия",
   dropped_many: "%{count} действий",
   dropped_other: "%{count} действия?",
-  here: { lost: "Изменён в другой вкладке", take_back: "Продолжить", confirm_title: "Продолжить здесь?", confirm_text: "В одной вкладке", take_over: "Продолжить запись" }
+  here: { lost: "Изменён в другой вкладке", moved: "Перешла <в другую>", take_back: "Продолжить", confirm_title: "Продолжить здесь?", confirm_text: "В одной вкладке", take_over: "Продолжить запись" }
 }
 const mafhost = { kind: "api_token", device: "Pixel <8>", user: "Mr. Wolf", claimed_at: "2026-12-02T15:00:00.000Z" }
 const browser = { kind: "web", user: "Анна", claimed_at: "2026-12-02T14:58:00.000Z", web_id: "w1", user_id: 3 }
@@ -411,6 +411,47 @@ describe("writerHtml", () => {
       expect(html({ writer: mafhost, readOnly: true, lost: { writer: mafhost, dropped: 0 }, confirming: true }).querySelector("[role='dialog'] p").textContent)
         .toBe("MafHost «Pixel <8>» перестанет записывать")
     })
+  })
+})
+
+describe("writerHtml when another tab of the browser records", () => {
+  const html = (view) => {
+    const box = document.createElement("div")
+    box.innerHTML = writerHtml({ writer: browser, readOnly: true, elsewhere: true, ...view }, texts, options)
+    return box
+  }
+
+  it("says so, not as an alert, and offers to go on here", () => {
+    const box = html()
+
+    expect([box.querySelector("[role='status'] .lp-writer-title").textContent, box.querySelector(".lp-writer-hint").textContent, box.querySelector("button").textContent, box.querySelector("button").dataset.writer, box.querySelector("button").disabled])
+      .toEqual(["Перешла <в другую>", "только просмотр", "Продолжить", "here", false])
+  })
+
+  it("has no other attributes on the button", () => {
+    expect(html().querySelector("button").getAttributeNames()).toEqual(["type", "class", "data-writer"])
+  })
+
+  it("turns the button off while it goes on", () => {
+    expect(html({ taking: true }).querySelector("button").disabled).toBe(true)
+  })
+
+  it("alerts to the actions dropped as the storage did not take them, above the banner", () => {
+    const box = html({ dropped: 2 })
+
+    expect([box.firstElementChild.getAttribute("role"), box.firstElementChild.textContent.trim(), box.querySelector("button").dataset.writer]).toEqual(["alert", "2 действия", "here"])
+  })
+
+  it("alerts to them over a review too", () => {
+    expect(html({ dropped: 1, finished: true, review: true }).textContent.trim()).toBe("1 действие")
+  })
+
+  it("says that a finished game is finished", () => {
+    expect(html({ finished: true }).textContent.trim()).toBe("игра завершена")
+  })
+
+  it("tells of a loss first", () => {
+    expect(html({ lost: { writer: mafhost, dropped: 0 } }).querySelector("[role='alert']")).not.toBeNull()
   })
 })
 
