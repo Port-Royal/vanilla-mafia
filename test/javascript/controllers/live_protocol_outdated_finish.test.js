@@ -67,23 +67,29 @@ describe("LiveProtocolController and a finish made before the game was finished 
   const finishElsewhere = () => Object.assign(game, { finished: true, finishes_count: game.finishes_count + 1 })
   const reset = () => { game.finished = false }
 
+  // The journal as the server sends it: a finish whose result was reset is left out, and the next write deletes it.
+  const readable = () => (game.finished ? game.events : game.events.filter((event) => event.kind !== "game_finished"))
+
   // The server as far as the finishes go.
   const write = (body) => {
     const fresh = body.events.filter((event) => !game.events.some((saved) => saved.client_id === event.client_id))
     const last = fresh.find((event) => event.kind === "game_finished")
     if (fresh.length === 0) return json(200, { saved: [] })
     if (game.finished || (last && body.finishes_count !== undefined && body.finishes_count !== game.finishes_count)) return json(409)
-    game.events = [...game.events, ...fresh]
+    game.events = [...readable(), ...fresh]
     if (last) finishElsewhere()
     return json(200, { saved: [] })
   }
-  const journal = () => ({ players, events: game.events, writer: game.finished ? null : game.writer, finished: game.finished, finishes_count: game.finishes_count })
-  const serve = (url, options) => (url === "/journal" ? json(200, journal()) : write(JSON.parse(options.body)))
+  const journal = () => ({ players, events: readable(), writer: game.finished ? null : game.writer, finished: game.finished, finishes_count: game.finishes_count })
+  const serve = (url, options) => {
+    if (url === "/journal") return json(200, journal())
+    return options.method === "DELETE" ? json(200, {}) : write(JSON.parse(options.body))
+  }
 
   const mount = async () => {
     document.body.innerHTML = `<div id="lp" data-controller="live-protocol"
       data-live-protocol-players-value='${JSON.stringify(players)}'
-      data-live-protocol-events-value='${JSON.stringify(game.events)}'
+      data-live-protocol-events-value='${JSON.stringify(readable())}'
       data-live-protocol-game-id-value="1"
       data-live-protocol-user-id-value="7"
       data-live-protocol-events-url-value="/events"
@@ -292,11 +298,11 @@ describe("LiveProtocolController and a finish made before the game was finished 
     it.each([
       ["the journal is read", resubscribe],
       ["the page is loaded again", reload]
-    ])("sends the judge to the form while the journal keeps the finish after a reset, once %s", async (_name, read) => {
+    ])("shows the game going on after a reset and tells the judge to finish it again, once %s", async (_name, read) => {
       reset()
       await read()
 
-      expect([controller.state.stage, hint()]).toEqual(["finished", "errors.finish_kept"])
+      expect([controller.state.stage, hint()]).toEqual(["speech", OUTDATED])
     })
   })
 
@@ -347,6 +353,30 @@ describe("LiveProtocolController and a finish made before the game was finished 
       await pass(0)
 
       expect([writes().map((call) => call.body.finishes_count), game.finished, window.location.hash]).toEqual([[3], true, "#form"])
+    })
+
+    // The page has read of the finish elsewhere and the reset already when the news of that finish comes.
+    it("says nothing of its dropped finish when the judge has finished the game again before the read", async () => {
+      finishElsewhere()
+      reset()
+      answer = null
+      cable.callbacks.connected()
+      await pass(0)
+      answer = noAnswer
+      cable.callbacks.connected()
+      press("KeyD", { shiftKey: true })
+      await pass(0)
+      signal(true)
+      const dropped = [queued(), controller.finishDropped]
+      press("KeyZ", { ctrlKey: true })
+      press("KeyD", { shiftKey: true })
+      answer = null
+      cable.callbacks.connected()
+      await pass(0)
+      const waiting = [controller.state.stage, hint()]
+      await pass(READ_AGAIN_DELAY)
+
+      expect([dropped, waiting, game.finished, window.location.hash]).toEqual([[[], true], ["finished", undefined], true, "#form"])
     })
 
     it("repeats the read until it is answered", async () => {
