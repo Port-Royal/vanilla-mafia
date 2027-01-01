@@ -1,6 +1,6 @@
 # The web live protocol's send queue. The write logic is ProtocolJournalService, shared with the API; this page keeps
-# its own answers: a bare 409 for a finished game, a 409 with the writer when another writer leads, and
-# `{errors: [message]}` for a refusal, a malformed or too large batch included.
+# its own answers: a bare 409 for a finished game, or for a finish made before the game was finished and reset, a 409 with
+# the writer when another writer leads, and `{errors: [message]}` for a refusal, a malformed or too large batch included.
 class Judge::LiveProtocolEventsController < Judge::LiveProtocolBaseController
   include ProtocolJournalBatch
 
@@ -24,6 +24,6 @@ class Judge::LiveProtocolEventsController < Judge::LiveProtocolBaseController
   private
 
   def journal
-    ProtocolJournalService.new(@game, sender: writer_sender)
+    ProtocolJournalService.new(@game, sender: writer_sender, finishes_count: params[:finishes_count])
   end
 end

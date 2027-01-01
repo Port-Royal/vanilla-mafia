@@ -3,7 +3,7 @@ class Judge::LiveProtocolsController < Judge::LiveProtocolBaseController
 
   def show
     @players = @game.live_protocol_players
-    @events = @game.game_protocol_events.order(:position)
+    @events = @game.readable_journal
     @texts = screen_texts
     @writer = judge_writer
     @finished = !@game.in_progress?

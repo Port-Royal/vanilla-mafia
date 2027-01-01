@@ -131,7 +131,7 @@ RSpec.describe "Protocol form layout" do
     let_it_be(:other) { create(:game_participation, game:, player: players[1], seat: 2) }
 
     def stored_marks
-      page.document.synchronize do
+      page.document.synchronize(StimulusHelpers::SERVER_ANSWER_WAIT) do
         marks = [ killed.reload.first_shoot, other.reload.first_shoot ]
         raise Capybara::ExpectationNotMet, "mark not moved yet: #{marks.inspect}" unless marks == [ false, true ]
 

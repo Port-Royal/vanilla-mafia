@@ -280,6 +280,52 @@ RSpec.describe Game, type: :model do
         expect(finished_game.overlay_phase).to eq("finished")
       end
     end
+
+    context "with the result reset after a finish" do
+      let_it_be(:reopened_game) { create(:game) }
+
+      before do
+        create(:game_protocol_event, game: reopened_game, position: 1, kind: "vote_skipped")
+        create(:game_protocol_event, game: reopened_game, position: 2, kind: "game_finished", phase: "night", metadata: { "result" => "draw" })
+      end
+
+      it "is where the game stopped" do
+        expect(reopened_game.overlay_phase).to eq("night")
+      end
+    end
+  end
+
+  describe "#readable_journal" do
+    let_it_be(:journal_game, reload: true) { create(:game) }
+    let_it_be(:finish) { create(:game_protocol_event, game: journal_game, position: 2, kind: "game_finished", metadata: { "result" => "draw" }) }
+    let_it_be(:note) { create(:game_protocol_event, game: journal_game, position: 1) }
+    let_it_be(:other_game_event) { create(:game_protocol_event) }
+
+    context "with a finished game" do
+      before { journal_game.update!(result: "draw") }
+
+      it "is the whole journal in order" do
+        expect(journal_game.readable_journal).to eq([ note, finish ])
+      end
+    end
+
+    context "with the result reset" do
+      it "leaves the old finish out" do
+        expect(journal_game.readable_journal).to eq([ note ])
+      end
+    end
+
+    context "with the result set again" do
+      before do
+        journal_game.update!(result: "draw")
+        journal_game.update!(result: "in_progress")
+        journal_game.update!(result: "peace_victory")
+      end
+
+      it "has the finish again" do
+        expect(journal_game.readable_journal).to eq([ note, finish ])
+      end
+    end
   end
 
   describe '#live_protocol_players' do
@@ -710,6 +756,70 @@ RSpec.describe Game, type: :model do
 
       it 'is nil' do
         expect(game.replaced_state).to be_nil
+      end
+    end
+  end
+
+  describe '#finishes_count' do
+    let(:game) { create(:game) }
+    let(:stored_count) { -> { described_class.find(game.id).finishes_count } }
+
+    it 'starts at zero' do
+      expect(stored_count.call).to eq(0)
+    end
+
+    it 'grows when the game is finished' do
+      game.update!(result: "draw")
+      expect(stored_count.call).to eq(1)
+    end
+
+    it 'keeps the finish once the result is reset' do
+      game.update!(result: "draw")
+      game.update!(result: "in_progress")
+      expect(stored_count.call).to eq(1)
+    end
+
+    it 'grows with every finish' do
+      %w[draw in_progress mafia_victory].each { |result| game.update!(result:) }
+      expect(stored_count.call).to eq(2)
+    end
+
+    it 'stays when the result of a finished game is corrected' do
+      %w[draw mafia_victory].each { |result| game.update!(result:) }
+      expect(stored_count.call).to eq(1)
+    end
+
+    it 'stays when another field changes' do
+      game.update!(hide_roles: true)
+      expect(stored_count.call).to eq(0)
+    end
+
+    context 'when other requests finished the game and reset its result since this record was loaded' do
+      before { %w[draw in_progress].each { |result| described_class.find(game.id).update!(result:) } }
+
+      it 'counts from what is stored' do
+        game.update!(result: "peace_victory")
+        expect(stored_count.call).to eq(2)
+      end
+    end
+
+    context 'when another request reset the result since this record was loaded finished' do
+      let(:game) { create(:game, result: "draw") }
+
+      before { described_class.find(game.id).update!(result: "in_progress") }
+
+      it 'counts nothing for another reset' do
+        game.update!(result: "in_progress")
+        expect(stored_count.call).to eq(0)
+      end
+    end
+
+    context 'when another request finished the game since this record was loaded' do
+      before { described_class.find(game.id).update!(result: "draw") }
+
+      it 'takes the next result for a correction' do
+        game.update!(result: "peace_victory")
+        expect(stored_count.call).to eq(1)
       end
     end
   end

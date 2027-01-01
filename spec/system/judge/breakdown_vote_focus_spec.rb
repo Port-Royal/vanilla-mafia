@@ -33,7 +33,7 @@ RSpec.describe "Breakdown vote autosave keeps the focus" do
   end
 
   it "keeps the focus on the changed select of the lower round" do
-    expect(page).to have_css(summary, text: I18n.t("game_breakdowns.vote_outcomes.awaiting", count: 6))
+    expect(page).to have_css(summary, text: I18n.t("game_breakdowns.vote_outcomes.awaiting", count: 6), wait: StimulusHelpers::SERVER_ANSWER_WAIT)
     expect(focused_round).to eq(ActionView::RecordIdentifier.dom_id(round))
   end
 end

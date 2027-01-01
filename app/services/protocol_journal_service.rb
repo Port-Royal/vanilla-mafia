@@ -37,8 +37,7 @@ class ProtocolJournalService
     end
   end
 
-  # `depended_on`: later events depend on the action (GameProtocolEvent.removable_group?); `game_finished`: the action
-  # finished the game, which cannot be reverted.
+  # `depended_on`: later events depend on the action (GameProtocolEvent.removable_group?).
   class ActionNotRemovable < Refused
     attr_reader :reason
 
@@ -49,11 +48,13 @@ class ProtocolJournalService
   end
 
   # `sender` is the client writing (GameWriter::Sender). The web page sends no rules version: it is served with the
-  # matching rules.
-  def initialize(game, sender:, rules_version: GameProtocolEvent::RULES_VERSION)
+  # matching rules. `finishes_count` is Game#finishes_count as the client knew it when the judge made the events; the API
+  # has none.
+  def initialize(game, sender:, rules_version: GameProtocolEvent::RULES_VERSION, finishes_count: nil)
     @game = game
     @sender = sender
     @rules_version = rules_version
+    @finishes_count = finishes_count
   end
 
   # Saves the events the game does not know yet, in the given order, and returns every distinct client id of the batch.
@@ -75,6 +76,7 @@ class ProtocolJournalService
     return if fresh.empty?
 
     check_writable!
+    destroy_old_finish
     fresh.each { |attrs, index| save_event(attrs, index) }
     announce_journal_change
   end
@@ -90,29 +92,42 @@ class ProtocolJournalService
   end
 
   def save_event(attrs, index)
+    raise GameFinished if attrs[:kind] == "game_finished" && finished_since?
+
     position = @game.game_protocol_events.maximum(:position).to_i + 1
     SyncProtocolEventService.apply(@game.game_protocol_events.create!(attrs.merge(position:)), @overlay)
   rescue *REJECTED => error
     raise EventRejected.new(error, client_id: attrs[:client_id], index:)
   end
 
+  # The game was finished and its result reset after the judge made the finish: saved now, it would finish the game again.
+  def finished_since?
+    @finishes_count && @finishes_count.to_s != @game.finishes_count.to_s
+  end
+
   def destroy_action(action_id)
-    events = @game.game_protocol_events.where(action_id:).order(:position).to_a
-    return if events.empty?
+    action = @game.game_protocol_events.where(action_id:).order(:position)
+    return if action.empty?
 
     check_writable!
-    raise ActionNotRemovable.new("depended_on", "action cannot be deleted") unless GameProtocolEvent.removable_group?(events)
+    destroy_old_finish
+    events = action.to_a
+    raise ActionNotRemovable.new("depended_on", "action cannot be deleted") unless events.empty? || GameProtocolEvent.removable_group?(events)
 
     events.reverse_each { |event| destroy_event(event) }
     announce_journal_change
+  end
+
+  # Only a game in progress is written, so a finish in its journal is from before the result was reset. Nobody reads it
+  # any more (Game#readable_journal), and events after it would leave it in the middle of the journal.
+  def destroy_old_finish
+    @game.game_protocol_events.where(kind: "game_finished").find_each { |event| destroy_event(event) }
   end
 
   def destroy_event(event)
     SyncProtocolEventService.revert(event, @overlay)
     event.destroy!
     @game.game_protocol_tombstones.create!(client_id: event.client_id, action_id: event.action_id, deleted_at: Time.current)
-  rescue SyncProtocolEventService::RevertForbidden => error
-    raise ActionNotRemovable.new("game_finished", error.message)
   rescue *REJECTED => error
     raise EventRejected.new(error, client_id: event.client_id)
   end

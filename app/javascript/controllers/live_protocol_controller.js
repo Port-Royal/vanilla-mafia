@@ -4,11 +4,12 @@ import { decide, replay } from "live_protocol/machine"
 import { canDelete, emptyUi, handleKey, keyCode, restorePlayers, reviewKey, stamp, undoGroup } from "live_protocol/console"
 import { renderScreen, willPreview } from "live_protocol/screen"
 import { applyQueued, PermanentError, SendQueue } from "live_protocol/send_queue"
-import { claimNeeded, droppedActions, readOnlyFor, writerHtml, writerId } from "live_protocol/writer"
+import { claimNeeded, discardDialog, droppedActions, readOnlyFor, writerHtml, writerId } from "live_protocol/writer"
 
 const FOCUS_TARGETS = { deal_text: "lp-deal-text", pending_text: "lp-pending-text", will_text: "lp-will" }
 // Cancel and Escape are off while a take over is on its way, so a request that hangs must not keep the question busy.
 const TAKE_OVER_TIMEOUT = 20000
+const READ_AGAIN_DELAY = 2000
 
 // Resolves false once the signal aborts.
 const aborted = (signal) => new Promise((resolve) => { signal.addEventListener("abort", () => resolve(false)) })
@@ -25,6 +26,7 @@ export default class extends Controller {
     writerUrl: String,
     writer: String,
     finished: Boolean,
+    finishesCount: Number,
     userId: Number,
     hour12: Boolean
   }
@@ -36,13 +38,16 @@ export default class extends Controller {
     this.connection = "saved"
     this.writerId = writerId(window.localStorage, this.gameIdValue)
     this.self = { webId: this.writerId, userId: this.userIdValue }
+    this.finishesCount = this.finishesCountValue
+    this.finishDropped = false
     this.lost = null
     this.confirming = false
     this.taking = false
     this.takeOverError = null
     this.announceError = false
+    this.discarding = false
     this.queue = new SendQueue({
-      post: (events) => this.request(this.eventsUrlValue, "POST", { events }),
+      post: (events) => this.request(this.eventsUrlValue, "POST", { events, finishes_count: this.queue.current.finishesCount }),
       remove: (actionId) => this.request(`${this.eventsUrlValue}/${encodeURIComponent(actionId)}`, "DELETE"),
       claim: () => this.claim(),
       storage: window.localStorage,
@@ -53,6 +58,7 @@ export default class extends Controller {
     this.follow(JSON.parse(this.writerValue || "null"), this.finishedValue)
     this.showJournal(this.playersValue, this.eventsValue)
     this.ui = emptyUi()
+    this.tellDroppedFinish()
     this.scroll = {}
     this.onKeydown = this.keydown.bind(this)
     this.onKeyup = this.keyup.bind(this)
@@ -94,12 +100,18 @@ export default class extends Controller {
     return this.watching && this.queue.items.length === 0
   }
 
+  // A finished game refused what is still unsent: it goes out again only if the result is reset, so the judge may delete
+  // it. The queue has stopped by then, with nothing on its way.
+  get discardable() {
+    return this.finished && this.connection === "rejected" && this.refusal.status === 409 && this.queue.items.length > 0
+  }
+
   // Who leads and whether the game is finished, as the server says, decide whether the page may write.
   follow(writer, finished) {
     this.writer = writer
     this.finished = finished
     if (this.lost) return
-    if (finished) this.dropFinish()
+    if (finished || this.finishOutdated) this.dropFinish()
     const unsent = this.queue.items.length > 0
     this.readOnly = finished || readOnlyFor(writer, this.self)
     // Unsent actions left from before mean this page wrote last: the server tells it whether it still may.
@@ -111,6 +123,7 @@ export default class extends Controller {
 
   // The server's journal with the unsent actions on top.
   showJournal(players, serverEvents) {
+    this.journal = { players, events: serverEvents }
     const { events, removed } = applyQueued(serverEvents, this.queue.items)
     this.players = restorePlayers(players, removed)
     this.events = events
@@ -124,6 +137,7 @@ export default class extends Controller {
 
   unmarkSubscribed() {
     delete this.element.dataset.liveProtocolSubscribed
+    clearTimeout(this.readAgain)
   }
 
   disconnect() {
@@ -144,7 +158,7 @@ export default class extends Controller {
 
   send(events) {
     this.claimIfNeeded()
-    this.queue.enqueue(events)
+    this.queue.enqueue(events, this.finishesCount)
   }
 
   // An undone finish must not open the protocol form. The queue may report "saved" at once, so this comes first.
@@ -169,10 +183,14 @@ export default class extends Controller {
 
   // A network failure or a server error is worth repeating. Anything else the server refused
   // will be refused again, so the queue stops and the screen says so. A refusal naming the writer
-  // means another writer took the game, and a bare conflict that the game is finished.
+  // means another writer took the game, and a bare conflict that the game is finished, or was finished and reset since
+  // the judge made the finish sent.
   async request(url, method, body = {}) {
     const response = await this.fetchJson(url, method, { ...body, writer_id: this.writerId })
     if (response.ok) {
+      // A finish from an earlier visit opens no form, and it may have been saved before the result was reset: the journal
+      // says what became of the game.
+      if (!this.finished && !this.finishing && this.events.some((event) => event.kind === "game_finished")) this.refused = true
       // The journal being read may be older than this write, which may have claimed the game.
       if (this.refused || this.latestRefresh?.pending) this.refresh()
       return
@@ -194,8 +212,22 @@ export default class extends Controller {
 
   // The game was finished without the finish of this page, if any: what is sent after a reset must not open the form.
   dropFinish() {
+    this.finishDropped ||= this.queue.finish !== undefined
     this.queue.dropFinish()
     this.finishing = false
+  }
+
+  // The game was finished and its result reset since the judge made the unsent finish: the server would refuse it. One
+  // stored before the finishes were counted has no number and never counts as outdated.
+  get finishOutdated() {
+    return this.queue.finish?.finishesCount < this.finishesCount
+  }
+
+  // A page that goes on writing says why the finish is gone. On a finished or a lost game the banner tells enough. A
+  // journal that kept a finish takes no other: the result is set again in the protocol form.
+  tellDroppedFinish() {
+    if (this.finishDropped && !this.readOnly) this.hint = this.textsValue.errors[this.state.stage === "finished" ? "finish_kept" : "finish_outdated"]
+    this.finishDropped = false
   }
 
   fetchJson(url, method = "GET", body = null, signal = undefined) {
@@ -210,8 +242,8 @@ export default class extends Controller {
 
   // A page that writes knows its own changes: it reads the journal only to stop once the game is finished or, after a
   // (re)subscription, was taken by another writer, and again when more news comes before that answer, or after a refusal,
-  // which may be a reset of the result. A finish heard of while this page's own cannot have arrived is another's: that
-  // counts even if the journal cannot be read.
+  // which may be a reset of the result. A finish heard of while this page's own is not on its way ends the game here too,
+  // even if the journal cannot be read: it is another's, or this page's own, saved before its retry was refused.
   received(data) {
     if (data.scope === "writer") this.writerChanged(data.writer)
     else if (data.scope === "journal" && data.finished && this.queue.finishWaiting) this.refusedByFinished()
@@ -267,8 +299,9 @@ export default class extends Controller {
   // Only the latest read counts: an older answer arriving late would show an older journal. Says whether the
   // journal that counts was read: a read overtaken by a newer one answers with that one. The journal of a page that
   // writes is ahead of the server's, so it takes the answer only when the game was finished elsewhere, refused a write,
-  // or was taken by another writer.
+  // or was taken by another writer, or when its unsent finish is outdated.
   refresh() {
+    clearTimeout(this.readAgain)
     const ticket = { pending: true }
     this.latestRefresh = ticket
     ticket.read = this.readJournal(ticket)
@@ -278,12 +311,14 @@ export default class extends Controller {
   async readJournal(ticket) {
     const journal = await this.fetchJournal()
     if (ticket !== this.latestRefresh) return this.latestRefresh.read
+    this.finishesCount = journal?.finishes_count ?? this.finishesCount
     // A claim on its way may be newer than this answer: once it is settled, the journal is read again.
     ticket.undecided = ticket.pending = this.claiming
+    if (journal === undefined) this.readLater()
     if (!journal) return false
     if (this.takenBy(journal.writer)) this.drop(journal.writer)
     if (!this.readOnly) {
-      if (journal.finished ? this.finishedHere(journal) : !this.refused) return true
+      if (journal.finished ? this.finishedHere(journal) : !this.refused && !this.finishOutdated) return true
       if (journal.finished) {
         this.ui = { ...emptyUi(), tab: this.ui.tab }
         this.hint = ""
@@ -292,6 +327,7 @@ export default class extends Controller {
     this.refused = false
     this.follow(journal.writer, journal.finished)
     this.showJournal(journal.players, journal.events)
+    this.tellDroppedFinish()
     // The player chosen in a review goes with it.
     if (!this.reviewing) this.ui = { ...this.ui, filter: null }
     // A refusal by the finished game is over once the page may write and has nothing left to send.
@@ -302,6 +338,7 @@ export default class extends Controller {
       this.confirming = false
       this.takeOverError = null
     }
+    if (!this.discardable) this.discarding = false
     this.render()
     // What a finished game refused goes out again once its result is reset. With nothing unsent there is nothing to
     // report as saved either: after a refused finish that would open the protocol form.
@@ -316,13 +353,21 @@ export default class extends Controller {
     return this.finishing && this.events.some((event) => event.kind === "game_finished" && saved.has(event.client_id))
   }
 
+  // Null when the server refuses, undefined when it did not answer or failed: only that is worth repeating.
   async fetchJournal() {
     try {
       const response = await this.fetchJson(this.journalUrlValue)
-      return response.ok ? await response.json() : null
+      if (response.ok) return await response.json()
+      return response.status >= 500 ? undefined : null
     } catch {
-      return null
+      return undefined
     }
+  }
+
+  // A page that writes must learn what it missed. With the channel down the next subscription reads the journal.
+  readLater() {
+    if (this.readOnly || !this.element.dataset.liveProtocolSubscribed) return
+    this.readAgain = setTimeout(() => this.refresh(), READ_AGAIN_DELAY)
   }
 
   // The question stays open and busy until the page may write: after the take over and the journal read that
@@ -397,6 +442,10 @@ export default class extends Controller {
   // Nothing is called back while a take over is on its way: the request is out already.
   writerAction(action) {
     if (this.taking) return
+    if (["ask_discard", "keep", "discard"].includes(action)) {
+      this.discardAction(action)
+      return
+    }
     this.takeOverError = null
     if (action === "confirm") {
       this.takeOver()
@@ -404,6 +453,21 @@ export default class extends Controller {
     }
     this.confirming = action === "take_over"
     this.render()
+  }
+
+  // The question opens on the way out, so that a key held down deletes nothing.
+  discardAction(action) {
+    this.discarding = action === "ask_discard"
+    if (action === "discard") this.discardRefused()
+    this.render()
+    this.focusWriter(this.discarding ? "[data-writer='keep']" : "[data-writer='ask_discard']")
+  }
+
+  // The page shows the journal as the server has it and stays: nothing was saved that would open the protocol form.
+  discardRefused() {
+    this.queue.discard()
+    this.connection = "saved"
+    this.showJournal(this.journal.players, this.journal.events)
   }
 
   connectionChanged(status, refusal = null) {
@@ -419,16 +483,21 @@ export default class extends Controller {
   }
 
   // A finished game refuses the unsent actions again after a reload, so "rejected" is then told in other words. They
-  // stay in the queue until the result is reset. With none left a reload does help: a refused finish is dropped. A
-  // conflict with another writer leaves none either.
+  // stay in the queue until the result is reset or the judge deletes them. With none left a reload does help: a refused
+  // finish is dropped. A conflict with another writer leaves none either.
   get texts() {
     const texts = this.textsValue
     if (this.refusal?.status !== 409 || droppedActions(this.queue.items) === 0) return texts
     return { ...texts, connection: { ...texts.connection, rejected: texts.connection.rejected_finished } }
   }
 
-  // Rebuilding the screen would take the cursor out of the field the judge is typing in.
+  // Rebuilding the screen would take the cursor out of the field the judge is typing in. A finished game has no such
+  // field, and its refusal adds a button.
   renderStatus() {
+    if (this.discardable) {
+      this.render()
+      return
+    }
     const badge = this.element.querySelector(".lp-status")
     if (!badge) return
     badge.textContent = this.silent ? "" : this.texts.connection[this.connection]
@@ -441,6 +510,10 @@ export default class extends Controller {
   }
 
   keydown(event) {
+    if (this.discarding) {
+      if (event.code === "Escape") this.writerAction("keep")
+      return
+    }
     if (this.watching) {
       if (this.confirming && event.code === "Escape") this.writerAction("cancel")
       return
@@ -601,7 +674,8 @@ export default class extends Controller {
     const kept = this.writerFocus()
     const clock = { hour12: this.hour12Value, locale: document.documentElement.lang || undefined }
     this.element.innerHTML = writerHtml(view, this.textsValue.writer, clock)
-      + renderScreen(this.state, this.ui, this.texts, this.hint, this.connection, { readOnly: this.readOnly, review: this.reviewing, silent: this.silent })
+      + (this.discarding ? discardDialog(droppedActions(this.queue.items), this.textsValue.writer, clock.locale) : "")
+      + renderScreen(this.state, this.ui, this.texts, this.hint, this.connection, { readOnly: this.readOnly, review: this.reviewing, silent: this.silent, discardable: this.discardable })
     this.restoreScroll()
     if (kept) this.focusWriter(kept)
     const field = this.fieldToFocus(focus)

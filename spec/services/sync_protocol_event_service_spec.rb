@@ -302,8 +302,11 @@ RSpec.describe SyncProtocolEventService do
       expect(BroadcastOverlayRolesService).not_to have_received(:call)
     end
 
-    it "refuses revert" do
-      expect { revert_event }.to raise_error(described_class::RevertForbidden)
+    it "leaves the result alone on revert" do
+      event.game.update!(result: "peace_victory")
+      revert_event
+
+      expect(game.reload.result).to eq("peace_victory")
     end
   end
 

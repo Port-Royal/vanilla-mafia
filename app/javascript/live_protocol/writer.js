@@ -71,14 +71,14 @@ function readOnlyBanner(writer, texts, options, taking) {
 const finishedBanner = (texts) =>
   `<div class="lp-writer" role="status"><span class="lp-writer-title">${escapeHtml(texts.take_over_finished)}</span></div>`
 
-function droppedText(count, texts, locale) {
-  const form = texts[`dropped_${new Intl.PluralRules(locale).select(count)}`] ?? texts.dropped_other
+function countText(name, count, texts, locale) {
+  const form = texts[`${name}_${new Intl.PluralRules(locale).select(count)}`] ?? texts[`${name}_other`]
   return fill(form, { count })
 }
 
 function lostBanner({ writer, dropped }, texts, options, { taking, finished }) {
   const title = fill(texts.lost, { writer: writerName(writer, texts), time: clock(writer.claimed_at, options) })
-  const hint = dropped > 0 ? `<span class="lp-writer-hint">${droppedText(dropped, texts, options.locale)}</span>` : ""
+  const hint = dropped > 0 ? `<span class="lp-writer-hint">${countText("dropped", dropped, texts, options.locale)}</span>` : ""
   const next = finished ? `<span class="lp-writer-hint">${escapeHtml(texts.take_over_finished)}</span>` : `<div>${takeOverButton("vm-btn--danger", texts.take_back, taking)}</div>`
   return `<div class="lp-writer lp-writer--lost" role="alert"><span class="lp-writer-title">${title}</span>${hint}
     ${next}
@@ -98,6 +98,15 @@ function takeOverDialog(writer, texts, { taking, error, announce }) {
     <h2 id="lp-dialog-title">${escapeHtml(texts.confirm_title)}</h2>
     <p>${fill(texts.confirm_text, { writer: writerName(writer, texts) })}</p>
     ${alert}<div class="lp-dialog-actions"><button type="button" class="vm-btn vm-btn--ghost" data-writer="cancel"${disabled}>${escapeHtml(texts.cancel)}</button>${confirm}</div>
+  </div></div>`
+}
+
+// Asks before the actions a finished game refused are deleted from the browser, for good.
+export function discardDialog(count, texts, locale) {
+  return `<div class="lp-dialog-backdrop"><div class="lp-dialog vm-panel vm-panel--raised" role="dialog" aria-modal="true" aria-labelledby="lp-dialog-title" aria-describedby="lp-dialog-text" tabindex="-1">
+    <h2 id="lp-dialog-title">${escapeHtml(texts.discard_title)}</h2>
+    <p id="lp-dialog-text">${countText("discard_text", count, texts, locale)}</p>
+    <div class="lp-dialog-actions"><button type="button" class="vm-btn vm-btn--ghost" data-writer="keep">${escapeHtml(texts.cancel)}</button><button type="button" class="vm-btn vm-btn--danger" data-writer="discard">${escapeHtml(texts.discard_confirm)}</button></div>
   </div></div>`
 }
 
