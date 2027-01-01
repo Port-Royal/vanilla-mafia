@@ -268,10 +268,10 @@ export default class extends Controller {
     return this.queue.finish?.finishesCount < this.finishesCount
   }
 
-  // A page that goes on writing says why the finish is gone. On a finished or a lost game the banner tells enough. A
-  // journal that kept a finish takes no other: the result is set again in the protocol form.
+  // A page that goes on writing says why the finish is gone. On a finished or a lost game the banner tells enough, and
+  // a judge who has finished the game again since needs no telling.
   tellDroppedFinish() {
-    if (this.finishDropped && !this.readOnly) this.hint = this.textsValue.errors[this.state.stage === "finished" ? "finish_kept" : "finish_outdated"]
+    if (this.finishDropped && !this.readOnly && !this.queue.finish) this.hint = this.textsValue.errors.finish_outdated
     this.finishDropped = false
   }
 
