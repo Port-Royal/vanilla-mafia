@@ -162,7 +162,11 @@ export default class extends Controller {
   // means another writer took the game, and a bare conflict that the game is finished.
   async request(url, method, body = {}) {
     const response = await this.fetchJson(url, method, { ...body, writer_id: this.writerId })
-    if (response.ok) return
+    if (response.ok) {
+      // The journal being read after a refusal may be older than this write.
+      if (this.refused) this.refresh()
+      return
+    }
     if (response.status >= 500) throw new Error(`Server error: ${response.status}`)
     if (response.status !== 409) throw new PermanentError(response.status)
     const refusal = await response.json().catch(() => null)
@@ -172,7 +176,9 @@ export default class extends Controller {
   }
 
   // The finish of this page, if any, went from the queue too: what is sent after a reset must not open the form.
+  // Until the journal is read, the page is out of step with the server, even if the result is reset by then.
   refusedByFinished() {
+    this.refused = true
     this.queue.dropFinish()
     this.finishing = false
     this.refresh()
@@ -189,10 +195,10 @@ export default class extends Controller {
   }
 
   // A page that writes knows its own changes: it reads the journal only to stop once the game is finished, and again
-  // when more news comes before that answer, which may be a reset of the result.
+  // when more news comes before that answer, or after a refusal, which may be a reset of the result.
   received(data) {
     if (data.scope === "writer") this.writerChanged(data.writer)
-    else if (data.scope === "journal" && (this.readOnly || data.finished || this.latestRefresh?.pending)) this.refresh()
+    else if (data.scope === "journal" && (this.readOnly || data.finished || this.refused || this.latestRefresh?.pending)) this.refresh()
   }
 
   writerChanged(writer) {
@@ -227,7 +233,7 @@ export default class extends Controller {
   // that only shows a game stays so once the game is finished: nobody leads it then, but the server refuses writes.
   // Only the latest read counts: an older answer arriving late would show an older journal. Says whether the
   // journal that counts was read: a read overtaken by a newer one answers with that one. The journal of a page that
-  // writes is ahead of the server's, so it takes the answer only when the game was finished elsewhere.
+  // writes is ahead of the server's, so it takes the answer only when the game was finished elsewhere or refused a write.
   refresh() {
     const ticket = { pending: true }
     this.latestRefresh = ticket
@@ -241,10 +247,13 @@ export default class extends Controller {
     ticket.pending = false
     if (!journal) return false
     if (!this.readOnly) {
-      if (!journal.finished || this.finishedHere) return true
-      this.ui = { ...emptyUi(), tab: this.ui.tab }
-      this.hint = ""
+      if (journal.finished ? this.finishedHere : !this.refused) return true
+      if (journal.finished) {
+        this.ui = { ...emptyUi(), tab: this.ui.tab }
+        this.hint = ""
+      }
     }
+    this.refused = false
     this.follow(journal.writer, journal.finished)
     this.showJournal(journal.players, journal.events)
     // The player chosen in a review goes with it.
@@ -264,9 +273,10 @@ export default class extends Controller {
     return true
   }
 
-  // This page's own finish, saved or on its way: it opens the protocol form, so the console stays until then.
+  // This page's own finish, saved or on its way: it opens the protocol form, so the console stays until then. After a
+  // refusal the queue has stopped, and a finish behind the refused action goes nowhere.
   get finishedHere() {
-    return this.finishing && this.events.some((event) => event.kind === "game_finished")
+    return this.finishing && this.connection !== "rejected" && this.events.some((event) => event.kind === "game_finished")
   }
 
   async fetchJournal() {
