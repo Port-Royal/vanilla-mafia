@@ -15,7 +15,7 @@ class Avo::Resources::Player < Avo::BaseResource
     field :comment, as: :textarea
     field :photo, as: :file
     field :user, as: :has_one
-    field :game_participations, as: :has_many
+    field :game_participations, as: :has_many, after_attach: -> { BroadcastOverlayParticipationService.call(participation: record) }
     field :player_awards, as: :has_many
   end
 end

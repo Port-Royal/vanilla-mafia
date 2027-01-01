@@ -7,5 +7,6 @@ class Avo::GamesController < Avo::ResourcesController
   def update_success_action
     BroadcastGameStateService.call(game: @record)
     super
+    BroadcastOverlayGameFieldsService.call(game: @record)
   end
 end
