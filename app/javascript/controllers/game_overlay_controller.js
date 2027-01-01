@@ -84,6 +84,7 @@ export default class extends Controller {
       this.shots = data.shots
       this.renderNight()
     } else if (data.scope === "checks") {
+      if (this.rolesHidden()) return
       this.checks = data.checks
       this.renderNight()
     } else if (data.scope === "fouls") {
@@ -197,6 +198,7 @@ export default class extends Controller {
     if (data.field === "player_name") {
       this.updatePlayerName(seat, value)
     } else if (data.field === "role_code") {
+      if (this.rolesHidden()) return
       this.updateRoleBadge(seat, value)
       this.updateSeatRole(seat, value)
     } else if (data.field === "status") {
@@ -273,11 +275,16 @@ export default class extends Controller {
     if (slot) slot.replaceChildren(...(iconTemplate ? [iconTemplate.content.cloneNode(true)] : []))
   }
 
+  // A role or a check sent just before the judge hid the roles may arrive after that.
+  rolesHidden() {
+    return this.element.classList.contains("overlay-canvas--hide-roles")
+  }
+
   // Roles already delivered must not stay readable in the page once they are hidden.
   forgetRoles() {
     this.checks = []
-    this.renderNight()
     this.seatRoles = {}
+    this.renderNight()
     this.renderNominees()
     this.roleBadgeTargets.forEach((badge) => {
       badge.textContent = ""
@@ -291,6 +298,7 @@ export default class extends Controller {
   // Cells naming this seat change colour with its player's role.
   updateSeatRole(seat, roleCode) {
     this.seatRoles[seat] = roleCode
+    this.renderNight()
     this.renderNominees()
     this.bestMoveTargets.forEach((strip) => {
       strip.querySelectorAll(`[data-named-seat="${seat}"]`).forEach((cell) => this.colourBestMoveCell(cell))
@@ -341,7 +349,8 @@ export default class extends Controller {
     })
   }
 
-  // Mirrors GamesHelper#overlay_night_rows: one cell per night so the rows line up.
+  // Mirrors GamesHelper#overlay_night_rows: one cell per night so the rows line up. The team colours come from the roles
+  // the page knows, not from the team sent with a shot or a check, so they follow every role change and go with the roles.
   renderNight() {
     if (!this.hasNightTarget) return
     const nights = Math.max(0, ...[...this.shots, ...this.checks].map((entry) => entry.night))
@@ -369,14 +378,14 @@ export default class extends Controller {
 
   shotCell(shot) {
     if (!shot.target_seat) return { text: "×", colour: "empty" }
-    return { text: String(shot.target_seat), colour: shot.team || "neutral" }
+    return { text: String(shot.target_seat), colour: this.seatColour(shot.target_seat) }
   }
 
   checkCell(check) {
     if (!check.target_seat) return { text: "×", colour: "empty" }
     const text = String(check.target_seat)
     if (check.kind === "sheriff") return { text, colour: check.result }
-    return check.result === "sheriff" ? { text, colour: "red", mark: "sheriff" } : { text, colour: check.team || "neutral" }
+    return check.result === "sheriff" ? { text, colour: "red", mark: "sheriff" } : { text, colour: this.seatColour(check.target_seat) }
   }
 
   fillNightRow(target, cells) {

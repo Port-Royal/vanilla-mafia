@@ -87,6 +87,7 @@ class Judge::ProtocolsController < ApplicationController
 
     if result.success
       BroadcastGameStateService.call(game: @game)
+      result.participations.each { |participation| BroadcastOverlayParticipationService.call(participation:) }
       redirect_to after_save_path(@game), notice: t("game_protocols.update.success")
     else
       @participations = build_participations_from_params
