@@ -1,6 +1,6 @@
 // What the overlay's phase and timer plate shows for the host state MafHost last reported. The server sends a state on
 // every change and a heartbeat every 30 s, never per tick: the overlay counts a running timer down on its own clock
-// from when the state arrived, and drops a state it has not heard again for 90 s.
+// from when the server received the state, and drops a state it has not heard again for 90 s.
 // Contract: "Host state" in docs/superpowers/specs/2026-12-02-mafhost-api-design.md
 
 export const STALE_AFTER_MS = 90000
