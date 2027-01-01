@@ -16,6 +16,7 @@ RSpec.describe "Breakdown move form for a check to the table" do
     form_speech
     sign_in admin
     visit edit_judge_breakdown_path(breakdown)
+    expect_controllers_connected
     form.find("summary", text: I18n.t("game_breakdowns.editor.add_move")).click
     form.select I18n.t("game_breakdowns.move_kinds.check_claim"), from: BreakdownMove.human_attribute_name(:kind)
   end

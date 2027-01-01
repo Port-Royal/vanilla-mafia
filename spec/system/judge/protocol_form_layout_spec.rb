@@ -21,6 +21,7 @@ RSpec.describe "Protocol form layout" do
   describe "switching between a game kept live and a finished one" do
     before do
       visit new_judge_protocol_path
+      expect_controllers_connected
       player_field(1).fill_in(with: "Волк")
     end
 
@@ -59,7 +60,10 @@ RSpec.describe "Protocol form layout" do
   end
 
   describe "Tab in the player column" do
-    before { visit new_judge_protocol_path }
+    before do
+      visit new_judge_protocol_path
+      expect_controllers_connected
+    end
 
     context "with a game kept live" do
       before { player_field(1).send_keys(:tab) }
@@ -141,6 +145,7 @@ RSpec.describe "Protocol form layout" do
 
     before do
       visit edit_judge_protocol_path(game)
+      expect_controllers_connected
       click_button I18n.t("game_protocols.autosave.toggle_off")
       find("input[type='checkbox'][name='participations[2][first_shoot]']").click
     end
