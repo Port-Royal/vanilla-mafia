@@ -756,6 +756,180 @@ describe("LiveProtocolController in two tabs of one browser", () => {
     })
   })
 
+  // What this browser showed before MafHost wrote on must not come back once the browser has the game again.
+  describe("when a page is reloaded after a take over whose journal was not read", () => {
+    const later = { ...journal.at(-1), client_id: "later", action_id: "later", actor_seat: 8 }
+    const back = { ...me, claimed_at: "2026-12-02T16:00:00.000Z" }
+    const mafhostWrites = () => {
+      server.writer = mafhost
+      server.events = [...server.events, later]
+      server.down = "/journal"
+    }
+    const takeOver = async (tab) => {
+      press(tab, "[data-writer='take_over']")
+      press(tab, "[data-writer='confirm']")
+      await settle()
+      server.writer = back
+      tab.element.remove()
+      await settle()
+    }
+
+    it("does not show the action it reported as dropped", async () => {
+      server.online = false
+      speak(first, 3)
+      await settle()
+      server.online = true
+      mafhostWrites()
+      first.channel.received({ scope: "writer", writer: mafhost })
+      await settle()
+      const notice = first.element.querySelector(".lp-writer-hint").textContent
+      await takeOver(first)
+      first = await open()
+
+      expect([notice, shown(first), records(first)]).toEqual(["1 dropped", [8], true])
+    })
+
+    it("does not show the older journal of another tab", async () => {
+      second = await open()
+      hearStorage()
+      speak(second, 4)
+      await settle()
+      second.element.remove()
+      mafhostWrites()
+      server.down = null
+      first.channel.received({ scope: "writer", writer: mafhost })
+      await settle()
+      server.down = "/journal"
+      await takeOver(first)
+      first = await open()
+
+      expect([shown(first), records(first)]).toEqual([[4, 8], true])
+    })
+  })
+
+  it("leaves no copy with dropped actions to a tab that goes on offline", async () => {
+    second = await open()
+    hearStorage()
+    await settle()
+    server.online = false
+    speak(second, 4)
+    await settle()
+    second.channel.received({ scope: "writer", writer: mafhost })
+    await settle()
+    await goOn(first)
+
+    expect([shown(first), stored()]).toEqual([[], []])
+  })
+
+  it("goes on offline from the journal it read under a later claim than the other tab knows of", async () => {
+    second = await open()
+    hearStorage()
+    speak(second, 4)
+    await settle()
+    server.writer = { ...mafhost, released_at: "2026-12-02T16:00:00.000Z" }
+    server.events = [...server.events, { ...journal.at(-1), client_id: "later", action_id: "later", actor_seat: 8 }]
+    first.channel.received({ scope: "journal" })
+    await settle()
+    server.online = false
+    speak(second, 6)
+    await settle()
+    await goOn(first)
+
+    expect(shown(first)).toEqual([4, 8, 6])
+  })
+
+  it("goes on offline from the copy of a tab that had not read of its own first claim yet", async () => {
+    server.writer = null
+    first.element.remove()
+    first = await open()
+    second = await open()
+    server.writer = me
+    hearStorage()
+    await settle()
+    speak(second, 4)
+    await settle()
+    server.online = false
+    await goOn(first)
+
+    expect(shown(first)).toEqual([4])
+  })
+
+  it("goes on offline in a game nobody has led yet", async () => {
+    server.writer = null
+    first.element.remove()
+    first = await open()
+    second = await open()
+    hearStorage()
+    await settle()
+    server.online = false
+    speak(second, 4)
+    await settle()
+    await goOn(first)
+
+    expect([shown(first), records(first)]).toEqual([[4], true])
+  })
+
+  // The first tab still shows its unsent action: it could not read the journal since it stopped.
+  it("goes on offline from the journal the second tab read after it dropped what was unsent", async () => {
+    server.down = "/events"
+    speak(first, 3)
+    await settle()
+    second = await open()
+    server.down = "/journal"
+    hearStorage()
+    await settle()
+    server.down = null
+    server.writer = mafhost
+    second.channel.received({ scope: "writer", writer: mafhost })
+    await settle()
+    const notice = second.element.querySelector(".lp-writer-hint").textContent
+    server.online = false
+    await goOn(first)
+
+    expect([notice, shown(first)]).toEqual(["1 dropped", []])
+  })
+
+  // MafHost wrote on under the same claim and released the game.
+  it("shows the journal it was rendered with when the copy is what a page read while MafHost led", async () => {
+    server.writer = mafhost
+    first.element.remove()
+    first = await open()
+    const events = [...journal, { ...journal.at(-1), client_id: "later", action_id: "later", actor_seat: 8 }]
+    second = await open({ events, writer: { ...mafhost, released_at: "2026-12-02T16:00:00.000Z" } })
+
+    expect([shown(second), records(second)]).toEqual([[8], true])
+  })
+
+  describe("when the recording tab claims the game with its first action", () => {
+    const reclaimed = { ...me, claimed_at: "2026-12-02T16:00:00.000Z" }
+
+    it.each([
+      ["nobody led before", null],
+      ["MafHost released before", { ...mafhost, released_at: "2026-12-02T15:30:00.000Z" }]
+    ])("keeps its copy for a page rendered under that claim and for an older one, if %s", async (_name, writer) => {
+      server.writer = writer
+      first.element.remove()
+      first = await open()
+      server.writer = reclaimed
+      vi.stubGlobal("fetch", vi.fn(async (url, { method = "GET", body } = {}) => {
+        if (url === "/journal") return answer(200, { players, events: server.events, writer: server.writer, finished: false, finishes_count: 0 })
+        if (method === "POST" && body && url === "/events") server.events = [...server.events, ...JSON.parse(body).events]
+        return answer(200)
+      }))
+      speak(first, 3)
+      await settle()
+      first.channel.received({ scope: "writer", writer: reclaimed })
+      await settle()
+      const copy = window.localStorage.getItem(`${QUEUE}_shown`)
+      second = await open({ events: journal, writer: reclaimed })
+      const under = shown(second)
+      window.localStorage.setItem(`${QUEUE}_shown`, copy)
+      second = await open({ events: journal, writer })
+
+      expect([under, shown(second)]).toEqual([[3], [3]])
+    })
+  })
+
   // The page that took the game over shows what it had read before MafHost wrote on.
   it("shows the journal it was rendered with after a take over whose journal was not read", async () => {
     server.writer = mafhost
@@ -766,17 +940,39 @@ describe("LiveProtocolController in two tabs of one browser", () => {
     press(first, "[data-writer='take_over']")
     press(first, "[data-writer='confirm']")
     await settle()
+    server.writer = { ...me, claimed_at: "2026-12-02T16:00:00.000Z" }
     second = await open()
 
-    expect([server.writer, shown(second), records(second)]).toEqual([me, [8], true])
+    expect([shown(second), records(second)]).toEqual([[8], true])
   })
 
-  it("shows the names as the page has them when the journal is the same", async () => {
+  it("shows the names as the page has them, with the roles of the copied journal", async () => {
+    const renamed = players.map((player) => ({ ...player, name: `new ${player.seat}`, role_code: "stale" }))
     speak(first, 3)
     await settle()
-    second = await open({ players: players.map((player) => ({ ...player, name: `new ${player.seat}` })) })
+    second = await open({ events: journal, players: renamed })
 
-    expect(second.players[0].name).toBe("new 1")
+    expect([shown(second), second.players]).toEqual([[3], players.map((player) => ({ ...player, name: `new ${player.seat}` }))])
+  })
+
+  it("shows the players as the page has them when the journal is the same", async () => {
+    const changed = players.map((player) => ({ ...player, name: `new ${player.seat}`, role_code: "sheriff" }))
+    speak(first, 3)
+    await settle()
+    second = await open({ players: changed })
+
+    expect(second.players).toEqual(changed)
+  })
+
+  // Nobody led when the first tab recorded, and it never heard of a claim: others may have written since.
+  it("shows the journal it was rendered with under a claim the copy knows nothing of", async () => {
+    const events = [...journal, { ...journal.at(-1), client_id: "later", action_id: "later", actor_seat: 8 }]
+    server.writer = null
+    first.element.remove()
+    first = await open()
+    second = await open({ events, writer: me })
+
+    expect(shown(second)).toEqual([8])
   })
 
   describe("when an action of the first tab never reached the storage", () => {
