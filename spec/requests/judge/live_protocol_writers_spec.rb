@@ -78,6 +78,29 @@ RSpec.describe "Judge live protocol: taking over and reading the journal" do
       end
     end
 
+    context "with a plain claim naming the last claim the page knows of" do
+      before do
+        create(:game_writer, :api, :released, game:, user: judge, api_token: token, claimed_at: now)
+        post live_writer_judge_protocol_path(game), params: { writer_id:, take_over: false, last_claimed_at: }, as: :json
+      end
+
+      context "when it is the last one" do
+        let(:last_claimed_at) { "2026-12-02T18:22:00.000Z" }
+
+        it "claims it" do
+          expect([ response.status, game.reload.game_writer.web_id ]).to eq([ 200, "web-writer-1" ])
+        end
+      end
+
+      context "when another writer claimed and released the game since" do
+        let(:last_claimed_at) { "2026-12-02T17:00:00.000Z" }
+
+        it "answers 409 with the writer the page missed" do
+          expect([ response.status, response.parsed_body.dig("writer", "claimed_at") ]).to eq([ 409, "2026-12-02T18:22:00.000Z" ])
+        end
+      end
+    end
+
     context "when the game never had a writer" do
       before { take_over.call }
 

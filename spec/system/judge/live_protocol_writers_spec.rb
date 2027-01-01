@@ -46,6 +46,10 @@ RSpec.describe "Live protocol: one writer per game" do
     api(:post, "/api/v1/games/#{game.slug}/writer", { take_over: })
   end
 
+  def mafhost_releases
+    api(:delete, "/api/v1/games/#{game.slug}/writer")
+  end
+
   shared_context "with the protocol form in another window" do
     let(:pick_result) { ->(result) { within_window(form_window) { find("input[name='game[result]'][value='#{result}']").click } } }
     let(:form_window) { open_new_window }
@@ -98,6 +102,19 @@ RSpec.describe "Live protocol: one writer per game" do
       expect(page).to have_css(".lp-writer--lost[role='alert']", text: /Игру забрал MafHost «Pixel 8» в \d{1,2}:\d{2}/, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
       expect(page).to have_css(".lp-log", text: "Заметка 1")
       expect(page).to have_no_css("#lp-work")
+    end
+
+    it "shows what MafHost wrote on reconnecting when another tab of this browser took the game back" do
+      page.execute_script("#{controller_js}.subscription.consumer.disconnect()")
+      expect(page).to have_css("#live-protocol:not([data-live-protocol-subscribed])")
+      expect(mafhost_claims(take_over: true).first).to eq(200)
+      expect(mafhost_writes(note.call(1)).first).to eq(200)
+      GameWriterService.new(game, GameWriter::Sender.web(admin, page.evaluate_script("#{controller_js}.writerId"))).claim!(take_over: true)
+
+      page.execute_script("#{controller_js}.subscription.consumer.connect()")
+      expect(page).to have_css(".lp-log", text: "Заметка 1", wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+      expect(page).to have_css("#lp-work")
+      expect(page).to have_no_css(".lp-writer")
     end
 
     it "drops the web's next action on the 409, alerts, and gives the game back on take over" do
@@ -324,6 +341,35 @@ RSpec.describe "Live protocol: one writer per game" do
 
       expect(page).to have_css(".lp-writer[role='status']")
       expect(game.reload.game_writer.api_token).to eq(token)
+    end
+  end
+
+  context "when MafHost released the game before the page opens, and the channel goes down" do
+    before do
+      expect(mafhost_claims(take_over: true).first).to eq(200)
+      expect(mafhost_releases.first).to eq(204)
+      visit live_judge_protocol_path(game)
+      expect_controller_connected("#live-protocol[data-live-protocol-subscribed] #lp-work")
+      page.execute_script("#{controller_js}.subscription.consumer.disconnect()")
+      expect(page).to have_css("#live-protocol:not([data-live-protocol-subscribed])")
+    end
+
+    it "claims the game for the first action when nobody has claimed it since" do
+      press_keys(:return)
+      expect(page).to have_css(".lp-status", exact_text: saved_text, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+      expect(page).to have_no_css(".lp-writer")
+      expect(journal_kinds.call).to eq(%w[deal])
+    end
+
+    it "does not write on a journal that misses what MafHost wrote and released since" do
+      expect(mafhost_claims(take_over: false).first).to eq(200)
+      expect(mafhost_writes(note.call(1)).first).to eq(200)
+      expect(mafhost_releases.first).to eq(204)
+
+      press_keys(:return)
+      expect(page).to have_css(".lp-writer--lost .lp-writer-hint", text: "1 действие не успело сохраниться", wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+      expect(page).to have_css(".lp-log", text: "Заметка 1")
+      expect(journal_kinds.call).to eq(%w[note])
     end
   end
 

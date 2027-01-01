@@ -9,6 +9,7 @@ import { claimNeeded, droppedActions, readOnlyFor, writerHtml, writerId } from "
 const FOCUS_TARGETS = { deal_text: "lp-deal-text", pending_text: "lp-pending-text", will_text: "lp-will" }
 // Cancel and Escape are off while a take over is on its way, so a request that hangs must not keep the question busy.
 const TAKE_OVER_TIMEOUT = 20000
+const READ_AGAIN_DELAY = 2000
 
 // Resolves false once the signal aborts.
 const aborted = (signal) => new Promise((resolve) => { signal.addEventListener("abort", () => resolve(false)) })
@@ -48,7 +49,8 @@ export default class extends Controller {
       storage: window.localStorage,
       storageKey: `live_protocol_queue_${this.gameIdValue}`,
       onStatus: (status, refusal) => this.connectionChanged(status, refusal),
-      onClaimDropped: () => { this.claimFirst = true }
+      onClaimDropped: () => { this.claimFirst = true },
+      sleep: (delay) => this.waitToRepeat(delay)
     })
     this.follow(JSON.parse(this.writerValue || "null"), this.finishedValue)
     this.showJournal(this.playersValue, this.eventsValue)
@@ -124,6 +126,7 @@ export default class extends Controller {
 
   unmarkSubscribed() {
     delete this.element.dataset.liveProtocolSubscribed
+    clearTimeout(this.readAgain)
   }
 
   disconnect() {
@@ -161,10 +164,18 @@ export default class extends Controller {
     this.queue.enqueueClaim()
   }
 
-  // A claim dropped from the queue on its way may still get through: the next write needs no other then.
+  // A claim dropped from the queue on its way may still get through: the next write needs no other then. It names the
+  // last claim this page knows of: if another writer claimed and released the game since, the server refuses.
   async claim() {
-    await this.request(this.writerUrlValue, "POST", { take_over: false })
+    await this.request(this.writerUrlValue, "POST", { take_over: false, last_claimed_at: this.writer?.claimed_at })
     this.claimFirst = false
+  }
+
+  // What the server did not answer goes out again only after the journal is read: with the connection lost, another tab
+  // of this browser may have taken the game back from another writer, and the server takes both tabs for one writer.
+  async waitToRepeat(delay) {
+    await new Promise((resolve) => { setTimeout(resolve, delay) })
+    if (this.element.dataset.liveProtocolConnected) await this.refresh()
   }
 
   // A network failure or a server error is worth repeating. Anything else the server refused
@@ -262,13 +273,23 @@ export default class extends Controller {
     return readOnlyFor(writer, this.self) || (claimNeeded(writer, this.self) && !claims)
   }
 
+  // The journal of a game in progress is not the one this page writes on: others wrote while it was away, and the game is
+  // free again or back with this browser. What the finished game refused is no sign of that, nor is an answer that may be
+  // older than the claim on its way.
+  movedOn(journal) {
+    if (this.readOnly || journal.finished || this.refused || this.claiming) return false
+    const ids = (events) => events.map((event) => event.client_id).join()
+    return ids(applyQueued(journal.events, this.queue.items).events) !== ids(this.events)
+  }
+
   // The journal as the server has it. A page that lost the game stays read-only until it takes it back, and a page
   // that only shows a game stays so once the game is finished: nobody leads it then, but the server refuses writes.
   // Only the latest read counts: an older answer arriving late would show an older journal. Says whether the
   // journal that counts was read: a read overtaken by a newer one answers with that one. The journal of a page that
   // writes is ahead of the server's, so it takes the answer only when the game was finished elsewhere, refused a write,
-  // or was taken by another writer.
+  // was taken by another writer, or when others wrote to it: then what is unsent goes, as it does with a lost game.
   refresh() {
+    clearTimeout(this.readAgain)
     const ticket = { pending: true }
     this.latestRefresh = ticket
     ticket.read = this.readJournal(ticket)
@@ -280,11 +301,16 @@ export default class extends Controller {
     if (ticket !== this.latestRefresh) return this.latestRefresh.read
     // A claim on its way may be newer than this answer: once it is settled, the journal is read again.
     ticket.undecided = ticket.pending = this.claiming
+    if (journal === undefined) this.readLater()
     if (!journal) return false
-    if (this.takenBy(journal.writer)) this.drop(journal.writer)
+    const movedOn = this.movedOn(journal)
+    if (this.takenBy(journal.writer) || (movedOn && this.queue.items.length > 0)) this.drop(journal.writer)
     if (!this.readOnly) {
-      if (journal.finished ? this.finishedHere(journal) : !this.refused) return true
-      if (journal.finished) {
+      if (journal.finished ? this.finishedHere(journal) : !this.refused && !movedOn) {
+        if (!this.claiming) this.writer = journal.writer
+        return true
+      }
+      if (journal.finished || movedOn) {
         this.ui = { ...emptyUi(), tab: this.ui.tab }
         this.hint = ""
       }
@@ -316,13 +342,21 @@ export default class extends Controller {
     return this.finishing && this.events.some((event) => event.kind === "game_finished" && saved.has(event.client_id))
   }
 
+  // Null when the server refuses, undefined when it did not answer or failed: only that is worth repeating.
   async fetchJournal() {
     try {
       const response = await this.fetchJson(this.journalUrlValue)
-      return response.ok ? await response.json() : null
+      if (response.ok) return await response.json()
+      return response.status >= 500 ? undefined : null
     } catch {
-      return null
+      return undefined
     }
+  }
+
+  // A page that writes must learn what it missed. With the channel down the next subscription reads the journal.
+  readLater() {
+    if (this.readOnly || !this.element.dataset.liveProtocolSubscribed) return
+    this.readAgain = setTimeout(() => this.refresh(), READ_AGAIN_DELAY)
   }
 
   // The question stays open and busy until the page may write: after the take over and the journal read that
