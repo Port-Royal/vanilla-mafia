@@ -26,6 +26,10 @@ class Player < ApplicationRecord
   validates :name, presence: true, uniqueness: true
   validate :validate_photo, if: -> { photo.attached? }
 
+  # Declared after the photo, whose own callback stores the file: an overlay told of the photo asks for it at once. A
+  # deleted photo only touches the player, so any update counts: the overlay skips what it already shows.
+  after_update_commit -> { BroadcastOverlayPlayerService.call(player: self) }
+
   def claimed?
     user.present?
   end

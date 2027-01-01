@@ -107,6 +107,82 @@ describe("GameOverlayController role hiding", () => {
   })
 })
 
+describe("GameOverlayController player photo", () => {
+  const DEFAULT_PHOTO = "/img/nophoto.jpg"
+  let application
+  let controller
+  let loads
+
+  const photo = (seat) => document.querySelector(`[data-game-overlay-target="photo"][data-seat="${seat}"]`)
+  const shown = (seat) => [photo(seat).getAttribute("src"), photo(seat).alt]
+  const seatPlayer = (seat, value, extra = {}) =>
+    controller.handleUpdate({ scope: "participation", seat, field: "player_name", value, ...extra })
+
+  beforeEach(async () => {
+    document.body.innerHTML = `
+      <div id="game-overlay" data-controller="game-overlay" data-game-overlay-default-photo-value="${DEFAULT_PHOTO}">
+        <img src="/photos/alice.jpg" alt="Алиса" data-game-overlay-target="photo" data-seat="1">
+        <img src="/photos/boris.jpg" alt="Борис" data-game-overlay-target="photo" data-seat="2">
+        <div class="status" data-game-overlay-target="status" data-seat="1"><svg></svg></div>
+      </div>
+    `
+    application = Application.start()
+    application.register("game-overlay", GameOverlayController)
+    await Promise.resolve()
+    controller = application.getControllerForElementAndIdentifier(document.getElementById("game-overlay"), "game-overlay")
+    loads = vi.spyOn(HTMLImageElement.prototype, "src", "set")
+  })
+
+  afterEach(() => {
+    loads.mockRestore()
+    teardown(application)
+  })
+
+  it("shows the photo of the seat's new player", () => {
+    seatPlayer(1, " Вера ", { photo: "/photos/vera.jpg" })
+
+    expect(shown(1)).toEqual(["/photos/vera.jpg", "Вера"])
+  })
+
+  it("leaves the other seats alone", () => {
+    seatPlayer(1, "Вера", { photo: "/photos/vera.jpg" })
+
+    expect(shown(2)).toEqual(["/photos/boris.jpg", "Борис"])
+  })
+
+  it("shows the default photo of a player without one", () => {
+    seatPlayer(1, "Вера")
+
+    expect(shown(1)).toEqual([DEFAULT_PHOTO, "Вера"])
+  })
+
+  it("shows the default photo on an emptied seat", () => {
+    seatPlayer(1, "")
+
+    expect(shown(1)).toEqual([DEFAULT_PHOTO, ""])
+  })
+
+  it("clears the rest of the tile only on an emptied seat", () => {
+    const icons = () => document.querySelectorAll(".status svg").length
+    seatPlayer(1, "Вера")
+    const seated = icons()
+    seatPlayer(1, "")
+
+    expect([seated, icons()]).toEqual([1, 0])
+  })
+
+  // Setting the same address again would load the picture anew.
+  it("does not load the photo again when only the name changes", () => {
+    seatPlayer(1, "Алиса Новая", { photo: "/photos/alice.jpg" })
+
+    expect([shown(1), loads.mock.calls.length]).toEqual([["/photos/alice.jpg", "Алиса Новая"], 0])
+  })
+
+  it("ignores a seat with no photo", () => {
+    expect(() => seatPlayer(9, "Вера", { photo: "/photos/vera.jpg" })).not.toThrow()
+  })
+})
+
 describe("GameOverlayController name fitting", () => {
   let application
   let controller

@@ -39,9 +39,9 @@ class BroadcastOverlayParticipationService
   def broadcast_seat(game, seat)
     participation = game.game_participations.find_by(seat:)
     if participation
-      shown_fields(game).each { |field| broadcast_field(game, seat, field, value_of(participation, field)) }
+      shown_fields(game).each { |field| broadcast(game, seat, payload_of(participation, field)) }
     else
-      broadcast_field(game, seat, "player_name", "")
+      broadcast(game, seat, { field: "player_name", value: "" })
     end
     broadcast_night_block(game, seat) if shown_fields(game).include?("role_code")
   end
@@ -51,12 +51,12 @@ class BroadcastOverlayParticipationService
     game.roles_public? ? @fields : @fields - [ "role_code" ]
   end
 
-  def value_of(participation, field)
-    field == "player_name" ? participation.player.name : participation.public_send(field)
+  def payload_of(participation, field)
+    field == "player_name" ? OverlayPlayer.payload(participation.player) : { field:, value: participation.public_send(field) }
   end
 
-  def broadcast_field(game, seat, field, value)
-    GameProtocolChannel.broadcast_to(game, { scope: "participation", seat:, field:, value: })
+  def broadcast(game, seat, payload)
+    GameProtocolChannel.broadcast_to(game, { scope: "participation", seat:, **payload })
   end
 
   # Shots and checks carry the team of the seat they name, which comes from its role.

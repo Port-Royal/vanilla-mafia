@@ -108,7 +108,7 @@ class Judge::ProtocolsController < ApplicationController
     payload = { scope: params[:scope], field: params[:field], value: params[:value] }
     payload[:seat] = params[:seat].to_i if params[:seat].present?
     @game.with_stored_state do |stored|
-      GameProtocolChannel.broadcast_to(@game, payload.merge(competition_payload)) if publicly_broadcastable?(stored)
+      GameProtocolChannel.broadcast_to(@game, payload.merge(competition_payload, player_payload(stored))) if publicly_broadcastable?(stored)
     end
   end
 
@@ -117,6 +117,14 @@ class Judge::ProtocolsController < ApplicationController
     return {} unless params[:field].in?(%w[competition_id stage_id])
 
     { field: "competition", value: @game.competition.name }
+  end
+
+  # The player stored on the seat goes out with the photo; an empty name clears the tile.
+  def player_payload(stored)
+    return {} unless params[:field] == "player_name"
+
+    participation = stored.game_participations.find_by(seat: params[:seat])
+    participation ? OverlayPlayer.payload(participation.player) : { value: "" }
   end
 
   # GameProtocolChannel admits anyone while the game runs, so only the fields the overlay shows go out: judge notes,
