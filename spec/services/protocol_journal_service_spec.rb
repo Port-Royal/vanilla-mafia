@@ -58,6 +58,14 @@ RSpec.describe ProtocolJournalService do
       end
     end
 
+    context "when an event finishes the game" do
+      it "tells the judges that the journal changed and the game is finished" do
+        service.write([ note, note.merge(client_id: "c2", kind: "game_finished", metadata: { result: "draw" }) ])
+
+        expect(judges.last).to eq({ scope: "journal", finished: true })
+      end
+    end
+
     context "when another writer leads" do
       before { create(:game_writer, :api, game:, user: other_token.user, api_token: other_token) }
 
@@ -320,7 +328,7 @@ RSpec.describe ProtocolJournalService do
         judges.clear
         service.delete_action("a1")
 
-        expect(judges).to eq([ { scope: "journal" } ])
+        expect(judges).to eq([ { scope: "journal", finished: false } ])
       end
 
       it "does not write the deleted events back on a late duplicate" do

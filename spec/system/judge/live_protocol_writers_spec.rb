@@ -46,6 +46,22 @@ RSpec.describe "Live protocol: one writer per game" do
     api(:post, "/api/v1/games/#{game.slug}/writer", { take_over: })
   end
 
+  shared_context "with the protocol form in another window" do
+    let(:pick_result) { ->(result) { within_window(form_window) { find("input[name='game[result]'][value='#{result}']").click } } }
+    let(:form_window) { open_new_window }
+
+    before do
+      expect_controller_connected("#live-protocol[data-live-protocol-subscribed]")
+      within_window(form_window) do
+        visit edit_judge_protocol_path(game)
+        expect_controller_connected("[data-protocol-autosave-connected]")
+        click_button I18n.t("game_protocols.autosave.toggle_off")
+      end
+    end
+
+    after { form_window.close }
+  end
+
   before do
     sign_in admin
     visit live_judge_protocol_path(game)
@@ -99,6 +115,30 @@ RSpec.describe "Live protocol: one writer per game" do
       expect(page).to have_css(".lp-chip", text: "5")
       expect(page).to have_css(".lp-status", exact_text: saved_text, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
       expect(journal_kinds.call).to eq(%w[deal roles note nominate])
+    end
+  end
+
+  context "when the web leads and the game is finished on the protocol form" do
+    before do
+      expect_controller_connected("#live-protocol[data-live-protocol-subscribed] #lp-work")
+      start_game.call
+    end
+
+    include_context "with the protocol form in another window"
+
+    it "stops writing once the form finishes the game and writes again once it is set back in progress" do
+      pick_result.call("draw")
+      expect(page).to have_css(".lp-writer[role='status']", exact_text: texts[:take_over_finished], wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+      expect(page).to have_no_css("#lp-work")
+
+      pick_result.call("in_progress")
+      expect(page).to have_css("#lp-work", wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+      expect(page).to have_no_css(".lp-writer")
+
+      press_keys("n", "5")
+      expect(page).to have_css(".lp-chip", text: "5")
+      expect(page).to have_css(".lp-status", exact_text: saved_text, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+      expect(journal_kinds.call).to eq(%w[deal roles nominate])
     end
   end
 
@@ -230,19 +270,7 @@ RSpec.describe "Live protocol: one writer per game" do
     end
 
     context "with the protocol form open in another window" do
-      let(:pick_result) { ->(result) { within_window(form_window) { find("input[name='game[result]'][value='#{result}']").click } } }
-      let(:form_window) { open_new_window }
-
-      before do
-        expect_controller_connected("#live-protocol[data-live-protocol-subscribed]")
-        within_window(form_window) do
-          visit edit_judge_protocol_path(game)
-          expect_controller_connected("[data-protocol-autosave-connected]")
-          click_button I18n.t("game_protocols.autosave.toggle_off")
-        end
-      end
-
-      after { form_window.close }
+      include_context "with the protocol form in another window"
 
       it "follows the form finishing the game and setting it back in progress" do
         pick_result.call("draw")
