@@ -171,9 +171,10 @@ class Game < ApplicationRecord
 
   # Yields the game as it is stored now, leaving this record alone. No other request can save the game until the block
   # ends, so the yielded values stay current for the whole block. SQLite ignores the row lock, as the transaction locks
-  # the database; what `lock` does there is skip the request's query cache.
+  # the database. The block runs without the request's query cache, which another connection's writes do not clear, so the
+  # records read through the yielded game are current too.
   def with_stored_state
-    Game.transaction { yield Game.lock.find(id) }
+    Game.transaction { Game.uncached { yield Game.lock.find(id) } }
   end
 
   def full_name

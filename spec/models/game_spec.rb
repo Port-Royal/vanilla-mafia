@@ -780,6 +780,21 @@ RSpec.describe Game, type: :model do
       expect(seen).to eq([ "Судья" ])
     end
 
+    context 'with a seat another connection changes' do
+      let!(:participation) { create(:game_participation, game:, seat: 1, role_code: nil) }
+      let(:write_elsewhere) do
+        lambda do
+          described_class.find(game.id).game_participations.to_a
+          described_class.connection.raw_connection.execute("UPDATE game_participations SET notes = 'Пометка' WHERE id = #{participation.id}")
+        end
+      end
+
+      it 'reads the records of the yielded game as stored, not as cached' do
+        in_request.call { game.with_stored_state { |stored| seen.concat(stored.game_participations.map(&:notes)) } }
+        expect(seen).to eq([ "Пометка" ])
+      end
+    end
+
     it 'remembers the replaced row as stored, not as cached' do
       in_request.call { game.update!(hide_roles: false) }
       expect(game.replaced_state.judge).to eq("Судья")

@@ -2,6 +2,7 @@ import { Controller } from "@hotwired/stimulus"
 import { createConsumer } from "@rails/actioncable"
 import { ObsSceneSwitcher, rememberedPhase, sceneMapping } from "overlay/obs_scenes"
 import { freshHostPhase, hostStateView } from "overlay/host_state"
+import { catchUp } from "overlay/catch_up"
 
 // Mirrors Game::TEAMS.
 const TEAMS = { don: "black", mafia: "black", sheriff: "red", peace: "red" }
@@ -17,6 +18,7 @@ const HOST_STATE_TICK_MS = 250
 export default class extends Controller {
   static values = {
     gameId: Number,
+    version: String,
     roleBadges: Object,
     defaultPhoto: String,
     seatRoles: Object,
@@ -42,6 +44,7 @@ export default class extends Controller {
     if (document.fonts) document.fonts.ready.then(() => this.fitNames())
     this.startSceneSwitching()
     this.connectedOnce = false
+    this.hostStateHeard = false
     this.subscription = createConsumer().subscriptions.create(
       { channel: "GameProtocolChannel", game_id: this.gameIdValue },
       {
@@ -55,9 +58,22 @@ export default class extends Controller {
 
   // Like the table overlay: an update may have been missed while the connection was down, the
   // phase included, so the page reloads on reconnect. The remembered phase keeps the scene.
+  // The first time, it asks for the current version: an update may have been missed since the page was drawn.
   connected() {
     if (this.connectedOnce) this.reload()
+    else this.subscription.perform("report_version")
     this.connectedOnce = true
+  }
+
+  // The answer to report_version. A page that is behind gets the host state with the reload. One that is not takes it
+  // from the answer, unless it has heard one live: the answer may be older.
+  receiveVersion({ version, host_state: hostState }) {
+    if (version === this.versionValue && hostState && !this.hostStateHeard) this.receiveHostState(hostState, hostState.age_ms || 0)
+    this.catchUpWith(version)
+  }
+
+  catchUpWith(version) {
+    catchUp({ key: `game:${this.gameIdValue}`, drawn: this.versionValue, current: version, reload: () => this.reload() })
   }
 
   reload() {
@@ -84,6 +100,7 @@ export default class extends Controller {
       this.shots = data.shots
       this.renderNight()
     } else if (data.scope === "checks") {
+      if (this.rolesHidden()) return
       this.checks = data.checks
       this.renderNight()
     } else if (data.scope === "fouls") {
@@ -92,7 +109,13 @@ export default class extends Controller {
       this.phase = data.phase
       this.renderHostState()
     } else if (data.scope === "host_state") {
+      this.hostStateHeard = true
       this.receiveHostState(data, 0)
+    } else if (data.scope === "version") {
+      this.receiveVersion(data)
+    } else if (data.scope === "finished" && this.phase !== "finished") {
+      // The subscription was refused, and the page still shows the game going on.
+      this.catchUpWith(null)
     }
   }
 
@@ -197,6 +220,7 @@ export default class extends Controller {
     if (data.field === "player_name") {
       this.updatePlayerName(seat, value)
     } else if (data.field === "role_code") {
+      if (this.rolesHidden()) return
       this.updateRoleBadge(seat, value)
       this.updateSeatRole(seat, value)
     } else if (data.field === "status") {
@@ -273,11 +297,16 @@ export default class extends Controller {
     if (slot) slot.replaceChildren(...(iconTemplate ? [iconTemplate.content.cloneNode(true)] : []))
   }
 
+  // A role or a check sent just before the judge hid the roles may arrive after that.
+  rolesHidden() {
+    return this.element.classList.contains("overlay-canvas--hide-roles")
+  }
+
   // Roles already delivered must not stay readable in the page once they are hidden.
   forgetRoles() {
     this.checks = []
-    this.renderNight()
     this.seatRoles = {}
+    this.renderNight()
     this.renderNominees()
     this.roleBadgeTargets.forEach((badge) => {
       badge.textContent = ""
@@ -291,6 +320,7 @@ export default class extends Controller {
   // Cells naming this seat change colour with its player's role.
   updateSeatRole(seat, roleCode) {
     this.seatRoles[seat] = roleCode
+    this.renderNight()
     this.renderNominees()
     this.bestMoveTargets.forEach((strip) => {
       strip.querySelectorAll(`[data-named-seat="${seat}"]`).forEach((cell) => this.colourBestMoveCell(cell))
@@ -341,7 +371,8 @@ export default class extends Controller {
     })
   }
 
-  // Mirrors GamesHelper#overlay_night_rows: one cell per night so the rows line up.
+  // Mirrors GamesHelper#overlay_night_rows: one cell per night so the rows line up. The team colours come from the roles
+  // the page knows, not from the team sent with a shot or a check, so they follow every role change and go with the roles.
   renderNight() {
     if (!this.hasNightTarget) return
     const nights = Math.max(0, ...[...this.shots, ...this.checks].map((entry) => entry.night))
@@ -369,14 +400,14 @@ export default class extends Controller {
 
   shotCell(shot) {
     if (!shot.target_seat) return { text: "×", colour: "empty" }
-    return { text: String(shot.target_seat), colour: shot.team || "neutral" }
+    return { text: String(shot.target_seat), colour: this.seatColour(shot.target_seat) }
   }
 
   checkCell(check) {
     if (!check.target_seat) return { text: "×", colour: "empty" }
     const text = String(check.target_seat)
     if (check.kind === "sheriff") return { text, colour: check.result }
-    return check.result === "sheriff" ? { text, colour: "red", mark: "sheriff" } : { text, colour: check.team || "neutral" }
+    return check.result === "sheriff" ? { text, colour: "red", mark: "sheriff" } : { text, colour: this.seatColour(check.target_seat) }
   }
 
   fillNightRow(target, cells) {

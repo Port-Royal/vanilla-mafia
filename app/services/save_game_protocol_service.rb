@@ -1,5 +1,6 @@
 class SaveGameProtocolService
-  Result = Data.define(:success, :game, :errors)
+  # `participations`: those written or removed, one per seat, for the overlay to hear of.
+  Result = Data.define(:success, :game, :errors, :participations)
   SeatLocked = Class.new(StandardError)
   StageNotSaved = Class.new(StandardError)
   FirstShootTaken = Class.new(StandardError)
@@ -18,14 +19,14 @@ class SaveGameProtocolService
     ActiveRecord::Base.transaction do
       @game.assign_attributes(game_attributes)
       @game.save!
-      save_participations!
-      Result.new(success: true, game: @game, errors: [])
+      participations = save_participations!
+      Result.new(success: true, game: @game, errors: [], participations:)
     end
   rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique, SeatLocked, StageNotSaved, FirstShootTaken => e
-    Result.new(success: false, game: @game, errors: [ e.message ])
+    Result.new(success: false, game: @game, errors: [ e.message ], participations: [])
   # A row the protocol refers to, such as a role, was removed after the validations ran.
   rescue ActiveRecord::InvalidForeignKey
-    Result.new(success: false, game: @game, errors: [ I18n.t("game_protocols.stale_data") ])
+    Result.new(success: false, game: @game, errors: [ I18n.t("game_protocols.stale_data") ], participations: [])
   end
 
   private
@@ -64,8 +65,9 @@ class SaveGameProtocolService
   def save_participations!
     keep_seats_of_journal!
     keep_one_first_shoot!
-    assign_seats_to_legacy_participations!
+    newly_seated = assign_seats_to_legacy_participations!
 
+    saved = []
     @participations_params.each do |seat, attrs|
       player_name = attrs[:player_name].to_s.strip
       next if player_name.blank?
@@ -75,9 +77,12 @@ class SaveGameProtocolService
       participation.player = player
       participation.assign_attributes(participation_attributes(attrs))
       participation.save!
+      saved << participation
     end
 
-    remove_cleared_seats!
+    # A participation seated above is loaded again as the form saves or clears its seat. The record that took the seat
+    # stands for both writes: it alone knows that the seat changed hands.
+    (saved + remove_cleared_seats!).index_by(&:seat).merge(newly_seated.index_by(&:seat)).values
   end
 
   # Only the posted fields are written. The form of a game kept live posts the seat and the player alone, so the
@@ -118,9 +123,9 @@ class SaveGameProtocolService
   def assign_seats_to_legacy_participations!
     taken = @game.game_participations.where.not(seat: nil).pluck(:seat)
     free = (1..10).to_a - taken
-    @game.game_participations.where(seat: nil).order(:id).zip(free) do |participation, seat|
-      participation.update!(seat: seat)
-    end
+    seatless = @game.game_participations.where(seat: nil).order(:id).first(free.size)
+    seatless.zip(free) { |participation, seat| participation.update!(seat: seat) }
+    seatless
   end
 
   def remove_cleared_seats!

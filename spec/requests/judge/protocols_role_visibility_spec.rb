@@ -109,15 +109,113 @@ RSpec.describe "Judge::Protocols role visibility broadcasts" do
     end
 
     context "when the form saves" do
-      before do
-        patch judge_protocol_path(game), params: {
-          game: { game_number: game.game_number, competition_id: game.competition_id },
-          participations: { "3" => { player_name: participation.player.name, role_code: "don" } }
-        }
+      let(:save_form) do
+        lambda do |participations, game_attrs = {}|
+          patch judge_protocol_path(game), params: {
+            game: { game_number: game.game_number, competition_id: game.competition_id }.merge(game_attrs), participations:
+          }
+        end
+      end
+      let(:seat_params) { { player_name: participation.player.name, role_code: "peace" } }
+
+      context "with a changed role" do
+        before { save_form.call({ "3" => seat_params.merge(role_code: "don") }) }
+
+        it "sends it once" do
+          expect(sent).to eq([ role_message ])
+        end
       end
 
-      it "sends nothing" do
-        expect(sent).to be_empty
+      context "with a changed role of a player shot at night" do
+        before do
+          create(:game_protocol_event, game:, kind: "shot", phase: "night", day_number: 0, target_seats: [ 3 ])
+          save_form.call({ "3" => seat_params.merge(role_code: "don") })
+        end
+
+        it "sends the role, then the shot with the new team" do
+          expect(sent).to eq([ role_message, { scope: "shots", shots: [ { night: 1, target_seat: 3, team: "black" } ] } ])
+        end
+      end
+
+      context "with the seats as they are" do
+        before { save_form.call({ "3" => seat_params }) }
+
+        it "sends nothing" do
+          expect(sent).to be_empty
+        end
+      end
+
+      context "with another player and role on the seat" do
+        before { save_form.call({ "3" => { player_name: "Новичок", role_code: "don" } }) }
+
+        it "sends the name with the role" do
+          expect(sent).to eq([ { scope: "participation", seat: 3, field: "player_name", value: "Новичок" }, role_message ])
+        end
+      end
+
+      context "with a player on a free seat" do
+        before { save_form.call({ "3" => seat_params, "4" => { player_name: "Новичок", role_code: "don" } }) }
+
+        it "sends the whole seat" do
+          expect(sent).to eq([
+            { scope: "participation", seat: 4, field: "player_name", value: "Новичок" },
+            { scope: "participation", seat: 4, field: "role_code", value: "don" },
+            { scope: "participation", seat: 4, field: "status", value: "alive" },
+            { scope: "participation", seat: 4, field: "best_move_seats", value: nil }
+          ])
+        end
+      end
+
+      # The form shows a participation saved without a seat on the first free one, and saving writes that seat.
+      context "with a player who had no seat" do
+        let(:seat_message) { ->(seat, field, value) { { scope: "participation", seat:, field:, value: } } }
+
+        before { create(:game_participation, game:, seat: nil, role_code: "don", player: create(:player, name: "Без места")) }
+
+        it "sends the whole seat once" do
+          save_form.call({ "1" => { player_name: "Без места", role_code: "don" }, "3" => seat_params })
+          expect(sent).to eq([
+            seat_message.call(1, "player_name", "Без места"), seat_message.call(1, "role_code", "don"),
+            seat_message.call(1, "status", "alive"), seat_message.call(1, "best_move_seats", nil)
+          ])
+        end
+
+        it "sends the seat once with the values the same save changed, in the order of the form" do
+          save_form.call({ "1" => { player_name: "Новичок", role_code: "peace" }, "3" => seat_params.merge(role_code: "don") })
+          expect(sent).to eq([
+            seat_message.call(1, "player_name", "Новичок"), seat_message.call(1, "role_code", "peace"),
+            seat_message.call(1, "status", "alive"), seat_message.call(1, "best_move_seats", nil), role_message
+          ])
+        end
+
+        it "empties the seat once when the form clears it" do
+          save_form.call({ "1" => { player_name: "" }, "3" => seat_params })
+          expect(sent).to eq([ seat_message.call(1, "player_name", "") ])
+        end
+      end
+
+      context "with the seat cleared" do
+        before { save_form.call({ "3" => { player_name: "", role_code: "peace" } }) }
+
+        it "empties the seat" do
+          expect(sent).to eq([ { scope: "participation", seat: 3, field: "player_name", value: "" } ])
+        end
+      end
+
+      context "with a changed role and hiding switched on" do
+        before { save_form.call({ "3" => seat_params.merge(role_code: "don") }, { hide_roles: "1" }) }
+
+        it "hides the roles and sends none" do
+          expect(sent).to eq([ { scope: "game", field: "hide_roles", value: "1" }, { scope: "checks", checks: [] } ])
+        end
+      end
+
+      context "with a changed role and a refused game number" do
+        before { save_form.call({ "3" => seat_params.merge(role_code: "don") }, { game_number: "" }) }
+
+        it "sends nothing" do
+          expect(sent).to be_empty
+        end
       end
     end
 
