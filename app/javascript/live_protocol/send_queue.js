@@ -66,8 +66,8 @@ export class SendQueue {
   }
 
   // The game is finished already, so its finish has nothing left to do: sent after the result is reset, it would
-  // finish the game again. Nor has the deletion of one, which the server never grants. The rest stays, the very
-  // same items: one on its way is known by its identity.
+  // finish the game again. Nor has the deletion of one: the server refuses it until a reset, and then the old finish
+  // does not count anyway. The rest stays, the very same items: one on its way is known by its identity.
   dropFinish() {
     this.items = this.items
       .map((item) => (item.type === "post" && item.events.some(isFinish) ? { ...item, events: item.events.filter((event) => !isFinish(event)) } : item))

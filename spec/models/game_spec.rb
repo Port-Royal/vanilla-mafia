@@ -280,6 +280,52 @@ RSpec.describe Game, type: :model do
         expect(finished_game.overlay_phase).to eq("finished")
       end
     end
+
+    context "with the result reset after a finish" do
+      let_it_be(:reopened_game) { create(:game) }
+
+      before do
+        create(:game_protocol_event, game: reopened_game, position: 1, kind: "vote_skipped")
+        create(:game_protocol_event, game: reopened_game, position: 2, kind: "game_finished", phase: "night", metadata: { "result" => "draw" })
+      end
+
+      it "is where the game stopped" do
+        expect(reopened_game.overlay_phase).to eq("night")
+      end
+    end
+  end
+
+  describe "#readable_journal" do
+    let_it_be(:journal_game, reload: true) { create(:game) }
+    let_it_be(:finish) { create(:game_protocol_event, game: journal_game, position: 2, kind: "game_finished", metadata: { "result" => "draw" }) }
+    let_it_be(:note) { create(:game_protocol_event, game: journal_game, position: 1) }
+    let_it_be(:other_game_event) { create(:game_protocol_event) }
+
+    context "with a finished game" do
+      before { journal_game.update!(result: "draw") }
+
+      it "is the whole journal in order" do
+        expect(journal_game.readable_journal).to eq([ note, finish ])
+      end
+    end
+
+    context "with the result reset" do
+      it "leaves the old finish out" do
+        expect(journal_game.readable_journal).to eq([ note ])
+      end
+    end
+
+    context "with the result set again" do
+      before do
+        journal_game.update!(result: "draw")
+        journal_game.update!(result: "in_progress")
+        journal_game.update!(result: "peace_victory")
+      end
+
+      it "has the finish again" do
+        expect(journal_game.readable_journal).to eq([ note, finish ])
+      end
+    end
   end
 
   describe '#live_protocol_players' do
