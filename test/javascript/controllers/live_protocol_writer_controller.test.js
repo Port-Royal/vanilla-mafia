@@ -1283,6 +1283,212 @@ describe("LiveProtocolController and the writer of the game", () => {
     })
   })
 
+  describe("when another writer took the game while this page's channel was down", () => {
+    const released = { ...mafhost, released_at: "2026-12-02T16:00:00.000Z" }
+    const lost = () => document.querySelector(".lp-writer--lost") !== null
+    const settle = async () => {
+      await flushPromises()
+      await tick()
+    }
+    const body = (writer, answer = {}) => new Response(JSON.stringify({ players, events: deal, writer, finished: false, ...answer }), { status: 200 })
+    // Every read of the journal and every other request waits for its answer, in the order they were made.
+    const hold = () => {
+      const held = { reads: [], writes: [] }
+      respond = (url) => {
+        const answer = deferred()
+        held[url === "/journal" ? "reads" : "writes"].push(answer)
+        return answer.promise
+      }
+      return held
+    }
+    const resubscribe = async (writer) => {
+      respond = (url) => (url === "/journal" ? Promise.resolve(body(writer)) : new Promise(() => {}))
+      cable.callbacks.connected()
+      await settle()
+    }
+
+    describe("and still leads it", () => {
+      beforeEach(async () => {
+        await mount({ writer: me })
+        press("KeyS")
+        controller.hint = "old hint"
+        vi.spyOn(controller, "render")
+        await resubscribe(mafhost)
+      })
+
+      it("says so at once and shows the server's journal", () => {
+        expect([lost(), work(), controller.events, controller.ui.pending, document.querySelector(".lp-flash")]).toEqual([true, null, deal, null, null])
+      })
+
+      it("has dropped nothing", () => {
+        expect(document.querySelector(".lp-writer-hint")).toBeNull()
+      })
+
+      it("reads the journal and draws the page once", () => {
+        expect([sent("/journal").length, controller.render.mock.calls.length]).toEqual([1, 1])
+      })
+    })
+
+    describe("with unsent actions", () => {
+      beforeEach(async () => {
+        await mount({ writer: me })
+        suspect(2)
+        suspect(3)
+        await resubscribe(mafhost)
+      })
+
+      it("drops them and says so", () => {
+        expect([lost(), controller.lost.dropped, queued(), controller.events]).toEqual([true, 2, [], deal])
+      })
+    })
+
+    describe("with an unsent finish behind an action the server already has", () => {
+      beforeEach(async () => {
+        window.location.hash = ""
+        await mount({ writer: me })
+        controller.element.dataset.liveProtocolAfterFinishUrlValue = "#form"
+        const held = hold()
+        suspect(2)
+        press("KeyD", { shiftKey: true })
+        cable.callbacks.connected()
+        held.reads[0].resolve(body(mafhost))
+        await settle()
+        held.writes[0].resolve(new Response("{}", { status: 200 }))
+        await settle()
+      })
+
+      afterEach(() => { window.location.hash = "" })
+
+      it("does not open the protocol form once that action is answered", () => {
+        expect([lost(), controller.lost.dropped, window.location.hash]).toEqual([true, 2, ""])
+      })
+    })
+
+    describe("and released it since", () => {
+      beforeEach(() => mount({ writer: me }))
+
+      it("says so too: the server would refuse the next write", async () => {
+        await resubscribe(released)
+
+        expect([lost(), work()]).toEqual([true, null])
+      })
+
+      it("drops the unsent actions, which claim nothing", async () => {
+        suspect(2)
+        await resubscribe(released)
+
+        expect([lost(), controller.lost.dropped, queued()]).toEqual([true, 1, []])
+      })
+    })
+
+    describe("and the game is finished since", () => {
+      beforeEach(async () => {
+        await mount({ writer: me })
+        suspect(2)
+        respond = (url) => (url === "/journal" ? Promise.resolve(body(null, { finished: true })) : new Promise(() => {}))
+        cable.callbacks.connected()
+        await settle()
+      })
+
+      it("says the game is finished and keeps the unsent action for the server's answer", () => {
+        expect([lost(), banner().textContent.trim(), queued().length]).toEqual([false, "writer.take_over_finished", 1])
+      })
+    })
+
+    describe("on a game the page has yet to claim", () => {
+      beforeEach(() => mount({ writer: released }))
+
+      it("keeps writing while nobody leads", async () => {
+        await resubscribe(released)
+
+        expect([banner(), work() !== null]).toEqual([null, true])
+      })
+
+      it("loses it once another writer leads", async () => {
+        await resubscribe(mafhost)
+
+        expect(lost()).toBe(true)
+      })
+
+      it("keeps writing while nobody leads and its claim is refused for another reason", async () => {
+        respond = () => json(422)
+        suspect(2)
+        await settle()
+        await resubscribe(released)
+
+        expect([banner(), queued().map((item) => item.type)]).toEqual([null, ["claim", "post"]])
+      })
+    })
+
+    describe("with the page's own claim overtaking the journal's answer", () => {
+      let held
+
+      beforeEach(async () => {
+        await mount({ writer: released })
+        held = hold()
+        cable.callbacks.connected()
+        suspect(2)
+      })
+
+      it("keeps the game when the claim is answered first", async () => {
+        held.writes[0].resolve(new Response("{}", { status: 200 }))
+        await settle()
+        held.reads[0].resolve(body(mafhost))
+        await settle()
+        held.reads[1].resolve(body(me))
+        await settle()
+
+        expect([banner(), queued().length, held.reads.length]).toEqual([null, 1, 2])
+      })
+
+      it("keeps the game when the channel tells of the claim first", async () => {
+        cable.callbacks.received({ scope: "writer", writer: me })
+        held.writes[0].resolve(new Response("{}", { status: 200 }))
+        held.reads[0].resolve(body(mafhost))
+        await settle()
+
+        expect([banner(), held.reads.length]).toEqual([null, 3])
+      })
+
+      it("waits for the answer to the claim when the journal comes first, and reads it again", async () => {
+        held.reads[0].resolve(body(mafhost))
+        await settle()
+        const before = [banner(), queued().length]
+        held.writes[0].resolve(new Response("{}", { status: 200 }))
+        await settle()
+        held.reads[1].resolve(body(mafhost))
+        await settle()
+
+        expect([before, lost()]).toEqual([[null, 2], true])
+      })
+
+      it("loses the game when the claim is refused", async () => {
+        held.reads[0].resolve(body(mafhost))
+        await settle()
+        held.writes[0].resolve(new Response(JSON.stringify({ writer: mafhost }), { status: 409 }))
+        await settle()
+
+        expect([lost(), controller.lost.dropped]).toEqual([true, 1])
+      })
+    })
+
+    describe("and the channel tells of its release before the journal's answer", () => {
+      let held
+
+      beforeEach(async () => {
+        await mount({ writer: me })
+        held = hold()
+        cable.callbacks.connected()
+        cable.callbacks.received({ scope: "writer", writer: released })
+        await settle()
+      })
+
+      it("reads the journal again", () => {
+        expect(held.reads).toHaveLength(2)
+      })
+    })
+  })
+
   describe("when the channel tells this page its own claim", () => {
     beforeEach(async () => {
       await mount({ writer: me })

@@ -87,6 +87,19 @@ RSpec.describe "Live protocol: one writer per game" do
       expect(page).to have_no_css("#lp-work")
     end
 
+    it "switches to view only on reconnecting when MafHost took over while the channel was down" do
+      page.execute_script("#{controller_js}.subscription.consumer.disconnect()")
+      expect(page).to have_css("#live-protocol:not([data-live-protocol-subscribed])")
+      expect(mafhost_claims(take_over: true).first).to eq(200)
+      expect(mafhost_writes(note.call(1)).first).to eq(200)
+      expect(page).to have_css("#lp-work")
+
+      page.execute_script("#{controller_js}.subscription.consumer.connect()")
+      expect(page).to have_css(".lp-writer--lost[role='alert']", text: /Игру забрал MafHost «Pixel 8» в \d{1,2}:\d{2}/, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+      expect(page).to have_css(".lp-log", text: "Заметка 1")
+      expect(page).to have_no_css("#lp-work")
+    end
+
     it "drops the web's next action on the 409, alerts, and gives the game back on take over" do
       page.execute_script("#{controller_js}.subscription.unsubscribe()")
       expect(mafhost_claims(take_over: true).first).to eq(200)

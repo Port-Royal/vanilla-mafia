@@ -165,8 +165,8 @@ export default class extends Controller {
   async request(url, method, body = {}) {
     const response = await this.fetchJson(url, method, { ...body, writer_id: this.writerId })
     if (response.ok) {
-      // The journal being read after a refusal may be older than this write.
-      if (this.refused) this.refresh()
+      // The journal being read may be older than this write, which may have claimed the game.
+      if (this.refused || this.latestRefresh?.pending) this.refresh()
       return
     }
     if (response.status >= 500) throw new Error(`Server error: ${response.status}`)
@@ -209,6 +209,8 @@ export default class extends Controller {
       return
     }
     if (readOnlyFor(writer, this.self)) this.lose(writer)
+    // The journal being read may be older than this news.
+    else if (this.latestRefresh?.pending) this.refresh()
   }
 
   // Another writer took the game: the page says so at once and then shows the server's journal. The
@@ -221,21 +223,36 @@ export default class extends Controller {
   }
 
   // Unsent actions were never part of the journal and the new writer has moved on from the server's
-  // one, so they go. A page that only shows has nothing unsent from here on.
+  // one, so they go, a finish too: it must not open the form. A page that only shows has nothing unsent from here on.
   drop(writer) {
     this.lost = { writer, dropped: droppedActions(this.queue.items) }
     this.queue.discard()
+    this.finishing = false
     this.writer = writer
     this.readOnly = true
     this.ui = emptyUi()
     this.hint = ""
   }
 
+  get claiming() {
+    return this.queue.current?.type === "claim"
+  }
+
+  // Another writer took the game from this page and the channel's news of it was missed. One that released the game
+  // since took it too, as the server refuses the next write, unless the page is to claim the game before that write.
+  // The answer to a claim on its way tells more than a journal that may be older.
+  takenBy(writer) {
+    if (this.readOnly || this.claiming) return false
+    const claims = this.claimFirst || this.queue.items.some((item) => item.type === "claim")
+    return readOnlyFor(writer, this.self) || (claimNeeded(writer, this.self) && !claims)
+  }
+
   // The journal as the server has it. A page that lost the game stays read-only until it takes it back, and a page
   // that only shows a game stays so once the game is finished: nobody leads it then, but the server refuses writes.
   // Only the latest read counts: an older answer arriving late would show an older journal. Says whether the
   // journal that counts was read: a read overtaken by a newer one answers with that one. The journal of a page that
-  // writes is ahead of the server's, so it takes the answer only when the game was finished elsewhere or refused a write.
+  // writes is ahead of the server's, so it takes the answer only when the game was finished elsewhere, refused a write,
+  // or was taken by another writer.
   refresh() {
     const ticket = { pending: true }
     this.latestRefresh = ticket
@@ -246,8 +263,10 @@ export default class extends Controller {
   async readJournal(ticket) {
     const journal = await this.fetchJournal()
     if (ticket !== this.latestRefresh) return this.latestRefresh.read
-    ticket.pending = false
+    // A claim on its way may be newer than this answer: once it gets through, the journal is read again.
+    ticket.pending = this.claiming
     if (!journal) return false
+    if (this.takenBy(journal.writer)) this.drop(journal.writer)
     if (!this.readOnly) {
       if (journal.finished ? this.finishedHere : !this.refused) return true
       if (journal.finished) {
