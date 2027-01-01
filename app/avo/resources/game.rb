@@ -18,7 +18,10 @@ class Avo::Resources::Game < Avo::BaseResource
     field :name, as: :text
     field :result, as: :select, enum: ::Game.results
     field :judge, as: :text
-    field :game_participations, as: :has_many
+    # Attaching moves a participation here from its game; detaching deletes it.
+    field :game_participations, as: :has_many,
+      after_attach: -> { BroadcastOverlayParticipationService.call(participation: record) },
+      after_detach: -> { BroadcastOverlayParticipationService.call(participation: record) }
   end
 
   def actions

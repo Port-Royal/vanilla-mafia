@@ -111,6 +111,79 @@ RSpec.describe "Avo game broadcasts" do
     end
   end
 
+  context "when the admin edits the fields of the overlay's info block" do
+    let(:game) { create(:game, game_number: 2, games_total: nil, judge: "Старый судья") }
+
+    context "with every field changed" do
+      let(:stage) { create(:competition, name: "Финал серии") }
+
+      before { save_game.call(game_number: "3", games_total: "8", judge: "Новый судья", competition_id: stage.id) }
+
+      it "sends each in the format of the protocol form" do
+        expect(sent).to contain_exactly(
+          [ GameProtocolChannel, game, { scope: "game", field: "game_number", value: "3" } ],
+          [ GameProtocolChannel, game, { scope: "game", field: "games_total", value: "8" } ],
+          [ GameProtocolChannel, game, { scope: "game", field: "judge", value: "Новый судья" } ],
+          [ GameProtocolChannel, game, { scope: "game", field: "competition", value: "Финал серии" } ]
+        )
+      end
+    end
+
+    context "with one field changed and the others posted as they were" do
+      before { save_game.call(game_number: "2", games_total: "", judge: "Новый судья", competition_id: game.competition_id) }
+
+      it "sends the changed field only" do
+        expect(sent).to eq([ [ GameProtocolChannel, game, { scope: "game", field: "judge", value: "Новый судья" } ] ])
+      end
+    end
+
+    context "with the optional fields cleared" do
+      let(:game) { create(:game, game_number: 2, games_total: 8, judge: "Старый судья") }
+
+      before { save_game.call(games_total: "", judge: "") }
+
+      it "sends blanks" do
+        expect(sent).to contain_exactly(
+          [ GameProtocolChannel, game, { scope: "game", field: "games_total", value: "" } ],
+          [ GameProtocolChannel, game, { scope: "game", field: "judge", value: "" } ]
+        )
+      end
+    end
+
+    context "with a value the game refuses" do
+      before { save_game.call(judge: "Новый судья", games_total: "1") }
+
+      it "sends nothing" do
+        expect(sent).to be_empty
+      end
+    end
+
+    context "when a judge saves a newer value right after the admin's save" do
+      before do
+        allow(BroadcastGameStateService).to receive(:call) { Game.where(id: game.id).update_all(judge: "Судья с формы") }
+        save_game.call(judge: "Новый судья")
+      end
+
+      it "sends the stored value" do
+        expect(sent).to eq([ [ GameProtocolChannel, game, { scope: "game", field: "judge", value: "Судья с формы" } ] ])
+      end
+    end
+  end
+
+  context "when the admin attaches the game on another competition's page" do
+    let(:stage) { create(:competition, name: "Финал серии") }
+
+    before { post "/avo/resources/competitions/#{stage.slug}/games", params: { fields: { related_id: game.id } } }
+
+    it "moves the game" do
+      expect(game.reload.competition).to eq(stage)
+    end
+
+    it "sends the competition's name" do
+      expect(sent).to eq([ [ GameProtocolChannel, game, { scope: "game", field: "competition", value: "Финал серии" } ] ])
+    end
+  end
+
   # Avo saves only what the admin changed, so the judge's setting stays; the roles must not go out over it.
   context "when a judge hides the roles while the admin's save of another field is on its way" do
     before do

@@ -16,5 +16,6 @@ class Avo::GamesController < Avo::ResourcesController
       game: @record, was_in_progress: @game_before_update.in_progress?, roles_were_public: @game_before_update.roles_public?
     )
     super
+    BroadcastOverlayGameFieldsService.call(game: @record)
   end
 end

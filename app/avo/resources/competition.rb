@@ -25,7 +25,7 @@ class Avo::Resources::Competition < Avo::BaseResource
     field :ended_on, as: :date
     field :featured, as: :boolean
     field :children, as: :has_many
-    field :games, as: :has_many
+    field :games, as: :has_many, after_attach: -> { BroadcastOverlayGameFieldsService.call(game: record) }
     field :videos, as: :has_many
   end
 end
