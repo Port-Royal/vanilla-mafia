@@ -24,6 +24,7 @@ RSpec.describe "Live protocol focus mode" do
 
     context "when copying the overlay link" do
       before do
+        expect_controllers_connected
         page.execute_script(<<~JS)
           window.copiedText = null
           Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: (text) => { window.copiedText = text; return Promise.resolve() } } })

@@ -46,6 +46,7 @@ RSpec.describe "Paper protocol print page" do
 
   context "when the judge presses the print button" do
     before do
+      expect_controllers_connected
       page.execute_script("window.printed = 0; window.print = () => { window.printed += 1 }")
       click_button I18n.t("paper_protocols.show.print", locale: :ru)
     end
