@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_22_130000) do
+ActiveRecord::Schema[8.1].define(version: 2027_01_01_120000) do
   create_table "action_text_rich_texts", force: :cascade do |t|
     t.text "body"
     t.datetime "created_at", null: false
@@ -373,6 +373,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_130000) do
     t.integer "table_number"
     t.datetime "updated_at", null: false
     t.boolean "hide_host_state", default: false, null: false
+    t.integer "finishes_count", default: 0, null: false
     t.index "competition_id, COALESCE(played_on, ''), COALESCE(table_number, 0), game_number", name: "index_games_on_competition_day_table_and_number", unique: true
     t.index ["competition_id"], name: "index_games_on_competition_id"
     t.index ["played_on", "game_number"], name: "index_games_on_played_on_and_game_number"

@@ -760,6 +760,70 @@ RSpec.describe Game, type: :model do
     end
   end
 
+  describe '#finishes_count' do
+    let(:game) { create(:game) }
+    let(:stored_count) { -> { described_class.find(game.id).finishes_count } }
+
+    it 'starts at zero' do
+      expect(stored_count.call).to eq(0)
+    end
+
+    it 'grows when the game is finished' do
+      game.update!(result: "draw")
+      expect(stored_count.call).to eq(1)
+    end
+
+    it 'keeps the finish once the result is reset' do
+      game.update!(result: "draw")
+      game.update!(result: "in_progress")
+      expect(stored_count.call).to eq(1)
+    end
+
+    it 'grows with every finish' do
+      %w[draw in_progress mafia_victory].each { |result| game.update!(result:) }
+      expect(stored_count.call).to eq(2)
+    end
+
+    it 'stays when the result of a finished game is corrected' do
+      %w[draw mafia_victory].each { |result| game.update!(result:) }
+      expect(stored_count.call).to eq(1)
+    end
+
+    it 'stays when another field changes' do
+      game.update!(hide_roles: true)
+      expect(stored_count.call).to eq(0)
+    end
+
+    context 'when other requests finished the game and reset its result since this record was loaded' do
+      before { %w[draw in_progress].each { |result| described_class.find(game.id).update!(result:) } }
+
+      it 'counts from what is stored' do
+        game.update!(result: "peace_victory")
+        expect(stored_count.call).to eq(2)
+      end
+    end
+
+    context 'when another request reset the result since this record was loaded finished' do
+      let(:game) { create(:game, result: "draw") }
+
+      before { described_class.find(game.id).update!(result: "in_progress") }
+
+      it 'counts nothing for another reset' do
+        game.update!(result: "in_progress")
+        expect(stored_count.call).to eq(0)
+      end
+    end
+
+    context 'when another request finished the game since this record was loaded' do
+      before { described_class.find(game.id).update!(result: "draw") }
+
+      it 'takes the next result for a correction' do
+        game.update!(result: "peace_victory")
+        expect(stored_count.call).to eq(1)
+      end
+    end
+  end
+
   # A request caches its queries, and a write on another connection does not clear them.
   describe 'the stored state and the query cache' do
     let(:game) { create(:game, result: "draw", hide_roles: true) }

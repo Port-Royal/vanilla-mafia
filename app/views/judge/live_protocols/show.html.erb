@@ -32,6 +32,7 @@
      data-live-protocol-writer-url-value="<%= live_writer_judge_protocol_path(@game) %>"
      data-live-protocol-writer-value="<%= @writer.to_json %>"
      data-live-protocol-finished-value="<%= @finished %>"
+     data-live-protocol-finishes-count-value="<%= @game.finishes_count %>"
      data-live-protocol-user-id-value="<%= current_user.id %>"
      data-live-protocol-hour12-value="<%= Current.datetime_format == "us_12h" %>"
      data-live-protocol-players-value="<%= @players.to_json %>"

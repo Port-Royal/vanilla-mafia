@@ -60,6 +60,25 @@ describe("SendQueue", () => {
     expect(posted).toEqual([[event("a")], [event("b")]])
   })
 
+  it("keeps the number of finishes each group was made with, also after a reload", () => {
+    post = vi.fn(() => new Promise(() => {}))
+    build().enqueue([event("a")], 3)
+
+    expect(build().items).toEqual([{ type: "post", events: [event("a")], finishesCount: 3 }])
+  })
+
+  it("names the group that holds a finish, sent or not", () => {
+    post = vi.fn(() => new Promise(() => {}))
+    const queue = build()
+    const before = queue.finish
+    queue.enqueue([event("a")], 3)
+    queue.enqueueDelete("x")
+    const without = queue.finish
+    queue.enqueue([event("b"), { ...event("c"), kind: "game_finished" }], 4)
+
+    expect([before, without, queue.finish]).toEqual([undefined, undefined, queue.items[2]])
+  })
+
   it("sends one request at a time", async () => {
     const first = deferred()
     post = vi.fn(() => first.promise)

@@ -37,6 +37,7 @@ class Game < ApplicationRecord
   attr_reader :replaced_state
 
   before_update :remember_replaced_state, if: -> { result_changed? || hide_roles_changed? }
+  before_update :count_finish, if: :result_changed?
   after_commit :announce_table, on: [ :create, :destroy ]
   after_commit :announce_moved_tables, on: :update
 
@@ -215,6 +216,12 @@ class Game < ApplicationRecord
 
   def remember_replaced_state
     @replaced_state = Game.lock.find(id)
+  end
+
+  # `finishes_count` only grows, so a reset of the result does not hide that the game was finished in between. It is
+  # counted from the stored row: this record may be older.
+  def count_finish
+    self.finishes_count = replaced_state.finishes_count + 1 if replaced_state.in_progress? && !in_progress?
   end
 
   def announce_table
