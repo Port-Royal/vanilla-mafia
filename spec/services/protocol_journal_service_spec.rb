@@ -119,8 +119,8 @@ RSpec.describe ProtocolJournalService do
       context "with a finish made before that" do
         let(:finishes_count) { 0 }
 
-        it "refuses the finish as a finished game does" do
-          expect { service.write([ finish ]) }.to raise_error(described_class::GameFinished)
+        it "refuses the finish as outdated, a kind of finished game" do
+          expect { service.write([ finish ]) }.to raise_error(described_class::FinishOutdated) { |error| expect(error).to be_a(described_class::GameFinished) }
         end
 
         it "saves nothing of its batch and tells nobody" do
@@ -408,7 +408,7 @@ RSpec.describe ProtocolJournalService do
     let(:change_game) { ->(changes) { Game.where(id: game.id).update_all(changes) } }
     let(:change_seat) { ->(changes) { GameParticipation.where(id: seat_two.id).update_all(changes) } }
     let(:role_message) { ->(seat, value) { { scope: "participation", seat:, field: "role_code", value: } } }
-    let(:shots_message) { ->(team) { { scope: "shots", shots: [ { night: 2, target_seat: 3, team: } ] } } }
+    let(:shots_message) { { scope: "shots", shots: [ { night: 2, target_seat: 3 } ] } }
     let(:role_fields) { sent.pluck(:field) & %w[role_code hide_roles] }
     let(:finished_signals) { judges.select { |payload| payload[:scope] == "journal" }.pluck(:finished) }
 
@@ -428,8 +428,8 @@ RSpec.describe ProtocolJournalService do
         expect(role_fields).to be_empty
       end
 
-      it "sends the shots without a team" do
-        expect(sent).to include(shots_message.call(nil))
+      it "still sends the shots" do
+        expect(sent).to include(shots_message)
       end
 
       it "sends no check" do
@@ -480,8 +480,8 @@ RSpec.describe ProtocolJournalService do
       let(:meanwhile) { -> { change_game.call(hide_roles: false) } }
       let(:events) { [ deal, shot ] }
 
-      it "sends the written role and the team of the shot" do
-        expect(sent).to include(role_message.call(2, "sheriff"), shots_message.call("black"))
+      it "sends the written role and the shot" do
+        expect(sent).to include(role_message.call(2, "sheriff"), shots_message)
       end
     end
 
@@ -499,7 +499,7 @@ RSpec.describe ProtocolJournalService do
       let(:events) { [ deal, left, shot ] }
 
       it "sends nothing for the seat, and the rest" do
-        expect([ sent.pluck(:scope), sent ]).to match([ %w[shots phase], include(shots_message.call("black")) ])
+        expect([ sent.pluck(:scope), sent ]).to match([ %w[shots phase], include(shots_message) ])
       end
     end
   end

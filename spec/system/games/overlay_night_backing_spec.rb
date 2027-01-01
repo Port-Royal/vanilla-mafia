@@ -35,7 +35,7 @@ RSpec.describe "Game overlay night block backing" do
       })()
     JS
   end
-  let(:shot) { { night: 1, target_seat: 5, team: "red" } }
+  let(:shot) { { night: 1, target_seat: 5 } }
   let(:payloads) { [] }
 
   before do
