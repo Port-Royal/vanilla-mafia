@@ -9,6 +9,7 @@ RSpec.describe SyncProtocolEventService do
   let!(:seat_two) { create(:game_participation, game:, seat: 2, role_code: "don") }
   let(:sent) { [] }
   let(:event) { build(:game_protocol_event, game:, **attrs) }
+  let(:overlay) { JournalOverlayUpdate.new(game) }
 
   before do
     allow(GameProtocolChannel).to receive(:broadcast_to) { |target, payload| sent << [ target, payload ] }
@@ -20,7 +21,7 @@ RSpec.describe SyncProtocolEventService do
 
     context "when roles are public" do
       it "writes and broadcasts on apply" do
-        described_class.apply(event)
+        apply_event
 
         expect([ seat_one.reload.role_code, sent ]).to eq([ "don", [ message.call("don") ] ])
       end
@@ -28,7 +29,7 @@ RSpec.describe SyncProtocolEventService do
       it "clears and broadcasts on revert" do
         seat_one.update!(role_code: "don")
 
-        described_class.revert(event)
+        revert_event
 
         expect([ seat_one.reload.role_code, sent ]).to eq([ nil, [ message.call(nil) ] ])
       end
@@ -40,7 +41,7 @@ RSpec.describe SyncProtocolEventService do
       let(:attrs) { { kind: "roles", phase: "deal", metadata: { "roles" => { "1" => "nope" } } } }
 
       it "raises a validation error on apply" do
-        expect { described_class.apply(event) }.to raise_error(ActiveRecord::RecordInvalid, /«nope»/)
+        expect { apply_event }.to raise_error(ActiveRecord::RecordInvalid, /«nope»/)
       end
     end
 
@@ -53,7 +54,7 @@ RSpec.describe SyncProtocolEventService do
         seat_one.update!(role_code: "peace")
         seat_two.update!(role_code: "peace")
 
-        described_class.revert(event)
+        revert_event
 
         expect([ seat_one.reload.role_code, seat_two.reload.role_code ]).to eq([ nil, "don" ])
       end
@@ -62,7 +63,7 @@ RSpec.describe SyncProtocolEventService do
         let(:hide_roles) { true }
 
         it "broadcasts nothing on revert" do
-          described_class.revert(event)
+          revert_event
 
           expect(sent).to be_empty
         end
@@ -73,7 +74,7 @@ RSpec.describe SyncProtocolEventService do
       let(:hide_roles) { true }
 
       it "writes without broadcasting on apply" do
-        described_class.apply(event)
+        apply_event
 
         expect([ seat_one.reload.role_code, sent ]).to eq([ "don", [] ])
       end
@@ -81,7 +82,7 @@ RSpec.describe SyncProtocolEventService do
       it "clears without broadcasting on revert" do
         seat_one.update!(role_code: "don")
 
-        described_class.revert(event)
+        revert_event
 
         expect([ seat_one.reload.role_code, sent ]).to eq([ nil, [] ])
       end
@@ -96,7 +97,7 @@ RSpec.describe SyncProtocolEventService do
         let(:attrs) { { kind: "player_left", target_seats: [ 2 ], metadata: { "reason" => reason } } }
 
         it "sets #{status} and broadcasts" do
-          described_class.apply(event)
+          apply_event
 
           expect([ seat_two.reload.status, sent ]).to eq([ status, [ message.call(status) ] ])
         end
@@ -104,7 +105,7 @@ RSpec.describe SyncProtocolEventService do
         it "returns the player on revert" do
           seat_two.update!(status:)
 
-          described_class.revert(event)
+          revert_event
 
           expect([ seat_two.reload.status, sent ]).to eq([ "alive", [ message.call("alive") ] ])
         end
@@ -116,7 +117,7 @@ RSpec.describe SyncProtocolEventService do
       let(:attrs) { { kind: "player_left", target_seats: [ 2 ], metadata: { "reason" => "killed" } } }
 
       it "still broadcasts the status" do
-        described_class.apply(event)
+        apply_event
 
         expect(sent).to eq([ message.call("killed_by_mafia") ])
       end
@@ -127,13 +128,13 @@ RSpec.describe SyncProtocolEventService do
       let(:attrs) { { kind: "player_left", phase: "night", day_number: 0, target_seats: [ 2 ], metadata: { "reason" => "killed" } } }
 
       it "marks the first killed without broadcasting it" do
-        described_class.apply(event)
+        apply_event
 
         expect([ seat_two.reload.first_shoot, sent ]).to eq([ true, [ message.call("killed_by_mafia") ] ])
       end
 
       it "leaves the other players unmarked" do
-        described_class.apply(event)
+        apply_event
 
         expect(seat_one.reload.first_shoot).to be false
       end
@@ -142,7 +143,7 @@ RSpec.describe SyncProtocolEventService do
       it "takes another seat's mark off" do
         seat_one.update!(first_shoot: true)
 
-        described_class.apply(event)
+        apply_event
 
         expect([ seat_one.reload.first_shoot, seat_two.reload.first_shoot ]).to eq([ false, true ])
       end
@@ -150,7 +151,7 @@ RSpec.describe SyncProtocolEventService do
       it "unmarks the first killed on revert" do
         seat_two.update!(first_shoot: true, status: "killed_by_mafia")
 
-        described_class.revert(event)
+        revert_event
 
         expect([ seat_two.reload.first_shoot, sent ]).to eq([ false, [ message.call("alive") ] ])
       end
@@ -158,16 +159,16 @@ RSpec.describe SyncProtocolEventService do
       it "leaves other seats' marks alone on revert" do
         seat_one.update!(first_shoot: true)
 
-        described_class.revert(event)
+        revert_event
 
         expect(seat_one.reload.first_shoot).to be true
       end
 
       it "leaves the game without a first killed after apply and revert" do
         seat_one.update!(first_shoot: true)
-        described_class.apply(event)
+        apply_event
 
-        described_class.revert(event)
+        revert_event
 
         expect([ seat_one.reload.first_shoot, seat_two.reload.first_shoot ]).to eq([ false, false ])
       end
@@ -177,7 +178,7 @@ RSpec.describe SyncProtocolEventService do
       let(:attrs) { { kind: "player_left", phase: "night", day_number: 1, target_seats: [ 2 ], metadata: { "reason" => "killed" } } }
 
       it "does not mark the first killed" do
-        described_class.apply(event)
+        apply_event
 
         expect(seat_two.reload.first_shoot).to be false
       end
@@ -185,7 +186,7 @@ RSpec.describe SyncProtocolEventService do
       it "keeps the first killed mark on revert" do
         seat_two.update!(first_shoot: true)
 
-        described_class.revert(event)
+        revert_event
 
         expect(seat_two.reload.first_shoot).to be true
       end
@@ -195,7 +196,7 @@ RSpec.describe SyncProtocolEventService do
       let(:attrs) { { kind: "player_left", phase: "day", day_number: 0, target_seats: [ 2 ], metadata: { "reason" => "removed" } } }
 
       it "does not mark the first killed" do
-        described_class.apply(event)
+        apply_event
 
         expect(seat_two.reload.first_shoot).to be false
       end
@@ -203,7 +204,7 @@ RSpec.describe SyncProtocolEventService do
       it "keeps the first killed mark on revert" do
         seat_two.update!(first_shoot: true)
 
-        described_class.revert(event)
+        revert_event
 
         expect(seat_two.reload.first_shoot).to be true
       end
@@ -213,7 +214,7 @@ RSpec.describe SyncProtocolEventService do
       let(:attrs) { { kind: "player_left", target_seats: [ 1, 2 ], metadata: { "reason" => "voted" } } }
 
       it "changes each of them" do
-        described_class.apply(event)
+        apply_event
 
         expect([ seat_one, seat_two ].map { |seat| seat.reload.status }).to eq(%w[voted_out voted_out])
       end
@@ -227,13 +228,13 @@ RSpec.describe SyncProtocolEventService do
     it "returns the player on apply" do
       seat_two.update!(status: "banned")
 
-      described_class.apply(event)
+      apply_event
 
       expect([ seat_two.reload.status, sent ]).to eq([ "alive", [ message.call("alive") ] ])
     end
 
     it "bans again on revert" do
-      described_class.revert(event)
+      revert_event
 
       expect([ seat_two.reload.status, sent ]).to eq([ "banned", [ message.call("banned") ] ])
     end
@@ -244,7 +245,7 @@ RSpec.describe SyncProtocolEventService do
     let(:message) { ->(value) { [ game, { scope: "participation", seat: 1, field: "best_move_seats", value: } ] } }
 
     it "writes and broadcasts on apply" do
-      described_class.apply(event)
+      apply_event
 
       expect([ seat_one.reload.best_move_seats, sent ]).to eq([ [ 2, 3 ], [ message.call([ 2, 3 ]) ] ])
     end
@@ -253,14 +254,14 @@ RSpec.describe SyncProtocolEventService do
       let(:attrs) { { kind: "best_move", actor_seat: 1, target_seats: [ 1 ] } }
 
       it "raises" do
-        expect { described_class.apply(event) }.to raise_error(ActiveRecord::RecordInvalid)
+        expect { apply_event }.to raise_error(ActiveRecord::RecordInvalid)
       end
     end
 
     it "clears and broadcasts on revert" do
       seat_one.update!(best_move_seats: [ 2, 3 ])
 
-      described_class.revert(event)
+      revert_event
 
       expect([ seat_one.reload.best_move_seats, sent ]).to eq([ nil, [ message.call(nil) ] ])
     end
@@ -273,13 +274,13 @@ RSpec.describe SyncProtocolEventService do
     before { allow(BroadcastOverlayRolesService).to receive(:call) }
 
     it "writes the result" do
-      described_class.apply(event)
+      apply_event
 
       expect(game.reload.result).to eq("draw")
     end
 
     it "reveals the roles" do
-      described_class.apply(event)
+      apply_event
 
       expect(BroadcastOverlayRolesService).to have_received(:call).with(game:)
     end
@@ -288,13 +289,13 @@ RSpec.describe SyncProtocolEventService do
       let(:attrs) { { kind: "game_finished", metadata: { "result" => "bogus" } } }
 
       it "raises" do
-        expect { described_class.apply(event) }.to raise_error(ActiveRecord::RecordInvalid)
+        expect { apply_event }.to raise_error(ActiveRecord::RecordInvalid)
       end
     end
 
     it "reveals nothing when the transaction rolls back" do
       ActiveRecord::Base.transaction(requires_new: true) do
-        described_class.apply(event)
+        apply_event
         raise ActiveRecord::Rollback
       end
 
@@ -302,7 +303,7 @@ RSpec.describe SyncProtocolEventService do
     end
 
     it "refuses revert" do
-      expect { described_class.revert(event) }.to raise_error(described_class::RevertForbidden)
+      expect { revert_event }.to raise_error(described_class::RevertForbidden)
     end
   end
 
@@ -310,12 +311,12 @@ RSpec.describe SyncProtocolEventService do
     let(:attrs) { { kind: "note" } }
 
     it "changes and broadcasts nothing on apply" do
-      expect { described_class.apply(event) }.not_to(change { [ seat_one.reload.attributes, game.reload.result ] })
+      expect { apply_event }.not_to(change { [ seat_one.reload.attributes, game.reload.result ] })
       expect(sent).to be_empty
     end
 
     it "changes and broadcasts nothing on revert" do
-      expect { described_class.revert(event) }.not_to(change { seat_one.reload.attributes })
+      expect { revert_event }.not_to(change { seat_one.reload.attributes })
       expect(sent).to be_empty
     end
   end
@@ -324,7 +325,7 @@ RSpec.describe SyncProtocolEventService do
     let(:attrs) { { kind: "player_left", target_seats: [ 7 ], metadata: { "reason" => "killed" } } }
 
     it "raises" do
-      expect { described_class.apply(event) }.to raise_error(ActiveRecord::RecordNotFound)
+      expect { apply_event }.to raise_error(ActiveRecord::RecordNotFound)
     end
   end
 
@@ -333,11 +334,22 @@ RSpec.describe SyncProtocolEventService do
 
     it "broadcasts nothing" do
       ActiveRecord::Base.transaction(requires_new: true) do
-        described_class.apply(event)
+        apply_event
         raise ActiveRecord::Rollback
       end
 
       expect(sent).to be_empty
     end
+  end
+
+  # The journal service sends what the outcomes noted once it has written them all.
+  def apply_event
+    described_class.apply(event, overlay)
+    overlay.send_after_commit
+  end
+
+  def revert_event
+    described_class.revert(event, overlay)
+    overlay.send_after_commit
   end
 end
