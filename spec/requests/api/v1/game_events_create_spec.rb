@@ -167,6 +167,124 @@ RSpec.describe "API v1: writing game events" do
     end
   end
 
+  context "when the game was finished elsewhere and its result reset" do
+    let(:body) { { rules_version: version, finishes_count:, events: [ note, finish ] } }
+    let(:outcome) { -> { [ journal.pluck(:client_id), game.reload.result ] } }
+
+    before do
+      %w[peace_victory in_progress].each { |result| game.update!(result:) }
+      request!(headers)
+    end
+
+    context "with a finish made before that" do
+      let(:finishes_count) { 0 }
+
+      it "answers 409 finish_outdated" do
+        expect([ response.status, json ])
+          .to eq([ 409, error_body("finish_outdated", "The game was finished and its result reset after this finish was made") ])
+      end
+
+      it "saves nothing of the batch and claims nothing" do
+        expect([ outcome.call, GameWriter.exists?(game:) ]).to eq([ [ [], "in_progress" ], false ])
+      end
+    end
+
+    context "with other events only, made before that" do
+      let(:finishes_count) { 0 }
+      let(:body) { { rules_version: version, finishes_count:, events: [ note ] } }
+
+      it "saves them" do
+        expect([ response.status, outcome.call ]).to eq([ 200, [ [ "c1" ], "in_progress" ] ])
+      end
+    end
+
+    { "the current number" => 1, "the current number as text" => "1", "a leading zero" => "01", "null for the number" => nil }.each do |name, given|
+      context "with #{name}" do
+        let(:finishes_count) { given }
+
+        it "finishes the game" do
+          expect([ response.status, outcome.call ]).to eq([ 200, [ %w[c1 c9], "mafia_victory" ] ])
+        end
+      end
+    end
+
+    context "without the number, as MafHost versions before it send" do
+      let(:body) { { rules_version: version, events: [ note, finish ] } }
+
+      it "finishes the game" do
+        expect([ response.status, outcome.call ]).to eq([ 200, [ %w[c1 c9], "mafia_victory" ] ])
+      end
+    end
+  end
+
+  context "when a finish was saved, the result reset and the finish retried" do
+    let(:body) { { rules_version: version, finishes_count: 0, events: [ finish ] } }
+
+    before do
+      request!(headers)
+      game.reload.update!(result: "in_progress")
+      request!(headers)
+    end
+
+    it "answers 200 and does not finish the game again" do
+      expect([ response.status, json, game.reload.result ]).to eq([ 200, { "saved" => [ "c9" ] }, "in_progress" ])
+    end
+  end
+
+  context "with an outdated finish while the game is finished" do
+    let(:game) { create(:game, result: "draw") }
+    let(:body) { { rules_version: version, finishes_count: 5, events: [ finish ] } }
+
+    before { request!(headers) }
+
+    it "names the finished game first" do
+      expect(json.dig("error", "code")).to eq("game_finished")
+    end
+  end
+
+  [ -1, 1.0, "", "one", "1x", "1\n", true, false, [ 1 ], { value: 1 } ].each do |given|
+    context "with #{given.inspect} as the number of finishes" do
+      let(:body) { { rules_version: version, finishes_count: given, events: [ note ] } }
+
+      before { request!(headers) }
+
+      it "answers 422 invalid_parameter and saves nothing" do
+        expect([ response.status, json, journal.count ])
+          .to eq([ 422, error_body("invalid_parameter", "Invalid finishes_count", { "parameter" => "finishes_count" }), 0 ])
+      end
+    end
+  end
+
+  context "with a number of finishes that reads as decimal only" do
+    let(:body) { { rules_version: version, finishes_count: "09", events: [ note ] } }
+
+    before { request!(headers) }
+
+    it "accepts it" do
+      expect([ response.status, json ]).to eq([ 200, { "saved" => [ "c1" ] } ])
+    end
+  end
+
+  context "with a malformed number of finishes and no rules version" do
+    let(:body) { { finishes_count: "one", events: "c1" } }
+
+    before { request!(headers) }
+
+    it "names the missing rules version first" do
+      expect(json.dig("error", "code")).to eq("rules_version_required")
+    end
+  end
+
+  context "with a malformed number of finishes and malformed events" do
+    let(:body) { { rules_version: version, finishes_count: "one", events: "c1" } }
+
+    before { request!(headers) }
+
+    it "names the number first" do
+      expect(json.dig("error", "code")).to eq("invalid_parameter")
+    end
+  end
+
   context "with another rules version" do
     let(:body) { { rules_version: version - 1, events: [ note ] } }
 
@@ -528,6 +646,20 @@ RSpec.describe "API v1: writing game events" do
 
       it "names the finished game first" do
         expect(json.dig("error", "code")).to eq("game_finished")
+      end
+    end
+
+    context "when another writer leads and the finish is outdated" do
+      let(:body) { { rules_version: version, finishes_count: 0, events: [ finish ] } }
+
+      before do
+        create(:game_writer, :api, game:, user: other_token.user, api_token: other_token)
+        %w[peace_victory in_progress].each { |result| game.update!(result:) }
+        request!(headers)
+      end
+
+      it "names the writer first" do
+        expect(json.dig("error", "code")).to eq("writer_conflict")
       end
     end
 

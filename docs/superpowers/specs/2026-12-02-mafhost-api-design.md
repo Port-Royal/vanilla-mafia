@@ -213,6 +213,7 @@ details again right before its first write.
 {
   "rules_version": 2,
   "result": "in_progress",
+  "finishes_count": 0,
   "events": [
     {
       "position": 1,
@@ -238,10 +239,17 @@ event reuses it, and a delete from the middle leaves a gap. The client compares 
 Once the result of a finished game is reset to `in_progress`, its old `game_finished` event is left out of the journal,
 as if undone (see "Finished game").
 
+`finishes_count` (gh-1586) grows by one with every finish of the game, by any client or in the protocol form; a reset of
+the result keeps it. Finishes from before the field existed are not counted, so a finished game may have 0: the client
+only compares the number for equality and never reads it as "finished" or "not finished". It stores it with the journal and sends it with its batches (see
+"Finishing the game" under `POST events`). Only this response gives it: a client that learned the number without the
+journal could not tell that the game was finished and reset without it.
+
 The response carries an `ETag`; `If-None-Match` with the current one answers 304. A client polling in read-only mode
-should use it. The ETag is a digest of `rules_version`, `result` and the `client_id`s in position order. It is not
-built from the event count, the last position or `updated_at`: an undo followed by a new event keeps the count and the
-last position, and the ETag must still change. Events are never edited, so their `client_id`s and order are enough.
+should use it. The ETag is a digest of `rules_version`, `result`, `finishes_count` and the `client_id`s in position
+order; after a 304 the client's `finishes_count` is still current. It is not built from the event count, the last
+position or `updated_at`: an undo followed by a new event keeps the count and the last position, and the ETag must still
+change. Events are never edited, so their `client_id`s and order are enough.
 
 ### POST /api/v1/games/:slug/events
 
@@ -250,6 +258,7 @@ Request:
 ```json
 {
   "rules_version": 2,
+  "finishes_count": 0,
   "events": [
     {
       "client_id": "1d7c…", "action_id": "a1b2…",
@@ -299,6 +308,23 @@ Behaviour, the same as `Judge::LiveProtocolEventsController#create` today (gh-12
 
 **Finishing the game** is a `game_finished` event in a batch, the way the web's «Завершить игру» works: the event
 writes `games.result` and reveals the roles on the overlay. There is no separate finish endpoint (see Decisions).
+
+**An outdated finish** (gh-1586). A finish may reach the server late, after the game was finished elsewhere and its result
+reset to `in_progress`; saved then, it would finish the game again. The optional top-level `finishes_count` prevents it:
+
+- The client sends the `finishes_count` of the last journal it had read when the host made the events. It is stored in
+  the queue with them, not filled in when the request is sent: a number read later would make an old finish look new.
+- A `game_finished` the server does not know yet, sent with a number other than the game's current one, is refused with
+  `409 finish_outdated`. The batch is atomic, so nothing of it is saved and the game is not claimed.
+- On `finish_outdated` the client reads the journal, drops the finish from its queue and does not send it again with the
+  new number. The other events of the batch were not refused for themselves and may be sent without it. If the game is
+  over after all, the host finishes it again, with the `finishes_count` just read.
+- The client's own finish counts too, so after a reset it needs a journal read before its next finish.
+- The number matters for `game_finished` only: a batch without one is saved whatever number it carries.
+- A missing or `null` `finishes_count` means no check, as before this field: a MafHost version that does not send it
+  works as it did. Otherwise it is an integer ≥ 0, or its decimal digits as text; anything else is
+  `422 invalid_parameter`, in a batch without a finish too.
+- The field does not bump `rules_version`: it is optional, and the rules and the events stay the same.
 
 ### DELETE /api/v1/games/:slug/actions/:action_id
 
@@ -466,7 +492,7 @@ The client may send any write again until it gets an answer, and must get the sa
 
 | Retried request | First one arrived | Answer |
 |---|---|---|
-| `POST events` | yes, all events known (saved or deleted since) | `200`, `saved` lists them, even if the game is finished meanwhile, the writer changed or `rules_version` moved on |
+| `POST events` | yes, all events known (saved or deleted since) | `200`, `saved` lists them, even if the game is finished meanwhile, finished and reset (a `game_finished` included), the writer changed or `rules_version` moved on |
 | `DELETE actions/:id` | yes | `204` (nothing left with that `action_id`) |
 | `POST writer` with `take_over: true` | yes | `200`, the client is the writer |
 | `POST writer` with `take_over: false` | yes | `200` while the client is still the writer; `409 writer_conflict` if someone took over in between, which the client must learn anyway |
@@ -493,6 +519,7 @@ Client guidance:
 | 401 | `unauthenticated` | missing, malformed, unknown or revoked token | |
 | 404 | `not_found` | no access, toggle off, unknown game | |
 | 409 | `game_finished` | a write that would change a finished game | `{result}` |
+| 409 | `finish_outdated` | a new `game_finished` in a batch whose `finishes_count` is not the game's: the game was finished and its result reset since (see "An outdated finish"); nothing of the batch was saved | |
 | 409 | `writer_conflict` | a write from a client that is not the writer | `{writer}` (shape under "One writer per game") |
 | 409 | `rules_version_mismatch` | a write with another `rules_version` | `{server, client}` |
 | 422 | `event_invalid` | an event failed validation, or the shared write path refused it (see "Server prerequisites"); nothing of the batch was saved | `{client_id, index, errors: {field: [codes]}}`; codes are Rails error types (`blank`, `invalid`, `inclusion`, `too_long`, `taken`) plus `not_seated`; `base: ["rejected"]` for a refusal outside validation |
@@ -501,7 +528,7 @@ Client guidance:
 | 422 | `action_not_removable` | delete of an action later events depend on | `{action_id, reason: "depended_on"}` |
 | 422 | `invalid_host_state` | host state fails validation | `{errors}` |
 | 422 | `rules_version_required` | write without `rules_version` | |
-| 422 | `invalid_parameter` | `GET /api/v1/games` with an unknown `filter` or a `table` that is not a positive decimal integer | `{parameter}` |
+| 422 | `invalid_parameter` | `GET /api/v1/games` with an unknown `filter` or a `table` that is not a positive decimal integer; `POST events` with a `finishes_count` that is not an integer ≥ 0 | `{parameter}` |
 | 400 | `bad_request` | a required parameter is missing or has the wrong shape (message `Missing or malformed parameters`), or the body is not JSON (message `Bad Request`) | |
 | 404 | `not_found` | a path, or a known HTTP method on a path, no API route matches (message `Not Found`) | |
 | 429 | `too_many_requests` | the address passed the rate limit (see "Rate limit"); the request was not handled | |
@@ -515,9 +542,10 @@ method Rails does not know (`FOO /api/v1/me`) is `405 method_not_allowed`. Paths
 error pages.
 
 Precedence for a write: authentication (401), access and game (404), request shape (`rules_version_required`,
-`batch_invalid` for an `events` that is not an array, `batch_too_large`, `batch_invalid` for an element that is not
-an object), then, under the game lock: "nothing new" (200 / 204), `rules_version_mismatch`, finished game,
-writer, validation. "Nothing new" is:
+`invalid_parameter` for `finishes_count`, `batch_invalid` for an `events` that is not an array, `batch_too_large`,
+`batch_invalid` for an element that is not an object), then, under the game lock: "nothing new" (200 / 204),
+`rules_version_mismatch`, finished game, writer, then the events in order, each `finish_outdated` before its
+validation. "Nothing new" is:
 
 - a batch: the server already knows every `client_id` in it (saved or tombstoned);
 - a delete: no event has the `action_id`;
@@ -754,8 +782,8 @@ from the start.
 ## Testing
 
 Request specs per endpoint: each row of the auth table; each error code; a retry after a lost response for `POST
-events`, `DELETE actions`, `POST writer` and `PUT host_state`, including a retry after the game finished, after a take
-over and after a version bump; a `POST`, a `DELETE` of its action, then a replay of the same `POST` that writes
+events`, `DELETE actions`, `POST writer` and `PUT host_state`, including a retry after the game finished, after its
+result was reset, after a take over and after a version bump; a `POST`, a `DELETE` of its action, then a replay of the same `POST` that writes
 nothing back; an undo followed by a new event changes the ETag; batch atomicity; ordering inside a batch; the
 removable-group rule and deleting a `game_finished` action after a form reset; each "Server prerequisites" refusal as
 `event_invalid` (no 500, no write on an unseated participation); a host state from a new writer with an older `sent_at`
@@ -782,11 +810,15 @@ Evilution per project rules on the new models, services and controllers (`--spec
 - **Undo tombstones.** Deleted `client_id`s stay known in a per-game tombstone table, so a late duplicate `POST` cannot
   resurrect undone events. Rejected: soft-deleting events (every journal read, replay and position rule would have to
   skip them).
-- **ETag** is a digest of `rules_version`, `result` and the ordered `client_id`s. Rejected: count or last position
-  (unchanged by undo + new event); a stored journal revision (a column to keep in step with every write path, including
+- **ETag** is a digest of `rules_version`, `result`, `finishes_count` and the ordered `client_id`s. Rejected: count or
+  last position (unchanged by undo + new event); a stored journal revision (a column to keep in step with every write path, including
   the form).
-- **Status codes.** 409 for "the request is fine but the game's state refuses it" (finished, another writer, another
-  rules version); 422 for "this request is wrong" (invalid event, not removable, too large).
+- **Outdated finish** (gh-1586). Its own code, not `game_finished`: the game is in progress, so the client drops its
+  finish and goes on instead of showing a finished game. The answer does not carry the current `finishes_count`, so a
+  client cannot resend the finish with it without reading the journal. Rejected: saving the rest of the batch without the
+  finish (a batch is atomic).
+- **Status codes.** 409 for "the request is fine but the game's state refuses it" (finished, an outdated finish,
+  another writer, another rules version); 422 for "this request is wrong" (invalid event, not removable, too large).
 - **Host state** is a single last-value per game with its writer, outside the journal, ordered by `sent_at` within one
   writer and replaced unconditionally on a writer change, with heartbeat-based staleness and overlay-side ticking.
 - **Speaker seat outside the day** (gh-1280 review). The server drops it (stores and broadcasts `null`) rather than
