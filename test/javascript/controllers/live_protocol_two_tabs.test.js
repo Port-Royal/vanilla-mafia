@@ -61,8 +61,10 @@ describe("LiveProtocolController in two tabs of one browser", () => {
     }
     if (server.writer !== me) return answer(409, { writer: server.writer })
     if (server.finished) return answer(409)
-    if (method === "DELETE") server.events = server.events.filter((event) => !url.endsWith(event.action_id))
-    else server.events = [...server.events, ...body.events.filter(({ client_id }) => !server.events.some((event) => event.client_id === client_id))]
+    if (method === "DELETE") {
+      server.deleted.push(...server.events.filter((event) => url === `/events/${event.action_id}`))
+      server.events = server.events.filter((event) => url !== `/events/${event.action_id}`)
+    } else server.events = [...server.events, ...body.events.filter(({ client_id }) => ![...server.events, ...server.deleted].some((event) => event.client_id === client_id))]
     return answer(200)
   }
   const open = async () => {
@@ -80,6 +82,12 @@ describe("LiveProtocolController in two tabs of one browser", () => {
   const hearStorage = (key = TAB) => window.dispatchEvent(new StorageEvent("storage", { key }))
   const speak = (tab, seat) => tab.element.querySelector(`[data-seat="${seat}"]`).click()
   const press = (tab, selector) => tab.element.querySelector(selector).click()
+  const goOn = async (tab) => {
+    hearStorage()
+    press(tab, "[data-writer='here']")
+    await settle()
+    hearStorage()
+  }
   const title = (tab) => tab.element.querySelector(".lp-writer-title")?.textContent
   const records = (tab) => tab.element.querySelector("#lp-work") !== null
   const added = (list) => list.slice(journal.length).map((event) => event.actor_seat ?? event.target_seats[0])
@@ -91,12 +99,14 @@ describe("LiveProtocolController in two tabs of one browser", () => {
     window.localStorage.clear()
     window.localStorage.setItem("live_protocol_writer_1", "my-browser")
     channels.length = 0
-    server = { events: journal, writer: me, finished: false, online: true, requests: [] }
+    server = { events: journal, deleted: [], writer: me, finished: false, online: true, requests: [] }
     vi.stubGlobal("fetch", vi.fn(async (url, { method = "GET", body } = {}) => {
       if (!server.online || url === server.down) throw new TypeError("offline")
       server.requests.push(`${method} ${url}`)
       if (server.held) await server.held
-      return respond(url, method, body && JSON.parse(body))
+      const response = respond(url, method, body && JSON.parse(body))
+      if (server.losing) throw new TypeError("no answer")
+      return response
     }))
     application = Application.start()
     application.register("live-protocol", TestController)
@@ -107,6 +117,7 @@ describe("LiveProtocolController in two tabs of one browser", () => {
     window.localStorage.clear()
     application.controllers.forEach((controller) => controller.queue.discard())
     teardown(application)
+    vi.restoreAllMocks()
     vi.useRealTimers()
     vi.unstubAllGlobals()
   })
@@ -408,6 +419,180 @@ describe("LiveProtocolController in two tabs of one browser", () => {
     })
   })
 
+  describe("when the second tab undoes an action of the first with no connection", () => {
+    beforeEach(async () => {
+      second = await open()
+      await goOn(first)
+      server.online = false
+      speak(first, 3)
+      await settle()
+      await goOn(second)
+      second.undo()
+      await goOn(first)
+      speak(first, 6)
+    })
+
+    it("does not bring it back in the first tab", () => {
+      expect(shown(first)).toEqual([6])
+    })
+
+    it("saves what was recorded after it, and only that", async () => {
+      server.online = true
+      await settle(9000)
+
+      expect([added(server.events), shown(first), title(first)]).toEqual([[6], [6], undefined])
+    })
+  })
+
+  // The first tab never heard of it: the network went before the channel told.
+  it("goes on offline from what the second tab showed, with what only that tab knows is saved", async () => {
+    second = await open()
+    hearStorage()
+    await settle()
+    speak(second, 4)
+    await settle()
+    server.online = false
+    await goOn(first)
+    speak(first, 6)
+    const offline = shown(first)
+    server.online = true
+    await settle(9000)
+
+    expect([offline, added(server.events), shown(first), title(first)]).toEqual([[4, 6], [4, 6], [4, 6], undefined])
+  })
+
+  it("goes on offline from the journal the second tab has read", async () => {
+    second = await open()
+    hearStorage()
+    await settle()
+    server.events = [...server.events, { ...journal.at(-1), client_id: "later", action_id: "later", actor_seat: 8 }]
+    second.channel.connected()
+    await settle()
+    server.online = false
+    await goOn(first)
+
+    expect(shown(first)).toEqual([8])
+  })
+
+  it("reads the journal again after going on without it, even with nothing to send", async () => {
+    second = await open()
+    first.channel.connected()
+    await settle()
+    speak(second, 4)
+    await settle()
+    server.down = "/journal"
+    press(first, "[data-writer='here']")
+    await settle()
+    const unread = [shown(first), records(first)]
+    server.events = [...journal, { ...journal.at(-1), client_id: "later", action_id: "later", actor_seat: 8 }]
+    server.down = null
+    await settle(9000)
+
+    expect([unread, shown(first)]).toEqual([[[4], true], [8]])
+  })
+
+  it("does not bring back any of the actions the second tab undid with no connection", async () => {
+    second = await open()
+    await goOn(first)
+    server.online = false
+    speak(first, 3)
+    speak(first, 5)
+    await settle()
+    await goOn(second)
+    second.undo()
+    await goOn(first)
+    speak(first, 6)
+    server.online = true
+    await settle(9000)
+
+    expect([added(server.events), shown(first), title(first)]).toEqual([[3, 6], [3, 6], undefined])
+  })
+
+  it("goes on offline from its own journal when it read that after the second tab last recorded", async () => {
+    second = await open()
+    hearStorage()
+    second.element.remove()
+    await settle(50)
+    server.events = [...server.events, { ...journal.at(-1), client_id: "later", action_id: "later", actor_seat: 8 }]
+    await new Promise((resolve) => { setImmediate(resolve) })
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 1000)
+    first.channel.received({ scope: "journal" })
+    await settle()
+    server.online = false
+    press(first, "[data-writer='here']")
+    await settle()
+
+    expect(shown(first)).toEqual([8])
+  })
+
+  it("deletes an action undone in the second tab when only its answer was lost in the first", async () => {
+    second = await open()
+    await goOn(first)
+    server.losing = true
+    speak(first, 3)
+    await settle()
+    server.losing = false
+    server.online = false
+    await goOn(second)
+    second.undo()
+    server.online = true
+    await settle(9000)
+    speak(second, 6)
+    await settle()
+
+    expect([added(server.events), shown(second), title(second)]).toEqual([[6], [6], undefined])
+  })
+
+  it("deletes an action undone after the recording came back while its first request is still on its way", async () => {
+    let release
+    second = await open()
+    await goOn(first)
+    server.held = new Promise((resolve) => { release = resolve })
+    speak(first, 3)
+    server.held = null
+    server.down = "/events"
+    await goOn(second)
+    await goOn(first)
+    first.undo()
+    server.down = null
+    await settle(9000)
+    release()
+    await settle()
+
+    expect([added(server.events), shown(first)]).toEqual([[], []])
+  })
+
+  it("asks the server to delete a finish undone in the second tab, as the first may have sent it", async () => {
+    second = await open()
+    await goOn(first)
+    server.held = new Promise(() => {})
+    first.perform({ type: "finish_game", result: "draw" })
+    server.held = null
+    server.down = "/journal"
+    await goOn(second)
+    second.undo()
+
+    expect(second.queue.items).toEqual([expect.objectContaining({ type: "delete", finish: true })])
+  })
+
+  // The page was rendered before the last action of the first tab was saved.
+  it("keeps the unsent actions of the first tab when the second was rendered on an older journal", async () => {
+    const rendered = server.events
+    speak(first, 3)
+    await settle()
+    server.down = "/events"
+    speak(first, 4)
+    await settle()
+    const current = server.events
+    server.events = rendered
+    second = await open()
+    server.events = current
+    second.channel.connected()
+    await settle()
+
+    expect([shown(second), records(second), title(second)]).toEqual([[3, 4], true, undefined])
+  })
+
   describe("when the finish of the first tab is on its way as the second opens", () => {
     let release
 
@@ -488,6 +673,35 @@ describe("LiveProtocolController in two tabs of one browser", () => {
 
     it("still tells who took it", () => {
       expect(title(first)).toBe("lost to Pixel")
+    })
+
+    it("keeps what the second tab recorded after taking the game back", async () => {
+      press(second, "[data-writer='take_over']")
+      press(second, "[data-writer='confirm']")
+      await settle()
+      first.channel.received({ scope: "writer", writer: me })
+      await settle()
+      server.down = "/events"
+      speak(second, 4)
+      await settle()
+      press(first, "[data-writer='take_over']")
+      press(first, "[data-writer='confirm']")
+      await settle()
+
+      expect([shown(first), stored(), records(first), title(first)]).toEqual([[4], [4], true, undefined])
+    })
+
+    it("leaves the recording to the second tab when the answer to a take over comes after the page was left", async () => {
+      let release
+      server.held = new Promise((resolve) => { release = resolve })
+      press(first, "[data-writer='take_over']")
+      press(first, "[data-writer='confirm']")
+      first.element.remove()
+      await settle()
+      release()
+      await settle()
+
+      expect([first.queue.owned, second.queue.owned]).toEqual([false, true])
     })
 
     it("can take it back in the first tab", async () => {

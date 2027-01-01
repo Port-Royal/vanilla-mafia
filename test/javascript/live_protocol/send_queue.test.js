@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { applyQueued, PermanentError, SendQueue } from "../../../app/javascript/live_protocol/send_queue.js"
 
 const event = (client_id, action_id = client_id) => ({ client_id, action_id })
@@ -37,6 +37,7 @@ describe("SendQueue", () => {
     onStatus: (status) => statuses.push(status),
     onClaimDropped: () => { claimsDropped += 1 },
     onTaken: () => { taken += 1 },
+    shown: () => "the screen",
     sleep: (ms) => { delays.push(ms); return Promise.resolve() }
   })
 
@@ -67,7 +68,7 @@ describe("SendQueue", () => {
     post = vi.fn(() => new Promise(() => {}))
     build().enqueue([event("a")], 3)
 
-    expect(build().items).toEqual([{ type: "post", events: [event("a")], finishesCount: 3 }])
+    expect(build().items).toEqual([{ type: "post", events: [event("a")], finishesCount: 3, unanswered: true }])
   })
 
   it("names the group that holds a finish, sent or not", () => {
@@ -267,13 +268,77 @@ describe("SendQueue", () => {
     })
 
     it("gives it the queue with what was not sent", () => {
-      expect([first.owned, second.owned, second.items]).toEqual([false, true, first.items])
+      expect([first.owned, second.owned, second.items.map((item) => item.events)]).toEqual([false, true, [[event("a")], [event("b")]]])
     })
 
     it("stores nothing of the first tab any more", () => {
       first.discard()
 
-      expect(JSON.parse(storage.data.queue)).toEqual(second.items)
+      expect(JSON.parse(storage.data.queue).map((item) => item.events)).toEqual([[event("a")], [event("b")]])
+    })
+
+    it("sends the first action and its deletion when it is undone, as the first tab may have sent it", () => {
+      second.enqueueDelete("a")
+
+      expect(second.items.map((item) => item.actionId ?? item.events[0].client_id)).toEqual(["a", "b", "a"])
+    })
+
+    it("drops a later action when it is undone: the first tab cannot have sent it yet", () => {
+      second.enqueueDelete("b")
+
+      expect(second.items.map((item) => item.events)).toEqual([[event("a")]])
+    })
+
+    it("knows whether it has added anything since it loaded the queue", () => {
+      const loaded = second.added
+      second.enqueueDelete("b")
+      const undone = second.added
+      first.take()
+      const taken = first.added
+      first.enqueue([event("c")])
+
+      expect([loaded, undone, taken, first.added]).toEqual([false, true, false, true])
+    })
+
+    it("drops the first action when it is undone after a refusal, which means that no attempt saved it", async () => {
+      post = vi.fn(() => Promise.reject(new PermanentError(422)))
+      const reloaded = build()
+      await reloaded.flush()
+      post = vi.fn(async () => {})
+      reloaded.post = post
+      reloaded.enqueueDelete("a")
+      await reloaded.flush()
+
+      expect([post.mock.calls, removed, JSON.parse(storage.data.queue)]).toEqual([[[[event("b")]]], [], []])
+    })
+
+    describe("and asks what the first tab showed", () => {
+      beforeEach(() => {
+        vi.spyOn(Date, "now").mockReturnValue(1000)
+        second.discard()
+      })
+
+      afterEach(() => { vi.restoreAllMocks() })
+
+      it("tells it unless something newer is known", () => {
+        expect([999, 1000, 1001].map((since) => first.shownSince(since))).toEqual(["the screen", "the screen", null])
+      })
+
+      it("stores it under a name of its own", () => {
+        expect(JSON.parse(storage.data.queue_shown)).toEqual({ at: 1000, shown: "the screen" })
+      })
+
+      it("knows nothing when nothing was stored", () => {
+        storage = memoryStorage()
+
+        expect(build().shownSince(0)).toBeNull()
+      })
+    })
+
+    it("marks no claim or deletion as unanswered", () => {
+      storage.data.queue = JSON.stringify([{ type: "delete", actionId: "z" }, { type: "post", events: [event("a")] }])
+
+      expect(build().items).toEqual([{ type: "delete", actionId: "z" }, { type: "post", events: [event("a")] }])
     })
 
     it("stops the first tab before its next request and says so", async () => {

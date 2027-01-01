@@ -48,6 +48,7 @@ export default class extends Controller {
     this.lost = null
     this.elsewhere = false
     this.behind = false
+    this.readAt = 0
     this.heard = false
     this.confirming = false
     this.taking = false
@@ -63,6 +64,7 @@ export default class extends Controller {
       onStatus: (status, refusal) => this.connectionChanged(status, refusal),
       onClaimDropped: () => { this.claimFirst = true },
       onTaken: () => this.yieldToTab(),
+      shown: () => ({ players: this.players, events: this.events }),
       sleep: (delay) => this.waitToRepeat(delay),
       ready: () => this.readBeforeSending()
     })
@@ -141,6 +143,7 @@ export default class extends Controller {
     const { events, removed } = applyQueued(serverEvents, this.queue.items)
     this.players = restorePlayers(players, removed)
     this.events = events
+    this.queue.persist()
   }
 
   // A (re)subscription hears nothing of what changed before it, so the page reads the journal again.
@@ -360,8 +363,8 @@ export default class extends Controller {
   }
 
   // Takes the recording from the other tab, along with what it has not sent, so nothing is lost and there is nothing to
-  // ask. The journal is read first. Without an answer the page goes on from the one it shows, as the judge must be able
-  // to record offline, and reads it before it sends.
+  // ask. The journal is read first. Without an answer the page goes on from what the other tab showed, or from the journal
+  // it has read itself since, as the judge must be able to record offline, and reads the journal before it sends.
   async recordHere() {
     this.taking = true
     this.render()
@@ -371,7 +374,9 @@ export default class extends Controller {
     if (!read) {
       this.behind = true
       this.follow(this.writer, this.finished)
-      this.showJournal(this.players, this.events)
+      const { players, events } = this.queue.shownSince(this.readAt) ?? this
+      this.showJournal(players, events)
+      this.readLater()
     }
     this.queue.flush()
     this.render()
@@ -408,7 +413,7 @@ export default class extends Controller {
   // as it does with a lost game.
   refresh() {
     clearTimeout(this.readAgain)
-    const ticket = { pending: true, reading: true }
+    const ticket = { pending: true, reading: true, at: Date.now() }
     this.latestRefresh = ticket
     ticket.read = this.readJournal(ticket)
     return ticket.read
@@ -427,8 +432,10 @@ export default class extends Controller {
     else this.behind &&= this.claiming
     if (!journal) return false
     const movedOn = this.movedOn(journal)
-    if (this.takenBy(journal.writer) || (movedOn && droppedActions(this.queue.items, journal.events) > 0)) this.drop(journal.writer, journal.events)
-    else if (movedOn) this.queue.discard()
+    // What was loaded from the storage was recorded on a newer journal than the page shows, so it stays on top of this one.
+    const outdated = movedOn && this.queue.added
+    if (this.takenBy(journal.writer) || (outdated && droppedActions(this.queue.items, journal.events) > 0)) this.drop(journal.writer, journal.events)
+    else if (outdated) this.queue.discard()
     if (!this.readOnly) {
       if (journal.finished ? this.finishedHere(journal) : !this.refused && !movedOn && !this.finishOutdated) {
         if (!this.claiming) this.writer = journal.writer
@@ -441,6 +448,7 @@ export default class extends Controller {
     }
     this.refused = false
     this.follow(journal.writer, journal.finished)
+    this.readAt = ticket.at
     this.showJournal(journal.players, journal.events)
     this.tellDroppedFinish()
     // The player chosen in a review goes with it.
@@ -504,6 +512,7 @@ export default class extends Controller {
     this.render()
     this.focusWriter("[role='dialog']")
     const lostBefore = this.lost
+    const taken = readOnlyFor(this.writer, this.self) || claimNeeded(this.writer, this.self)
     let response
     try {
       response = await this.fetchJson(this.writerUrlValue, "POST", { writer_id: this.writerId, take_over: true }, signal)
@@ -524,14 +533,17 @@ export default class extends Controller {
       this.takeOverDone()
       return
     }
+    // A page that was left takes the queue from no other.
+    if (!this.element.dataset.liveProtocolConnected) return
     // A page that only shows has nothing unsent: the queue went when the game was lost, so nothing is
     // left to report as refused either.
     this.lost = null
     this.ui = emptyUi()
     this.connection = "saved"
-    // What another tab had not sent when the game was lost goes, and the judge is told, as on any loss.
+    // What another tab had not sent when the game was lost goes, and the judge is told, as on any loss. What a tab recorded
+    // after it had taken the game back stays.
     this.queue.take()
-    if (this.queue.items.length > 0) this.drop(this.writer)
+    if (taken && this.queue.items.length > 0) this.drop(this.writer)
     if (await Promise.race([this.refresh(), aborted(signal)])) this.takeOverDone()
     else this.takeOverFailed("unread")
   }

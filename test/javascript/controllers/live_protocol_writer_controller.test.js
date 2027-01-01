@@ -3196,7 +3196,7 @@ describe("LiveProtocolController and the writer of the game", () => {
         respond = (url) => (url === "/journal" ? json(200, reset) : json(500))
         await readJournal()
 
-        expect([status().textContent, queued()]).toEqual(["connection.offline", [note]])
+        expect([status().textContent, queued()]).toEqual(["connection.offline", [{ ...note, unanswered: true }]])
       })
     })
 

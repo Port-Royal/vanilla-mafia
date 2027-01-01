@@ -3,7 +3,8 @@
 // loses nothing. Sending again is safe: the server recognises events by client_id. A claim of the
 // game, when the page needs one before writing, goes through the queue too, ahead of the writes.
 // All tabs of a browser share the storage, so one tab has the queue at a time: the last to open the game or to take the
-// queue. It marks the storage with its own id. Another tab neither sends nor stores anything from then on.
+// queue. It marks the storage with its own id. Another tab neither sends nor stores anything from then on. Beside the
+// queue lies what its tab shows (`shown`), for the tab that takes the queue with no connection.
 
 const RETRY_DELAYS = [1000, 2000, 5000]
 
@@ -20,9 +21,10 @@ const isFinish = (event) => event.kind === "game_finished"
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
 
 export class SendQueue {
-  constructor({ post, remove, claim, storage, storageKey, onStatus, onClaimDropped, onTaken = () => {}, sleep = wait, ready = () => null }) {
-    Object.assign(this, { post, remove, claim, storage, storageKey, onStatus, onClaimDropped, onTaken, sleep, ready })
+  constructor({ post, remove, claim, storage, storageKey, onStatus, onClaimDropped, onTaken = () => {}, shown = () => null, sleep = wait, ready = () => null }) {
+    Object.assign(this, { post, remove, claim, storage, storageKey, onStatus, onClaimDropped, onTaken, shown, sleep, ready })
     this.tabKey = `${storageKey}_tab`
+    this.shownKey = `${storageKey}_shown`
     this.tab = crypto.randomUUID()
     this.claimStorage()
     this.current = null
@@ -53,12 +55,15 @@ export class SendQueue {
       // Storage can be full or blocked.
     }
     this.items = this.load()
+    // Whether the page has added to what it loaded.
+    this.added = false
     this.dropLoneClaim()
   }
 
   // `finishesCount`: how many finishes of the game the page knew of when the judge made the events.
   enqueue(events, finishesCount) {
     this.items.push({ type: "post", events, finishesCount })
+    this.added = true
     this.persist()
     this.flush()
   }
@@ -66,6 +71,7 @@ export class SendQueue {
   // A finish that may have arrived is not repeated once undone: arriving again, it would end the game for good. Its
   // deletion still goes: the server refuses it if the finish got through, and so the page learns that the game is finished.
   enqueueDelete(actionId) {
+    this.added = true
     if (this.finishMayHaveArrived(actionId)) {
       this.dropFinish()
       this.items.push({ type: "delete", actionId, finish: true })
@@ -118,9 +124,10 @@ export class SendQueue {
   }
 
   // Not yet sent means nothing to tell the server. A group on its way is another matter: it may
-  // already have arrived, so it gets a deletion of its own.
+  // already have arrived, so it gets a deletion of its own. So may the first one loaded: it goes
+  // again before its deletion, so that the server knows its first request too, should that come later.
   dropUnsent(actionId) {
-    const inQueue = (item) => item !== this.current && item.type === "post" && item.events.some((event) => event.action_id === actionId)
+    const inQueue = (item) => item !== this.current && !item.unanswered && item.type === "post" && item.events.some((event) => event.action_id === actionId)
     if (!this.items.some(inQueue)) return false
 
     this.items = this.items
@@ -166,6 +173,7 @@ export class SendQueue {
       return false
     } catch (error) {
       if (error instanceof PermanentError) {
+        this.settleRefused()
         this.onStatus("rejected", error)
         return true
       }
@@ -182,17 +190,34 @@ export class SendQueue {
     }
   }
 
+  // The server takes again what it has saved, so an action it refuses never was. Only a finish may have been saved and
+  // then gone with the result.
+  settleRefused() {
+    if (!this.current.events?.some(isFinish)) delete this.current.unanswered
+  }
+
   deliver(item) {
     if (item.type === "claim") return this.claim()
     return item.type === "post" ? this.post(item.events) : this.remove(item.actionId)
   }
 
+  // The page that stored the queue may have sent its first item, and no other, with no answer so far.
   load() {
+    const stored = this.read(this.storageKey)
+    return Array.isArray(stored) ? stored.map((item, index) => (index === 0 && item.type === "post" ? { ...item, unanswered: true } : item)) : []
+  }
+
+  // What the tab that had the queue showed when it last stored it, if that was no earlier than `since`.
+  shownSince(since) {
+    const stored = this.read(this.shownKey)
+    return stored?.at >= since ? stored.shown : null
+  }
+
+  read(key) {
     try {
-      const stored = JSON.parse(this.storage.getItem(this.storageKey))
-      return Array.isArray(stored) ? stored : []
+      return JSON.parse(this.storage.getItem(key))
     } catch {
-      return []
+      return null
     }
   }
 
@@ -200,6 +225,7 @@ export class SendQueue {
     if (!this.owned) return
     try {
       this.storage.setItem(this.storageKey, JSON.stringify(this.items))
+      this.storage.setItem(this.shownKey, JSON.stringify({ at: Date.now(), shown: this.shown() }))
     } catch {
       // Storage can be full or blocked. The queue still works until the page closes.
     }
