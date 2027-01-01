@@ -1968,12 +1968,76 @@ describe("LiveProtocolController and the writer of the game", () => {
         expect(reads()).toBe(1)
       })
 
-      it("does not repeat it on a page that only shows the game", async () => {
+      it("reads it again on a page that only shows the game, until it is answered", async () => {
         await mount({ writer: mafhost })
-        await fail(offline)
+        respond = offline
+        cable.callbacks.connected()
+        cable.callbacks.received({ scope: "journal" })
+        await vi.advanceTimersByTimeAsync(4000)
+        const failed = [reads(), controller.events]
+        respond = () => json(200, { players, events: deal, writer: mafhost })
+        await vi.advanceTimersByTimeAsync(20000)
+
+        expect([failed, reads(), controller.events]).toEqual([[4, events], 5, deal])
+      })
+
+      it("does not repeat a read the server refused to a page that only shows the game", async () => {
+        await mount({ writer: mafhost })
+        await fail(() => json(403))
         await vi.advanceTimersByTimeAsync(20000)
 
         expect(reads()).toBe(1)
+      })
+
+      it("keeps the player chosen in the review of a finished game", async () => {
+        await mount({ list: partway, finished: true })
+        await fail(offline)
+        press("Digit4")
+        respond = () => json(200, { players, events: over, writer: null, finished: true })
+        await vi.advanceTimersByTimeAsync(2000)
+
+        expect([controller.events, controller.ui.filter]).toEqual([over, 4])
+      })
+
+      it("keeps the question of a take over and its focus", async () => {
+        await mount({ writer: mafhost })
+        await fail(offline)
+        click("[data-writer='take_over']")
+        document.querySelector("[data-writer='confirm']").focus()
+        respond = () => json(200, { players, events: deal, writer: mafhost })
+        await vi.advanceTimersByTimeAsync(2000)
+
+        expect([controller.events, document.activeElement.dataset.writer]).toEqual([deal, "confirm"])
+      })
+
+      it("keeps a take over on its way busy, and writes once it is answered", async () => {
+        const answer = deferred()
+        await mount({ writer: mafhost })
+        await fail(offline)
+        click("[data-writer='take_over']")
+        respond = (url) => (url === "/writer" ? answer.promise : json(200, { players, events: deal, writer: mafhost }))
+        click("[data-writer='confirm']")
+        await vi.advanceTimersByTimeAsync(2000)
+        const during = [controller.events, document.querySelector("[role='dialog']").getAttribute("aria-busy")]
+        respond = () => json(200, { players, events, writer: me })
+        answer.resolve(new Response(JSON.stringify({ writer: me }), { status: 200 }))
+        await vi.advanceTimersByTimeAsync(20000)
+
+        expect([during, document.querySelector("[role='dialog']"), work() !== null, reads()]).toEqual([[deal, "true"], null, true, 3])
+      })
+
+      it("writes after a take over whose own read failed", async () => {
+        await mount({ writer: mafhost })
+        cable.callbacks.connected()
+        click("[data-writer='take_over']")
+        respond = (url) => (url === "/writer" ? json(200, { writer: me }) : json(500))
+        click("[data-writer='confirm']")
+        await vi.advanceTimersByTimeAsync(0)
+        const { takeOverError } = controller
+        respond = () => json(200, { players, events: deal, writer: me })
+        await vi.advanceTimersByTimeAsync(2000)
+
+        expect([takeOverError, document.querySelector("[role='dialog']"), work() !== null, controller.events]).toEqual(["unread", null, true, deal])
       })
 
       it("keeps one repetition when another read fails meanwhile", async () => {
@@ -1986,13 +2050,17 @@ describe("LiveProtocolController and the writer of the game", () => {
         expect(reads()).toBe(3)
       })
 
-      it("stops once the game is lost", async () => {
+      it("shows the journal of a lost game once it is answered, and still tells of the loss and the dropped actions", async () => {
         await mount({ writer: me })
         await fail(offline)
+        suspect(2)
         cable.callbacks.received({ scope: "writer", writer: mafhost })
+        await vi.advanceTimersByTimeAsync(0)
+        const alert = banner().outerHTML
+        respond = () => json(200, { players, events: deal, writer: mafhost })
         await vi.advanceTimersByTimeAsync(20000)
 
-        expect([lost(), reads()]).toEqual([true, 2])
+        expect([lost(), controller.lost.dropped, banner().outerHTML, controller.events, reads()]).toEqual([true, 1, alert, deal, 4])
       })
 
       it("stops while the channel is down: the next subscription reads it", async () => {
