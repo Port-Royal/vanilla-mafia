@@ -19,7 +19,9 @@ vi.mock("@rails/actioncable", () => ({
 }))
 
 const players = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((seat) => ({ seat, name: `И${seat}`, role_code: null }))
-const texts = new Proxy({}, { get: (_target, name) => (name === "seats" ? "" : new Proxy({}, { get: (_t, inner) => `${String(name)}.${String(inner)}` })) })
+// The groups are listed, unlike in the other tests: the controller copies the texts, and a bare Proxy copies as empty.
+const TEXT_GROUPS = ["review", "filter", "summary", "sheet", "writer", "connection", "common", "strip", "roles", "deal", "speech", "vote", "night", "best", "leaving", "finish", "results", "out", "actions", "pending", "log", "errors"]
+const texts = Object.fromEntries(TEXT_GROUPS.map((group) => [group, new Proxy({}, { get: (_target, name) => `${group}.${String(name)}` })]))
 const actions = [{ type: "finish_deal", mode: "static", seats: [5], text: "план" }, { type: "assign_roles", seats: [1, 3, 4, 2] }]
 const journal = (list) => list.reduce((done, action, index) =>
   [...done, ...decide(replay(players, done), action).events.map((event) => ({ ...event, action_id: `a${index}` }))], [])
@@ -1369,8 +1371,8 @@ describe("LiveProtocolController and the writer of the game", () => {
       await tick()
     })
 
-    it("shows the refusal and no writer alert", () => {
-      expect([document.querySelector(".lp-status--bad").textContent, banner()]).toEqual(["connection.rejected", null])
+    it("says the game is finished and the action is not saved, with no writer alert", () => {
+      expect([document.querySelector(".lp-status--bad").textContent, banner()]).toEqual(["connection.rejected_finished", null])
     })
   })
 
@@ -1580,14 +1582,14 @@ describe("LiveProtocolController and the writer of the game", () => {
 
       it("says so and keeps them", () => {
         expect([status().textContent, status().classList.contains("lp-status--bad"), queued().length, controller.events.at(-1).client_id])
-          .toEqual(["connection.rejected", true, 1, "old"])
+          .toEqual(["connection.rejected_finished", true, 1, "old"])
       })
 
       it("keeps showing them, without sending again, when the journal is read again", async () => {
         journalAnswer({ events: partway })
         await readJournal()
 
-        expect([controller.events.at(-1).client_id, status().textContent, sent("/events").length]).toEqual(["old", "connection.rejected", 1])
+        expect([controller.events.at(-1).client_id, status().textContent, sent("/events").length]).toEqual(["old", "connection.rejected_finished", 1])
       })
 
       it("sends them once the result is reset", async () => {
@@ -1595,6 +1597,16 @@ describe("LiveProtocolController and the writer of the game", () => {
         await readJournal()
 
         expect([sent("/events").length, queued(), status().textContent]).toEqual([2, [], "connection.saved"])
+      })
+
+      it.each([["refuses them for another reason", 422, "connection.rejected"], ["fails", 500, "connection.offline"]])("no longer names a finished game when the server %s after the reset", async (_name, code, shown) => {
+        respond = (url) => (url === "/journal" ? json(200, { players, events: partway, writer: null, finished: false }) : json(code))
+        await readJournal()
+        await tick()
+        const { textContent } = status()
+        controller.queue.discard()
+
+        expect([textContent, sent("/events").length]).toEqual([shown, 2])
       })
 
       it("sends them without a claim, to learn from the server whether it lost the game", async () => {
@@ -1631,7 +1643,7 @@ describe("LiveProtocolController and the writer of the game", () => {
           await open([{ type: "post", events: finish }])
         })
 
-        it("says so and forgets the finish", () => {
+        it("advises a reload, with nothing left unsent, and forgets the finish", () => {
           expect([status().textContent, queued()]).toEqual(["connection.rejected", []])
         })
 
@@ -1654,10 +1666,12 @@ describe("LiveProtocolController and the writer of the game", () => {
       it("sends the other actions of the queue once the result is reset", async () => {
         respond = () => json(409)
         await open([{ type: "post", events: [...note.events, ...finish] }])
+        const refused = status().textContent
         respond = (url) => (url === "/journal" ? json(200, reset) : json(200, { saved: [] }))
         await readJournal()
 
-        expect([sent("/events").at(-1).body.events.map((event) => event.kind), queued()]).toEqual([["note"], []])
+        expect([refused, sent("/events").at(-1).body.events.map((event) => event.kind), queued(), status().textContent])
+          .toEqual(["connection.rejected_finished", ["note"], [], "connection.saved"])
       })
 
       it("keeps saying the connection is lost after a reset while the finish still waits to be sent again", async () => {
@@ -1674,6 +1688,20 @@ describe("LiveProtocolController and the writer of the game", () => {
         await open([{ type: "post", events: finish }])
 
         expect(queued().flatMap((item) => item.events.map((event) => event.kind))).toEqual(["game_finished"])
+      })
+    })
+
+    describe("with an unsent undo the server refuses", () => {
+      beforeEach(async () => {
+        window.localStorage.setItem(queueKey, JSON.stringify([{ type: "delete", actionId: "a1" }]))
+        respond = () => json(409)
+        await mount({ list: events, finished: true })
+        await flushPromises()
+        await tick()
+      })
+
+      it("says the game is finished and the undo is not saved", () => {
+        expect([status().textContent, queued().length]).toEqual(["connection.rejected_finished", 1])
       })
     })
 

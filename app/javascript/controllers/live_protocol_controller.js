@@ -47,7 +47,7 @@ export default class extends Controller {
       claim: () => this.request(this.writerUrlValue, "POST", { take_over: false }),
       storage: window.localStorage,
       storageKey: `live_protocol_queue_${this.gameIdValue}`,
-      onStatus: (status) => this.connectionChanged(status)
+      onStatus: (status, refusal) => this.connectionChanged(status, refusal)
     })
     this.follow(JSON.parse(this.writerValue || "null"), this.finishedValue)
     this.showJournal(this.playersValue, this.eventsValue)
@@ -333,8 +333,9 @@ export default class extends Controller {
     this.render()
   }
 
-  connectionChanged(status) {
+  connectionChanged(status, refusal = null) {
     this.connection = status
+    this.refusal = refusal
     if (status === "saved" && this.finishing) {
       window.location.assign(this.afterFinishUrlValue)
       return
@@ -342,11 +343,20 @@ export default class extends Controller {
     this.renderStatus()
   }
 
+  // A finished game refuses the unsent actions again after a reload, so "rejected" is then told in other words. They
+  // stay in the queue until the result is reset. With none left a reload does help: a refused finish is dropped. A
+  // conflict with another writer leaves none either.
+  get texts() {
+    const texts = this.textsValue
+    if (this.refusal?.status !== 409 || droppedActions(this.queue.items) === 0) return texts
+    return { ...texts, connection: { ...texts.connection, rejected: texts.connection.rejected_finished } }
+  }
+
   // Rebuilding the screen would take the cursor out of the field the judge is typing in.
   renderStatus() {
     const badge = this.element.querySelector(".lp-status")
     if (!badge || this.watching) return
-    badge.textContent = this.textsValue.connection[this.connection]
+    badge.textContent = this.texts.connection[this.connection]
     badge.classList.toggle("lp-status--bad", ["offline", "rejected"].includes(this.connection))
   }
 
@@ -516,7 +526,7 @@ export default class extends Controller {
     const kept = this.writerFocus()
     const clock = { hour12: this.hour12Value, locale: document.documentElement.lang || undefined }
     this.element.innerHTML = writerHtml(view, this.textsValue.writer, clock)
-      + renderScreen(this.state, this.ui, this.textsValue, this.hint, this.connection, { readOnly: this.readOnly, review: this.reviewing })
+      + renderScreen(this.state, this.ui, this.texts, this.hint, this.connection, { readOnly: this.readOnly, review: this.reviewing })
     this.restoreScroll()
     if (kept) this.focusWriter(kept)
     const field = this.fieldToFocus(focus)

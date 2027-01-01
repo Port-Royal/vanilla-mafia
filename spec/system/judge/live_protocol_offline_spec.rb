@@ -88,4 +88,32 @@ RSpec.describe "Live protocol send queue" do
     press_keys("n", "5")
     expect(page).to have_css(".lp-status--bad", text: I18n.t("live_protocols.screen.connection.rejected"))
   end
+
+  context "when the game is finished elsewhere before the actions are sent" do
+    let(:finished_text) { I18n.t("live_protocols.screen.connection.rejected_finished") }
+    let(:reopen) do
+      lambda do
+        visit live_judge_protocol_path(game)
+        expect_controller_connected("#live-protocol[data-live-protocol-connected]")
+      end
+    end
+
+    before do
+      cut_connection.call
+      press_keys("n", "5")
+      expect(page).to have_css(".lp-status--bad")
+      game.update!(result: "draw")
+      reopen.call
+    end
+
+    it "says the game is finished and sends the actions once the result is reset" do
+      expect(page).to have_css(".lp-status--bad", exact_text: finished_text, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+      expect(journal_kinds.call).to eq(%w[deal roles])
+
+      game.update!(result: "in_progress")
+      reopen.call
+      expect(page).to have_css(".lp-status", exact_text: saved_text, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+      expect(journal_kinds.call).to eq(%w[deal roles nominate])
+    end
+  end
 end
