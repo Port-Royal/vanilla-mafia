@@ -426,11 +426,11 @@ describe("LiveProtocolController and a finish made before the game was finished 
       expect(reads()).toBe(1)
     })
 
-    it("does not repeat it on a page that only shows the game", async () => {
+    it("repeats it on a page that only shows the game", async () => {
       cable.callbacks.received({ scope: "writer", writer: mafhost })
       await pass(2 * READ_AGAIN_DELAY)
 
-      expect(reads()).toBe(1)
+      expect(reads()).toBe(3)
     })
   })
 })

@@ -384,7 +384,6 @@ export default class extends Controller {
       this.follow(this.writer, this.finished)
       const { players, events } = this.queue.shownSince(this.readAt) ?? this
       this.showJournal(players, events)
-      this.readLater()
     }
     this.queue.flush()
     this.render()
@@ -495,9 +494,9 @@ export default class extends Controller {
     }
   }
 
-  // A page that writes must learn what it missed. With the channel down the next subscription reads the journal.
+  // With the channel down the next subscription reads the journal.
   readLater() {
-    if (this.readOnly || !this.element.dataset.liveProtocolSubscribed) return
+    if (!this.element.dataset.liveProtocolSubscribed) return
     this.readAgain = setTimeout(() => this.refresh(), READ_AGAIN_DELAY)
   }
 
