@@ -48,6 +48,15 @@ export class SendQueue {
     this.persist()
   }
 
+  // The game is finished already, so its finish has nothing left to do: sent after the result is reset, it would
+  // finish the game again. The rest stays.
+  dropFinish() {
+    this.items = this.items
+      .map((item) => (item.type === "post" ? { ...item, events: item.events.filter((event) => event.kind !== "game_finished") } : item))
+      .filter((item) => item.type !== "post" || item.events.length > 0)
+    this.persist()
+  }
+
   flush() {
     this.draining ??= this.drain().finally(() => { this.draining = null })
     return this.draining

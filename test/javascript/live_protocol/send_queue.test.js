@@ -360,6 +360,25 @@ describe("SendQueue", () => {
     })
   })
 
+  describe("dropping the finish of the game", () => {
+    const finish = { client_id: "f", action_id: "f", kind: "game_finished" }
+    const stored = () => JSON.parse(storage.data.queue)
+
+    it("keeps everything else, in order, also in storage", () => {
+      storage = memoryStorage({
+        queue: JSON.stringify([
+          { type: "claim" }, { type: "post", events: [event("a"), finish] }, { type: "delete", actionId: "x" },
+          { type: "post", events: [finish] }, { type: "post", events: [event("b")] }
+        ])
+      })
+      const queue = build()
+      queue.dropFinish()
+
+      const kept = [{ type: "claim" }, { type: "post", events: [event("a")] }, { type: "delete", actionId: "x" }, { type: "post", events: [event("b")] }]
+      expect([queue.items, stored()]).toEqual([kept, kept])
+    })
+  })
+
   describe("discarding", () => {
     it("drops every unsent item and forgets them in storage", () => {
       post = vi.fn(() => new Promise(() => {}))

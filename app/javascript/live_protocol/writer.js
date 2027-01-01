@@ -106,11 +106,11 @@ function bannerHtml({ writer, finished, lost, taking }, texts, options) {
   return finished ? finishedBanner(texts) : readOnlyBanner(writer, texts, options, taking)
 }
 
-// What the page shows above the console: nothing while it writes; who leads while it only shows; the alert
+// What the page shows above the console: nothing while it writes or reviews a finished game; who leads while it only shows; the alert
 // after another writer took the game from it; that the game is finished; and the confirmation of a take over,
 // busy while it is on its way (`taking`) and with the reason it failed (`error`: offline, finished, failed or
 // unread), as an alert only when `announce`: a screen reader would read the failure again on every rebuild.
-export function writerHtml({ writer, readOnly, finished = false, lost, confirming, taking = false, error = null, announce = true }, texts, options) {
-  if (!readOnly) return ""
+export function writerHtml({ writer, readOnly, finished = false, review = false, lost, confirming, taking = false, error = null, announce = true }, texts, options) {
+  if (!readOnly || (review && !lost)) return ""
   return bannerHtml({ writer, finished, lost, taking }, texts, options) + (confirming ? takeOverDialog(writer, texts, { taking, error, announce }) : "")
 }

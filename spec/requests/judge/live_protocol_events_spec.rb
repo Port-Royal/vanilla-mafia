@@ -124,6 +124,26 @@ RSpec.describe "Judge live protocol" do
     end
   end
 
+  describe "GET /judge/protocols/:id/live: whether the game is finished" do
+    let(:finished_value) { css_select("#live-protocol").first["data-live-protocol-finished-value"] }
+
+    before { get live_judge_protocol_path(game) }
+
+    context "when the game is in progress" do
+      it "says it is not" do
+        expect(finished_value).to eq("false")
+      end
+    end
+
+    context "when the game is finished" do
+      let(:game) { create(:game, result: "draw") }
+
+      it "says so" do
+        expect(finished_value).to eq("true")
+      end
+    end
+  end
+
   describe "GET /judge/protocols/:id/live with a writer" do
     let(:writer_value) { JSON.parse(css_select("#live-protocol").first["data-live-protocol-writer-value"]) }
 

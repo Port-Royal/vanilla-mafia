@@ -6,6 +6,7 @@ class Judge::LiveProtocolsController < Judge::LiveProtocolBaseController
     @events = @game.game_protocol_events.order(:position)
     @texts = screen_texts
     @writer = judge_writer
+    @finished = !@game.in_progress?
   end
 
   private

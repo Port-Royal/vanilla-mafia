@@ -796,6 +796,35 @@ describe("the night checks", () => {
   })
 })
 
+describe("the review of a finished game", () => {
+  const partway = [...dayActions, { type: "foul", seats: [5] }, { type: "nominate", seats: [6] }]
+  const page = (ui = {}, texts_ = texts) => {
+    document.body.innerHTML = renderScreen(stateAfter(partway), { ...emptyUi(), ...ui }, texts_, "", "rejected", { readOnly: true, review: true })
+    return document.body
+  }
+
+  it("says the game is finished when the journal has no result", () => {
+    expect([page().querySelector(".lp-eyebrow").textContent, page().querySelector(".lp-headline").textContent]).toEqual(["finish.eyebrow", "finish.done"])
+  })
+
+  it("sums up the journal in the work panel, not dimmed, in three columns", () => {
+    expect([page().querySelector("#lp-work .lp-summary") !== null, page().querySelector(".lp-dim, .lp-main--read-only"), page().querySelectorAll(".lp-main > .lp-col").length])
+      .toEqual([true, null, 3])
+  })
+
+  it("shows the roles and the secrets of the deal", () => {
+    expect([page().querySelector('[data-seat="1"] [data-role="don"]') !== null, page().querySelector(".lp-log").textContent.includes("тайный план")]).toEqual([true, true])
+  })
+
+  it("shows the state of the send queue", () => {
+    expect(page().querySelector(".lp-status--bad").textContent).toBe("connection.rejected")
+  })
+
+  it("filters the log by the chosen player, with nothing to delete", () => {
+    expect([page({ filter: 6 }).querySelector(".lp-filter b").textContent, page({ filter: 6 }).querySelector("[data-delete]")]).toEqual(["6 И6", null])
+  })
+})
+
 describe("renderScreen for a page that only shows", () => {
   const page = (readOnly) => {
     document.body.innerHTML = renderScreen(stateAfter(dayActions), emptyUi(), texts, "", "rejected", { readOnly })
@@ -820,6 +849,30 @@ describe("renderScreen for a page that only shows", () => {
 
   it("keeps the journal", () => {
     expect(page(true).querySelector(".lp-log").children.length).toBeGreaterThan(0)
+  })
+
+  it("offers nothing to delete or cancel", () => {
+    document.body.innerHTML = renderScreen(stateAfter([...dayActions, { type: "foul", seats: [5] }]), emptyUi(), texts, "", "saved", { readOnly: true })
+
+    expect([document.querySelector("[data-delete], [data-cancel]"), document.querySelector('[data-seat="5"] .lp-dot--on').getAttributeNames()]).toEqual([null, ["class"]])
+  })
+
+  it("puts nothing between the panels, the seats and the records", () => {
+    const panels = [".lp-main", '[data-scroll="seats"]', ".lp-log"].map((selector) => page(true).querySelector(selector))
+
+    expect(panels.flatMap((panel) => [...panel.childNodes]).filter((node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim())).toEqual([])
+  })
+
+  it("shows a saved connection and no hint unless told otherwise", () => {
+    document.body.innerHTML = renderScreen(stateAfter(dayActions), emptyUi(), texts)
+
+    expect([document.querySelector(".lp-status").textContent, document.querySelector(".lp-flash")]).toEqual(["connection.saved", null])
+  })
+
+  it("lets the writer delete a record and cancel a foul", () => {
+    document.body.innerHTML = renderScreen(stateAfter([...dayActions, { type: "foul", seats: [5] }]), emptyUi(), texts)
+
+    expect([document.querySelectorAll("[data-delete]").length > 0, document.querySelector(".lp-dot--on").dataset]).toMatchObject([true, { cancel: "cancel_foul", cancelSeat: "5" }])
   })
 
   it("keeps everything for the writer", () => {
