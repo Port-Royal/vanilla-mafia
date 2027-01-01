@@ -522,6 +522,19 @@ RSpec.describe SaveGameProtocolService do
         described_class.call(game: game_to_update, game_params: {}, participations_params: participations_params)
         expect(legacy.reload.seat).to eq(10)
       end
+
+      context "when another legacy participation is left without a seat" do
+        let!(:left_out) { create(:game_participation, game: game_to_update, player: create(:player, name: "Без места"), seat: nil) }
+        let!(:result) { described_class.call(game: game_to_update, game_params: {}, participations_params: participations_params) }
+
+        it "gives the seat to the one created first" do
+          expect([ legacy, left_out ].map { |participation| participation.reload.seat }).to eq([ 10, nil ])
+        end
+
+        it "returns only the participations it wrote" do
+          expect(result.participations.map(&:seat)).to eq((1..10).to_a)
+        end
+      end
     end
 
     context "when every seat is taken and a legacy participation has none" do

@@ -166,6 +166,34 @@ RSpec.describe "Judge::Protocols role visibility broadcasts" do
         end
       end
 
+      # The form shows a participation saved without a seat on the first free one, and saving writes that seat.
+      context "with a player who had no seat" do
+        let(:seat_message) { ->(seat, field, value) { { scope: "participation", seat:, field:, value: } } }
+
+        before { create(:game_participation, game:, seat: nil, role_code: "don", player: create(:player, name: "Без места")) }
+
+        it "sends the whole seat once" do
+          save_form.call({ "1" => { player_name: "Без места", role_code: "don" }, "3" => seat_params })
+          expect(sent).to eq([
+            seat_message.call(1, "player_name", "Без места"), seat_message.call(1, "role_code", "don"),
+            seat_message.call(1, "status", "alive"), seat_message.call(1, "best_move_seats", nil)
+          ])
+        end
+
+        it "sends the seat once with the values the same save changed, in the order of the form" do
+          save_form.call({ "1" => { player_name: "Новичок", role_code: "peace" }, "3" => seat_params.merge(role_code: "don") })
+          expect(sent).to eq([
+            seat_message.call(1, "player_name", "Новичок"), seat_message.call(1, "role_code", "peace"),
+            seat_message.call(1, "status", "alive"), seat_message.call(1, "best_move_seats", nil), role_message
+          ])
+        end
+
+        it "empties the seat once when the form clears it" do
+          save_form.call({ "1" => { player_name: "" }, "3" => seat_params })
+          expect(sent).to eq([ seat_message.call(1, "player_name", "") ])
+        end
+      end
+
       context "with the seat cleared" do
         before { save_form.call({ "3" => { player_name: "", role_code: "peace" } }) }
 
