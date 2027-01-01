@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { stopApplication, teardown } from "../support/stimulus.js"
 import GameOverlayController from "../../../app/javascript/controllers/game_overlay_controller.js"
 
-const cable = vi.hoisted(() => ({ params: null, callbacks: null }))
+const cable = vi.hoisted(() => ({ params: null, callbacks: null, perform: vi.fn() }))
 
 vi.mock("@rails/actioncable", () => ({
   createConsumer: () => ({
@@ -11,7 +11,7 @@ vi.mock("@rails/actioncable", () => ({
       create: (params, callbacks) => {
         cable.params = params
         cable.callbacks = callbacks
-        return { unsubscribe() {} }
+        return { unsubscribe() {}, perform: cable.perform }
       }
     }
   })
@@ -842,6 +842,7 @@ describe("GameOverlayController OBS scene of the technical pause", () => {
       <div id="game-overlay"
            data-controller="game-overlay"
            data-game-overlay-game-id-value="7"
+           data-game-overlay-version-value="v1"
            data-game-overlay-phase-value="${phase}"
            data-game-overlay-host-state-value='${JSON.stringify(hostState)}'
            data-game-overlay-host-state-labels-value='${JSON.stringify(labels)}'></div>
@@ -1081,6 +1082,104 @@ describe("GameOverlayController reconnection", () => {
   })
 })
 
+describe("GameOverlayController change before the first subscription", () => {
+  let application
+  let controller
+
+  const draw = async ({ gameId = 7, version = "v1", phase = "day" } = {}) => {
+    teardown(application)
+    document.body.innerHTML = `
+      <div id="game-overlay" data-controller="game-overlay" data-game-overlay-game-id-value="${gameId}"
+           data-game-overlay-version-value="${version}" data-game-overlay-phase-value="${phase}"></div>`
+    application = Application.start()
+    application.register("game-overlay", GameOverlayController)
+    await Promise.resolve()
+    controller = application.getControllerForElementAndIdentifier(document.getElementById("game-overlay"), "game-overlay")
+    controller.reload = vi.fn()
+  }
+
+  const answer = (version) => cable.callbacks.received({ scope: "version", version, host_state: {} })
+
+  beforeEach(async () => {
+    window.sessionStorage.clear()
+    cable.perform.mockClear()
+    await draw()
+  })
+
+  afterEach(() => {
+    teardown(application)
+  })
+
+  it("asks for the current version only once it is subscribed", () => {
+    const askedBefore = cable.perform.mock.calls.length
+    cable.callbacks.connected()
+
+    expect([askedBefore, cable.perform.mock.calls]).toEqual([0, [["report_version"]]])
+  })
+
+  it("does not ask on a reconnect, which reloads anyway", () => {
+    cable.callbacks.connected()
+    cable.callbacks.connected()
+
+    expect(cable.perform).toHaveBeenCalledOnce()
+  })
+
+  it("stays when the version is the one it was drawn with", () => {
+    answer("v1")
+
+    expect(controller.reload).not.toHaveBeenCalled()
+  })
+
+  it("reloads when the version is another one", () => {
+    answer("v2")
+
+    expect(controller.reload).toHaveBeenCalledOnce()
+  })
+
+  it("does not reload again when the reload drew the same version", async () => {
+    answer("v2")
+    await draw()
+    answer("v2")
+
+    expect(controller.reload).not.toHaveBeenCalled()
+  })
+
+  it("still reloads the overlay of another game", async () => {
+    answer("v2")
+    await draw({ gameId: 8 })
+    answer("v2")
+
+    expect(controller.reload).toHaveBeenCalledOnce()
+  })
+
+  it("ignores a message it does not know", () => {
+    cable.callbacks.received({ scope: "unknown" })
+
+    expect(controller.reload).not.toHaveBeenCalled()
+  })
+
+  it("reloads when its subscription is refused because the game has finished", () => {
+    cable.callbacks.received({ scope: "finished" })
+
+    expect(controller.reload).toHaveBeenCalledOnce()
+  })
+
+  it("does not reload again when the next subscription is refused too", async () => {
+    cable.callbacks.received({ scope: "finished" })
+    await draw()
+    cable.callbacks.received({ scope: "finished" })
+
+    expect(controller.reload).not.toHaveBeenCalled()
+  })
+
+  it("stays when it already shows the game finished", async () => {
+    await draw({ phase: "finished" })
+    cable.callbacks.received({ scope: "finished" })
+
+    expect(controller.reload).not.toHaveBeenCalled()
+  })
+})
+
 describe("GameOverlayController host state", () => {
   let application
   let controller
@@ -1101,6 +1200,7 @@ describe("GameOverlayController host state", () => {
   const mount = async ({ phase = "day", hostState = {} } = {}) => {
     document.body.innerHTML = `
       <div id="game-overlay" data-controller="game-overlay"
+           data-game-overlay-version-value="v1"
            data-game-overlay-phase-value="${phase}"
            data-game-overlay-host-state-value='${JSON.stringify(hostState)}'
            data-game-overlay-host-state-labels-value='${JSON.stringify(labels)}'>
@@ -1246,6 +1346,48 @@ describe("GameOverlayController host state", () => {
       receive({ scope: "unknown" })
 
       expect([shown(), clock()]).toEqual([true, "0:42"])
+    })
+  })
+
+  describe("with the answer to the page's question after the first subscription", () => {
+    const night = { phase: "night", timer: null, speaker_seat: null }
+    const answer = (hostState, version = "v1") => receive({ scope: "version", version, host_state: hostState })
+
+    beforeEach(async () => {
+      window.sessionStorage.clear()
+      await mount({ hostState: { ...night, age_ms: 0 } })
+      controller.reload = vi.fn()
+    })
+
+    it("shows the state missed before the subscription, by its age, without reloading", () => {
+      answer({ ...speech, age_ms: 2500 })
+
+      expect([label(), clock(), controller.reload.mock.calls.length]).toEqual(["День · Речь", "0:40", 0])
+    })
+
+    it("hides the plate when there is no state any more", () => {
+      answer({})
+
+      expect(shown()).toBe(false)
+    })
+
+    it("keeps a state heard live, which the answer may be older than", () => {
+      receive({ scope: "host_state", ...speech })
+      answer({ ...night, age_ms: 10 })
+
+      expect(label()).toBe("День · Речь")
+    })
+
+    it("leaves the state to the reload when the page is behind, since hiding the plate may be what it missed", () => {
+      answer({ ...speech, age_ms: 0 }, "v2")
+
+      expect([label(), controller.reload.mock.calls.length]).toEqual(["Ночь", 1])
+    })
+
+    it("keeps the state when the version comes alone", () => {
+      receive({ scope: "version", version: "v1" })
+
+      expect(label()).toBe("Ночь")
     })
   })
 

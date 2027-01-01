@@ -2,7 +2,7 @@ import { Application } from "@hotwired/stimulus"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { teardown } from "../support/stimulus.js"
 
-const cable = vi.hoisted(() => ({ create: null, unsubscribe: null, callbacks: null, params: null }))
+const cable = vi.hoisted(() => ({ create: null, unsubscribe: null, perform: null, callbacks: null, params: null }))
 
 vi.mock("@rails/actioncable", () => ({
   createConsumer: () => ({ subscriptions: { create: cable.create } })
@@ -14,11 +14,11 @@ describe("TableOverlayController", () => {
   let application
   let controller
 
-  const mount = async (gameId) => {
+  const mount = async (gameId, table = 2) => {
     document.body.innerHTML = `
       <div id="table-overlay"
            data-controller="table-overlay"
-           data-table-overlay-table-value="2"
+           data-table-overlay-table-value="${table}"
            data-table-overlay-game-id-value="${gameId}"></div>
     `
     application = Application.start()
@@ -29,11 +29,13 @@ describe("TableOverlayController", () => {
   }
 
   beforeEach(() => {
+    window.sessionStorage.clear()
     cable.unsubscribe = vi.fn()
+    cable.perform = vi.fn()
     cable.create = vi.fn((params, callbacks) => {
       cable.params = params
       cable.callbacks = callbacks
-      return { unsubscribe: cable.unsubscribe }
+      return { unsubscribe: cable.unsubscribe, perform: cable.perform }
     })
   })
 
@@ -117,6 +119,65 @@ describe("TableOverlayController", () => {
       await Promise.resolve()
 
       expect(element.hasAttribute("data-subscribed")).toBe(false)
+    })
+  })
+
+  describe("when it subscribes for the first time", () => {
+    beforeEach(async () => { await mount("7") })
+
+    it("asks for the current game only once it is subscribed", () => {
+      const askedBefore = cable.perform.mock.calls.length
+      cable.callbacks.connected()
+
+      expect([askedBefore, cable.perform.mock.calls]).toEqual([0, [["report_current"]]])
+    })
+
+    it("does not ask on a reconnect, which reloads anyway", () => {
+      cable.callbacks.connected()
+      cable.callbacks.connected()
+
+      expect(cable.perform).toHaveBeenCalledOnce()
+    })
+
+    it("stays when the answer is the game on screen", () => {
+      cable.callbacks.received({ game_id: 7, answer: true })
+
+      expect(controller.reload).not.toHaveBeenCalled()
+    })
+
+    it("reloads when the answer is another game", () => {
+      cable.callbacks.received({ game_id: 8, answer: true })
+
+      expect(controller.reload).toHaveBeenCalledOnce()
+    })
+  })
+
+  describe("when a reload after the answer drew the same game", () => {
+    beforeEach(async () => {
+      await mount("7")
+      cable.callbacks.received({ game_id: 8, answer: true })
+      teardown(application)
+      await mount("7")
+    })
+
+    it("does not reload again on the same answer", () => {
+      cable.callbacks.received({ game_id: 8, answer: true })
+
+      expect(controller.reload).not.toHaveBeenCalled()
+    })
+
+    it("still reloads the overlay of another table", async () => {
+      teardown(application)
+      await mount("7", 3)
+      cable.callbacks.received({ game_id: 8, answer: true })
+
+      expect(controller.reload).toHaveBeenCalledOnce()
+    })
+
+    it("still follows an announcement", () => {
+      cable.callbacks.received({ game_id: 8 })
+
+      expect(controller.reload).toHaveBeenCalledOnce()
     })
   })
 

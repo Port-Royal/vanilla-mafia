@@ -26,6 +26,12 @@ RSpec.describe GameProtocolChannel do
 
           expect(subscription).to be_rejected
         end
+
+        it "tells the page that the game has finished" do
+          subscribe(game_id: finished_game.id)
+
+          expect(transmissions.first).to eq("scope" => "finished")
+        end
       end
 
       context "with a non-judge user" do
@@ -72,8 +78,39 @@ RSpec.describe GameProtocolChannel do
 
         expect(subscription).to be_rejected
       end
+
+      it "does not call it finished" do
+        subscribe(game_id: -1)
+
+        expect(transmissions).not_to include("scope" => "finished")
+      end
     end
   end
+
+  describe "#report_version" do
+    let_it_be(:judged_game) { create(:game, competition:, judge: "Первый") }
+
+    before do
+      stub_connection(current_user: nil)
+      subscribe(game_id: judged_game.id)
+      Game.find(judged_game.id).update!(judge: "Второй")
+      perform(:report_version)
+    end
+
+    it "sends the version of the game as stored now, and no host state when there is none" do
+      expect(transmissions.last)
+        .to eq("scope" => "version", "version" => GameOverlayState.new(Game.find(judged_game.id)).version, "host_state" => {})
+    end
+
+    context "with a host state" do
+      let_it_be(:host_state) { create(:game_host_state, game: judged_game, phase: "day", speaker_seat: 3) }
+
+      it "sends what viewers get of it, with its age" do
+        expect(transmissions.last["host_state"]).to match("phase" => "day", "timer" => nil, "speaker_seat" => 3, "age_ms" => an_instance_of(Integer))
+      end
+    end
+  end
+
   # The writer claim and the journal are judge information: they go to LiveProtocolChannel only, never to this
   # channel, which admits anyone while the game is in progress.
   describe "what a public subscriber hears" do

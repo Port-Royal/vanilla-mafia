@@ -2,6 +2,7 @@ import { Controller } from "@hotwired/stimulus"
 import { createConsumer } from "@rails/actioncable"
 import { ObsSceneSwitcher, rememberedPhase, sceneMapping } from "overlay/obs_scenes"
 import { freshHostPhase, hostStateView } from "overlay/host_state"
+import { catchUp } from "overlay/catch_up"
 
 // Mirrors Game::TEAMS.
 const TEAMS = { don: "black", mafia: "black", sheriff: "red", peace: "red" }
@@ -17,6 +18,7 @@ const HOST_STATE_TICK_MS = 250
 export default class extends Controller {
   static values = {
     gameId: Number,
+    version: String,
     roleBadges: Object,
     defaultPhoto: String,
     seatRoles: Object,
@@ -42,6 +44,7 @@ export default class extends Controller {
     if (document.fonts) document.fonts.ready.then(() => this.fitNames())
     this.startSceneSwitching()
     this.connectedOnce = false
+    this.hostStateHeard = false
     this.subscription = createConsumer().subscriptions.create(
       { channel: "GameProtocolChannel", game_id: this.gameIdValue },
       {
@@ -55,9 +58,22 @@ export default class extends Controller {
 
   // Like the table overlay: an update may have been missed while the connection was down, the
   // phase included, so the page reloads on reconnect. The remembered phase keeps the scene.
+  // The first time, it asks for the current version: an update may have been missed since the page was drawn.
   connected() {
     if (this.connectedOnce) this.reload()
+    else this.subscription.perform("report_version")
     this.connectedOnce = true
+  }
+
+  // The answer to report_version. A page that is behind gets the host state with the reload. One that is not takes it
+  // from the answer, unless it has heard one live: the answer may be older.
+  receiveVersion({ version, host_state: hostState }) {
+    if (version === this.versionValue && hostState && !this.hostStateHeard) this.receiveHostState(hostState, hostState.age_ms || 0)
+    this.catchUpWith(version)
+  }
+
+  catchUpWith(version) {
+    catchUp({ key: `game:${this.gameIdValue}`, drawn: this.versionValue, current: version, reload: () => this.reload() })
   }
 
   reload() {
@@ -93,7 +109,13 @@ export default class extends Controller {
       this.phase = data.phase
       this.renderHostState()
     } else if (data.scope === "host_state") {
+      this.hostStateHeard = true
       this.receiveHostState(data, 0)
+    } else if (data.scope === "version") {
+      this.receiveVersion(data)
+    } else if (data.scope === "finished" && this.phase !== "finished") {
+      // The subscription was refused, and the page still shows the game going on.
+      this.catchUpWith(null)
     }
   }
 
