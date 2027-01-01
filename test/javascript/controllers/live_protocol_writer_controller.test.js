@@ -1680,6 +1680,39 @@ describe("LiveProtocolController and the writer of the game", () => {
         })
       })
 
+      describe.each([
+        ["the journal cannot be read", () => json(500)],
+        ["the result is reset before the journal is read", () => read(false)]
+      ])("while it waits behind an action being retried, and %s", (_name, reading) => {
+        it("drops the finish on the news alone and sends the rest", async () => {
+          const pause = deferred()
+          const pauses = [pause.promise]
+          controller.queue.sleep = () => pauses.shift() ?? new Promise(() => {})
+          respond = (url) => (url === "/journal" ? reading() : json(500))
+          suspect(2)
+          await finish()
+          await signal(true)
+          const waiting = kinds()
+          respond = (url) => (url === "/journal" ? read(false) : json(200, { saved: [] }))
+          pause.resolve()
+          await settle()
+
+          expect([waiting, posted("game_finished"), queued(), controller.connection, window.location.hash]).toEqual([["suspect"], false, [], "saved", ""])
+        })
+      })
+
+      it("keeps a finish on its way when the journal cannot be read, since it may be the one told of", async () => {
+        const write = deferred()
+        respond = (url) => (url === "/journal" ? json(500) : write.promise)
+        await finish()
+        await signal(true)
+        const waiting = kinds()
+        write.resolve(new Response("{}", { status: 200 }))
+        await settle()
+
+        expect([waiting, window.location.hash]).toEqual([["game_finished"], "#form"])
+      })
+
       it("drops it while the action ahead is on its way, and stays once that one is saved", async () => {
         const first = deferred()
         respond = (url) => (url === "/journal" ? read(true) : first.promise)

@@ -13,6 +13,8 @@ export class PermanentError extends Error {
   }
 }
 
+const isFinish = (event) => event.kind === "game_finished"
+
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
 
 export class SendQueue {
@@ -48,10 +50,14 @@ export class SendQueue {
     this.persist()
   }
 
+  // Whether a finish waits that the server cannot have: never sent, or refused. One on its way may have arrived.
+  get finishWaiting() {
+    return this.items.some((item) => item !== this.current && item.type === "post" && item.events.some(isFinish))
+  }
+
   // The game is finished already, so its finish has nothing left to do: sent after the result is reset, it would
   // finish the game again. The rest stays, the very same items: one on its way is known by its identity.
   dropFinish() {
-    const isFinish = (event) => event.kind === "game_finished"
     this.items = this.items
       .map((item) => (item.type === "post" && item.events.some(isFinish) ? { ...item, events: item.events.filter((event) => !isFinish(event)) } : item))
       .filter((item) => item.type !== "post" || item.events.length > 0)

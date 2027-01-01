@@ -203,10 +203,10 @@ export default class extends Controller {
 
   // A page that writes knows its own changes: it reads the journal only to stop once the game is finished, and again
   // when more news comes before that answer, or after a refusal, which may be a reset of the result. A finish heard of
-  // while the queue is stopped by a refusal is not this page's own: that counts even if the journal cannot be read.
+  // while this page's own cannot have arrived is another's: that counts even if the journal cannot be read.
   received(data) {
     if (data.scope === "writer") this.writerChanged(data.writer)
-    else if (data.scope === "journal" && data.finished && this.connection === "rejected") this.refusedByFinished()
+    else if (data.scope === "journal" && data.finished && this.queue.finishWaiting) this.refusedByFinished()
     else if (data.scope === "journal" && (this.readOnly || data.finished || this.refused || this.latestRefresh?.pending)) this.refresh()
   }
 
