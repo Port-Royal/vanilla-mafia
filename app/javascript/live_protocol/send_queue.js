@@ -93,7 +93,7 @@ export class SendQueue {
       return false
     } catch (error) {
       if (error instanceof PermanentError) {
-        this.onStatus("rejected")
+        this.onStatus("rejected", error)
         return true
       }
       this.onStatus("offline")

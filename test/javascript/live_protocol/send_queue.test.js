@@ -163,6 +163,18 @@ describe("SendQueue", () => {
     expect([statuses.at(-1), delays, JSON.parse(storage.data.queue).length]).toEqual(["rejected", [], 1])
   })
 
+  it("tells the refusal with the status", async () => {
+    const refusal = new PermanentError(409)
+    const told = []
+    post = vi.fn(async () => { throw refusal })
+    const queue = build()
+    queue.onStatus = (...args) => told.push(args)
+    queue.enqueue([event("a")])
+    await queue.flush()
+
+    expect(told).toEqual([["saving"], ["rejected", refusal]])
+  })
+
   it("tries again on the next enqueue after a refusal", async () => {
     post = vi.fn(async () => { throw new PermanentError(422) })
     const queue = build()

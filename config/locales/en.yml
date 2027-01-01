@@ -370,6 +370,7 @@ en:
         saving: "Saving…"
         offline: "No connection, nothing is lost"
         rejected: "The server refused a record, reload the page"
+        rejected_finished: "The game is finished, the last records are not saved"
       common:
         roles_shown: "Roles visible"
         roles_hidden: "Roles hidden, hold H"
