@@ -140,6 +140,27 @@ RSpec.describe "Live protocol send queue" do
       reopen.call
     end
 
+    it "lets the judge delete the refused actions for good, after a question" do
+      click_button I18n.t("live_protocols.screen.writer.discard"), wait: StimulusHelpers::SERVER_ANSWER_WAIT
+      within("[role='dialog']", text: I18n.t("live_protocols.screen.writer.discard_text_one", count: 1)) do
+        expect(page).to have_button(I18n.t("live_protocols.screen.writer.cancel"), focused: true)
+      end
+      press_keys(:escape)
+      expect(page).to have_no_css("[role='dialog']")
+      expect(page).to have_button(I18n.t("live_protocols.screen.writer.discard"), focused: true)
+
+      press_keys(:return, :tab, :return)
+      expect(page).to have_css(".lp-status", exact_text: saved_text)
+      expect(page).to have_css(".lp-log .lp-entry", count: 2)
+      expect(page).to have_current_path(live_judge_protocol_path(game))
+
+      game.update!(result: "in_progress")
+      reopen.call
+      expect(page).to have_css("#live-protocol[data-live-protocol-subscribed] #lp-work .lp-act", wait: StimulusHelpers::CONNECT_WAIT)
+      expect(page).to have_css(".lp-status", exact_text: saved_text)
+      expect(journal_kinds.call).to eq(%w[deal roles])
+    end
+
     it "says the game is finished and sends the actions once the result is reset" do
       expect(page).to have_css(".lp-status--bad", exact_text: finished_text, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
       expect(journal_kinds.call).to eq(%w[deal roles])
@@ -183,6 +204,80 @@ RSpec.describe "Live protocol send queue" do
       expect(page).to have_css(".lp-writer", text: I18n.t("live_protocols.screen.writer.take_over_finished"), wait: StimulusHelpers::SERVER_ANSWER_WAIT)
       expect(page).to have_css(".lp-log", text: I18n.t("live_protocols.screen.log.kind_game_finished"))
       expect([ game.reload.result, journal_kinds.call ]).to eq([ "draw", %w[deal roles game_finished] ])
+    end
+
+    context "when the finish was refused since" do
+      let(:lose_answer_then_refuse) do
+        lambda do
+          page.execute_script(<<~JS)
+            window.realFetch = window.fetch
+            let sent = false
+            window.fetch = (url, options) => {
+              if (sent) return Promise.resolve(new Response("{}", { status: 401 }))
+              sent = true
+              return window.realFetch(url, options).then(() => { throw new TypeError("offline") })
+            }
+          JS
+        end
+      end
+
+      it "says the game is finished" do
+        lose_answer_then_refuse.call
+        press_keys([ :shift, "d" ])
+        expect(page).to have_css(".lp-status--bad", text: I18n.t("live_protocols.screen.connection.rejected"), wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+        restore_connection.call
+        press_keys([ :control, "z" ])
+        expect(page).to have_css(".lp-writer", text: I18n.t("live_protocols.screen.writer.take_over_finished"), wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+        expect([ game.reload.result, journal_kinds.call ]).to eq([ "draw", %w[deal roles game_finished] ])
+      end
+    end
+  end
+
+  context "when the result of a finished game is reset" do
+    let(:reopen) do
+      lambda do
+        visit live_judge_protocol_path(game)
+        expect_controller_connected("#live-protocol[data-live-protocol-connected]")
+      end
+    end
+    let(:stored_queue) { -> { JSON.parse(page.evaluate_script("localStorage.getItem('live_protocol_queue_#{game.id}')")) } }
+    let(:queue_undo_of_finish) do
+      lambda do
+        item = { type: "delete", actionId: "end", finish: true }
+        page.execute_script("localStorage.setItem('live_protocol_queue_#{game.id}', arguments[0])", [ item ].to_json)
+      end
+    end
+
+    before do
+      create(:game_protocol_event, game:, action_id: "end", position: 3, kind: "game_finished", metadata: { "result" => "draw" })
+      queue_undo_of_finish.call if undo_queued
+      reopen.call
+    end
+
+    context "with nothing unsent" do
+      let(:undo_queued) { false }
+
+      it "goes on from where the game stopped" do
+        expect(page).to have_css(".lp-seat--speaking", text: "1")
+        press_keys("n", "5")
+        expect(page).to have_css(".lp-chip", text: "5")
+        press_keys(:space, [ :control, "z" ])
+        expect(page).to have_css(".lp-seat--speaking", text: "1")
+        expect(page).to have_css(".lp-status", exact_text: saved_text, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+        expect([ game.reload.result, journal_kinds.call ]).to eq([ "in_progress", %w[deal roles nominate] ])
+      end
+    end
+
+    context "with the undo of the finish stuck in the queue" do
+      let(:undo_queued) { true }
+
+      it "sends the undo and what the judge does next" do
+        expect(page).to have_css(".lp-seat--speaking", text: "1")
+        press_keys("n", "5")
+        expect(page).to have_css(".lp-chip", text: "5")
+        expect(page).to have_css(".lp-status", exact_text: saved_text, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+        expect([ stored_queue.call, journal_kinds.call ]).to eq([ [], %w[deal roles nominate] ])
+      end
     end
   end
 

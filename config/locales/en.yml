@@ -372,6 +372,11 @@ en:
         lost: "%{writer} took over at %{time}"
         dropped_one: "%{count} action was not saved and is dropped. The page is now view only."
         dropped_other: "%{count} actions were not saved and are dropped. The page is now view only."
+        discard: "Delete these records"
+        discard_title: "Delete the unsaved records?"
+        discard_text_one: "%{count} action is not saved: it is only in this browser. If the game's result is reset, it goes to the server. If you delete it, it cannot be restored."
+        discard_text_other: "%{count} actions are not saved: they are only in this browser. If the game's result is reset, they go to the server. If you delete them, they cannot be restored."
+        discard_confirm: "Delete for good"
       connection:
         saved: "Saved"
         saving: "Saving…"
@@ -1033,7 +1038,7 @@ en:
         roles_title: "Hiding roles"
         roles: "By day the screen shows no roles, checks or deal, so nobody at the table sees them. Hold H to look. At night and during the deal roles show: the players wear masks. After the game everything is open. The \"Hide roles\" setting in the form only affects the overlay."
         network_title: "Connection"
-        network: "Records go to the server one by one and survive a lost connection or a reload. The state shows in the top right. If the server refuses a record, the screen says so: reload the page."
+        network: "Records go to the server one by one and survive a lost connection or a reload. The state shows in the top right. If the server refuses a record, the screen says so: reload the page. Records that an already finished game refused stay in the browser and are sent if its result is reset. If you do not need them, delete them with the button next to the state: they cannot be restored."
         after_title: "After the game"
         after: "\"Finish the game\" records the result and opens the form for points. The Sheet tab gathers shooting, checks, votes, wills and best moves. When you open a finished game again, a seat number or a click shows one player's events."
       mafhost:

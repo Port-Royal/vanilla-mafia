@@ -5,13 +5,15 @@ module GameOverlayLoading
   private
 
   def load_game_overlay(game)
+    state = GameOverlayState.new(game)
     @game = game
-    @participations_by_seat = game.game_participations.includes(:player, :role).index_by(&:seat)
-    @nominees = game.current_nominees
-    @checks = game.public_checks
-    @shots = game.public_shots
-    @fouls = game.public_fouls
-    @phase = game.overlay_phase
-    @host_state = game.game_host_state
+    @participations_by_seat = state.participations_by_seat
+    @nominees = state.nominees
+    @checks = state.checks
+    @shots = state.shots
+    @fouls = state.fouls
+    @phase = state.phase
+    @host_state = state.host_state
+    @version = state.version
   end
 end

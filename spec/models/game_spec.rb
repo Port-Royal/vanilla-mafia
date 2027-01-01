@@ -280,6 +280,52 @@ RSpec.describe Game, type: :model do
         expect(finished_game.overlay_phase).to eq("finished")
       end
     end
+
+    context "with the result reset after a finish" do
+      let_it_be(:reopened_game) { create(:game) }
+
+      before do
+        create(:game_protocol_event, game: reopened_game, position: 1, kind: "vote_skipped")
+        create(:game_protocol_event, game: reopened_game, position: 2, kind: "game_finished", phase: "night", metadata: { "result" => "draw" })
+      end
+
+      it "is where the game stopped" do
+        expect(reopened_game.overlay_phase).to eq("night")
+      end
+    end
+  end
+
+  describe "#readable_journal" do
+    let_it_be(:journal_game, reload: true) { create(:game) }
+    let_it_be(:finish) { create(:game_protocol_event, game: journal_game, position: 2, kind: "game_finished", metadata: { "result" => "draw" }) }
+    let_it_be(:note) { create(:game_protocol_event, game: journal_game, position: 1) }
+    let_it_be(:other_game_event) { create(:game_protocol_event) }
+
+    context "with a finished game" do
+      before { journal_game.update!(result: "draw") }
+
+      it "is the whole journal in order" do
+        expect(journal_game.readable_journal).to eq([ note, finish ])
+      end
+    end
+
+    context "with the result reset" do
+      it "leaves the old finish out" do
+        expect(journal_game.readable_journal).to eq([ note ])
+      end
+    end
+
+    context "with the result set again" do
+      before do
+        journal_game.update!(result: "draw")
+        journal_game.update!(result: "in_progress")
+        journal_game.update!(result: "peace_victory")
+      end
+
+      it "has the finish again" do
+        expect(journal_game.readable_journal).to eq([ note, finish ])
+      end
+    end
   end
 
   describe '#live_protocol_players' do
@@ -732,6 +778,21 @@ RSpec.describe Game, type: :model do
     it 'yields the row as stored, not as cached' do
       in_request.call { game.with_stored_state { |stored| seen << stored.judge } }
       expect(seen).to eq([ "Судья" ])
+    end
+
+    context 'with a seat another connection changes' do
+      let!(:participation) { create(:game_participation, game:, seat: 1, role_code: nil) }
+      let(:write_elsewhere) do
+        lambda do
+          described_class.find(game.id).game_participations.to_a
+          described_class.connection.raw_connection.execute("UPDATE game_participations SET notes = 'Пометка' WHERE id = #{participation.id}")
+        end
+      end
+
+      it 'reads the records of the yielded game as stored, not as cached' do
+        in_request.call { game.with_stored_state { |stored| seen.concat(stored.game_participations.map(&:notes)) } }
+        expect(seen).to eq([ "Пометка" ])
+      end
     end
 
     it 'remembers the replaced row as stored, not as cached' do

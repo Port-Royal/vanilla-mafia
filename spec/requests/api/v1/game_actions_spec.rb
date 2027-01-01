@@ -160,13 +160,12 @@ RSpec.describe "API v1: deleting a game action" do
       request!(headers)
     end
 
-    it "answers 422 action_not_removable, game finished" do
-      expect([ response.status, json ])
-        .to eq([ 422, error_body("action_not_removable", "game_finished cannot be reverted", { "action_id" => "a1", "reason" => "game_finished" }) ])
+    it "deletes the action" do
+      expect([ response.status, journal.pluck(:client_id) ]).to eq([ 204, [ "c0" ] ])
     end
 
-    it "keeps every event and outcome" do
-      expect([ journal.count, seat_two.reload.status, game.game_protocol_tombstones.count ]).to eq([ 3, "voted_out", 0 ])
+    it "reverts the outcome and remembers the client ids" do
+      expect([ seat_two.reload.status, game.game_protocol_tombstones.pluck(:client_id).sort ]).to eq([ "alive", %w[c1 c2] ])
     end
   end
 

@@ -843,6 +843,13 @@ describe("renderScreen for a page that only shows", () => {
     expect([...page(true).querySelectorAll(".lp-dim")].map((node) => node.className)).toEqual(["lp-steps lp-dim", "lp-main lp-main--read-only lp-dim"])
   })
 
+  it("offers to delete the unsent actions right after the status, only when told to", () => {
+    document.body.innerHTML = renderScreen(stateAfter(dayActions), emptyUi(), texts, "", "rejected", { readOnly: true, silent: false, discardable: true })
+    const offered = document.querySelector(".lp-status + button[type='button'][data-writer='ask_discard']").textContent
+
+    expect([offered, page(true).querySelector(".lp-top").textContent]).toEqual(["writer.discard", "common.roles_hidden"])
+  })
+
   it("does not show the state of a send queue that does not send", () => {
     expect(page(true).querySelector(".lp-status").textContent).toBe("")
   })

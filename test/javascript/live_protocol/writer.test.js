@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
-  claimNeeded, clock, droppedActions, isMine, leads, readOnlyFor, writerHtml, writerId, writerName
+  claimNeeded, clock, discardDialog, droppedActions, isMine, leads, readOnlyFor, writerHtml, writerId, writerName
 } from "../../../app/javascript/live_protocol/writer.js"
 
 function memoryStorage(initial = {}) {
@@ -411,5 +411,29 @@ describe("writerHtml", () => {
       expect(html({ writer: mafhost, readOnly: true, lost: { writer: mafhost, dropped: 0 }, confirming: true }).querySelector("[role='dialog'] p").textContent)
         .toBe("MafHost «Pixel <8>» перестанет записывать")
     })
+  })
+})
+
+describe("discardDialog", () => {
+  const discardTexts = {
+    cancel: "Отмена", discard: "Удалить записи", discard_title: "Удалить <записи>?", discard_confirm: "Удалить навсегда",
+    discard_text_one: "%{count} действие", discard_text_few: "%{count} действия", discard_text_many: "%{count} действий", discard_text_other: "%{count} действия?"
+  }
+  const dialog = (count = 2, locale = "ru") => {
+    document.body.innerHTML = discardDialog(count, discardTexts, locale)
+    return document.querySelector(".lp-dialog-backdrop > .lp-dialog[role='dialog'][aria-modal='true']")
+  }
+
+  it("is named by its title and described by its text", () => {
+    expect(["aria-labelledby", "aria-describedby"].map((name) => document.getElementById(dialog().getAttribute(name)).textContent)).toEqual(["Удалить <записи>?", "2 действия"])
+  })
+
+  it("offers the way out first and marks the deletion as dangerous", () => {
+    expect([...dialog().querySelectorAll(".lp-dialog-actions button")].map((button) => [button.type, button.dataset.writer, button.textContent, button.classList.contains("vm-btn--danger")]))
+      .toEqual([["button", "keep", "Отмена", false], ["button", "discard", "Удалить навсегда", true]])
+  })
+
+  it("counts the actions in the page's language", () => {
+    expect([1, 5].map((count) => dialog(count).querySelector("p").textContent).concat(dialog(2, "en").querySelector("p").textContent)).toEqual(["1 действие", "5 действий", "2 действия?"])
   })
 })

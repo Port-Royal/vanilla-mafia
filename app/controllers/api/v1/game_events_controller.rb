@@ -15,7 +15,7 @@ class Api::V1::GameEventsController < Api::V1::BaseController
   skip_before_action :require_rules_version!, only: :index
 
   def index
-    events = @game.game_protocol_events.order(:position).to_a
+    events = @game.readable_journal.to_a
     return unless stale?(etag: [ GameProtocolEvent::RULES_VERSION, @game.result, events.map(&:client_id).to_json ])
 
     render json: { rules_version: GameProtocolEvent::RULES_VERSION, result: @game.result, events: events.map { |event| event_json(event) } }

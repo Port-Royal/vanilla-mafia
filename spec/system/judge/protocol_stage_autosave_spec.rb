@@ -9,7 +9,7 @@ RSpec.describe "Protocol stage autosave" do
 
   # Waits until autosave has moved the game to the expected competition, then returns what is stored.
   def stored_competition(expected)
-    page.document.synchronize do
+    page.document.synchronize(StimulusHelpers::SERVER_ANSWER_WAIT) do
       stored = game.reload.competition
       raise Capybara::ExpectationNotMet, "#{expected.name} not saved yet: #{stored.name}" unless stored == expected
 

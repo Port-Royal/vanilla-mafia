@@ -397,8 +397,9 @@ function logPanel(state, ui, texts, { stage, readOnly }) {
 
 // A page that only shows the game (another writer leads) has no work panel and nothing to send: the
 // seats and the journal stay, dimmed. The `review` of a finished game writes nothing either, but keeps the work
-// panel for the summary, wherever the journal stopped, with everything revealed. `silent` leaves out how the sending goes.
-export function renderScreen(state, typed, texts, hint = "", connection = "saved", { readOnly = false, review = false, silent = readOnly && !review } = {}) {
+// panel for the summary, wherever the journal stopped, with everything revealed. `silent` leaves out how the sending goes,
+// `discardable` offers to delete what a finished game refused.
+export function renderScreen(state, typed, texts, hint = "", connection = "saved", { readOnly = false, review = false, silent = readOnly && !review, discardable = false } = {}) {
   const watching = readOnly && !review
   const ui = review ? { ...typed, reveal: true } : typed
   const stage = review ? "finished" : state.stage
@@ -406,7 +407,8 @@ export function renderScreen(state, typed, texts, hint = "", connection = "saved
   const problem = !silent && (connection === "offline" || connection === "rejected")
   const dim = watching ? " lp-dim" : ""
   const work = watching ? "" : `<div class="lp-col lp-work" id="lp-work">${STAGE_VIEWS[stage](state, ui, texts)}</div>`
-  return `<div class="lp-top"><span class="lp-status${problem ? " lp-status--bad" : ""}" role="status">${silent ? "" : escapeHtml(texts.connection[connection])}</span><span class="lp-meta">${escapeHtml(status)}</span></div>
+  const discard = discardable ? `<button type="button" class="lp-discard" data-writer="ask_discard">${escapeHtml(texts.writer.discard)}</button>` : ""
+  return `<div class="lp-top"><span class="lp-status${problem ? " lp-status--bad" : ""}" role="status">${silent ? "" : escapeHtml(texts.connection[connection])}</span>${discard}<span class="lp-meta">${escapeHtml(status)}</span></div>
     <div class="lp-steps${dim}">${stripHtml(state, texts)}</div>
     <div class="lp-main${watching ? " lp-main--read-only" : ""}${dim}">
       <div class="lp-col" data-scroll="seats">${SEATS.map((seat) => seatHtml(state, ui, texts, seat, readOnly)).join("")}</div>
