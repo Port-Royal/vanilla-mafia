@@ -4,13 +4,13 @@
 # reads the journal itself. It also goes out when the protocol form finishes the game or sets it back in progress:
 # `finished` tells the page that writes, which ignores the signals of its own changes, when to stop.
 class LiveProtocolChannel < ApplicationCable::Channel
-  # Call it inside Game#with_stored_state, with the game it yields: the signals then go out in the order of the changes.
+  # Call both inside Game#with_stored_state, with the game it yields: the messages then go out in the order of the changes.
   def self.journal_changed(stored)
     broadcast_to(stored, { scope: "journal", finished: !stored.in_progress? })
   end
 
-  def self.writer_changed(game, writer)
-    broadcast_to(game, { scope: "writer", writer: GameWriterSerializer.new(writer).for_judges })
+  def self.writer_changed(stored)
+    broadcast_to(stored, { scope: "writer", writer: GameWriterSerializer.new(stored.game_writer).for_judges })
   end
 
   def subscribed

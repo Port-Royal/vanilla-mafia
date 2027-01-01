@@ -2,8 +2,9 @@
 # Another request may save the game between the commit and the messages, so only what changed is noted, and the values are
 # read from the game as it is stored when they go out. They all go out under one lock: a judge who hides the roles does
 # it either before the lock, and no role goes out, or after the last message, and the overlay then forgets the roles.
-# The judges' pages hear that the journal changed under the same lock: a judge who sets the game back in progress does
-# it before the lock, and the signal says so, or after it, and the signal of that change is the last one.
+# The judges' pages hear who leads and that the journal changed under the same lock: a judge who takes the game over or
+# sets it back in progress does it before the lock, and the message says so, or after it, and the message of that change
+# is the last one.
 class JournalOverlayUpdate
   # Viewers see who stands for the vote, the shots and, with roles public, the checks; the overlay also follows the
   # phase to switch OBS scenes.
@@ -22,6 +23,10 @@ class JournalOverlayUpdate
   def initialize(game)
     @game = game
     @messages = []
+  end
+
+  def writer_changed
+    note { |stored| LiveProtocolChannel.writer_changed(stored) }
   end
 
   def journal_changed
