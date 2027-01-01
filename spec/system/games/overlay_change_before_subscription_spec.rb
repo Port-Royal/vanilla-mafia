@@ -53,7 +53,7 @@ RSpec.describe "Overlay change before the first subscription" do
 
       # The answer has come once the controller holds the state; only then does the hidden plate mean anything.
       let(:host_phase) do
-        'window.Stimulus.getControllerForElementAndIdentifier(document.getElementById("game-overlay"), "game-overlay").hostPhase'
+        'window.Stimulus.getControllerForElementAndIdentifier(document.getElementById("game-overlay"), "game-overlay")?.hostPhase'
       end
 
       before { Timeout.timeout(StimulusHelpers::CONNECT_WAIT) { sleep 0.05 until page.evaluate_script(host_phase) == "pause" } }

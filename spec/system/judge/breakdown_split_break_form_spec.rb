@@ -18,6 +18,7 @@ RSpec.describe "Breakdown move form for a broken vote" do
     round
     sign_in admin
     visit edit_judge_breakdown_path(breakdown)
+    expect_controllers_connected
     form.find("summary", text: I18n.t("game_breakdowns.editor.add_move")).click
     form.select I18n.t("game_breakdowns.move_kinds.split_break"), from: BreakdownMove.human_attribute_name(:kind)
   end
