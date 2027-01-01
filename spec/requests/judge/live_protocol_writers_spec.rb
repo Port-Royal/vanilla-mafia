@@ -185,6 +185,17 @@ RSpec.describe "Judge live protocol: taking over and reading the journal" do
       end
     end
 
+    context "with the finish from before the result was reset" do
+      before do
+        create(:game_protocol_event, game:, position: 2, kind: "game_finished", metadata: { "result" => "draw" })
+        get live_journal_judge_protocol_path(game), as: :json
+      end
+
+      it "leaves the finish out" do
+        expect(response.parsed_body["events"].pluck("client_id")).to eq([ "c1" ])
+      end
+    end
+
     context "when the game is finished" do
       let(:game) { create(:game, result: "draw") }
 

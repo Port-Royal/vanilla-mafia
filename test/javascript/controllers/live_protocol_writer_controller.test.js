@@ -2398,6 +2398,51 @@ describe("LiveProtocolController and the writer of the game", () => {
     })
   })
 
+  // The server had the finish already: it answers that it is saved, whatever became of the game since.
+  describe("on a game with an unsent finish from an earlier visit, once it is saved", () => {
+    const finish = { ...over.at(-1), client_id: "f" }
+    const visit = async (items, journalAnswer) => {
+      window.localStorage.setItem(queueKey, JSON.stringify(items))
+      respond = (url) => (url === "/journal" ? json(200, { players, ...journalAnswer }) : json(200, { saved: [] }))
+      await mount({ writer: me, list: partway })
+      await flushPromises()
+      await tick()
+    }
+
+    it("goes on with the game when its result was reset since", async () => {
+      await visit([{ type: "post", events: [finish] }], { events: partway, writer: me, finished: false })
+
+      expect([queued(), banner(), controller.state.stage, controller.connection]).toEqual([[], null, "speech", "saved"])
+    })
+
+    it("shows the finished game otherwise", async () => {
+      await visit([{ type: "post", events: [finish] }], { events: [...partway, finish], writer: null, finished: true })
+
+      expect([queued(), banner().textContent.trim(), controller.state.stage]).toEqual([[], "writer.take_over_finished", "finished"])
+    })
+
+    it("reads no journal for other unsent actions", async () => {
+      await visit([{ type: "post", events: [{ ...partway.at(-1), client_id: "n", action_id: "n" }] }], { events: partway, writer: me, finished: false })
+
+      expect([queued(), sent("/journal")]).toEqual([[], []])
+    })
+  })
+
+  describe("on a game whose result was reset, with the undo of its finish left in the queue", () => {
+    beforeEach(async () => {
+      window.localStorage.setItem(queueKey, JSON.stringify([{ type: "delete", actionId: "end", finish: true }]))
+      respond = () => json(200)
+      await mount({ writer: me, list: partway })
+      suspect(2)
+      await flushPromises()
+      await tick()
+    })
+
+    it("sends the undo and what the judge does next", () => {
+      expect([calls.map((call) => `${call.method} ${call.url}`), queued(), controller.connection]).toEqual([["DELETE /events/end", "POST /events"], [], "saved"])
+    })
+  })
+
   describe("on a tap of a button with Shift", () => {
     beforeEach(async () => {
       await mount()

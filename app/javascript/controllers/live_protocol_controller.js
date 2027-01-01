@@ -173,6 +173,9 @@ export default class extends Controller {
   async request(url, method, body = {}) {
     const response = await this.fetchJson(url, method, { ...body, writer_id: this.writerId })
     if (response.ok) {
+      // A finish from an earlier visit opens no form, and it may have been saved before the result was reset: the journal
+      // says what became of the game.
+      if (!this.finished && !this.finishing && this.events.some((event) => event.kind === "game_finished")) this.refused = true
       // The journal being read may be older than this write, which may have claimed the game.
       if (this.refused || this.latestRefresh?.pending) this.refresh()
       return

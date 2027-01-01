@@ -1,8 +1,6 @@
 # Writes the explicit outcome of a journal event to the fields the overlay lives on, once,
 # at the moment of the judge's action. Replaying the journal never comes through here.
 class SyncProtocolEventService
-  RevertForbidden = Class.new(StandardError)
-
   STATUS_BY_REASON = { "killed" => "killed_by_mafia", "voted" => "voted_out", "removed" => "banned" }.freeze
 
   def self.apply(event)
@@ -28,13 +26,13 @@ class SyncProtocolEventService
     end
   end
 
+  # A finish is deleted only once the result is reset, so it has nothing to take back.
   def revert
     case @event.kind
     when "roles" then write_roles(previous_roles)
     when "player_left" then leave("alive", first_killed: false)
     when "player_restored" then write_statuses("banned")
     when "best_move" then write(@event.actor_seat, "best_move_seats", nil)
-    when "game_finished" then raise RevertForbidden, "game_finished cannot be reverted"
     end
   end
 

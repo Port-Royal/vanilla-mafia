@@ -58,6 +58,43 @@ RSpec.describe ProtocolJournalService do
       end
     end
 
+    context "with the finish from before the result was reset" do
+      before do
+        create(:game_protocol_event, game:, client_id: "c0", action_id: "a0", position: 1)
+        create(:game_protocol_event, game:, client_id: "end", action_id: "a2", position: 2, kind: "game_finished", metadata: { "result" => "draw" })
+      end
+
+      it "deletes the old finish before the new events" do
+        service.write([ note ])
+
+        expect(journal.pluck(:client_id, :position)).to eq([ [ "c0", 1 ], [ "c1", 2 ] ])
+      end
+
+      it "remembers the old finish" do
+        service.write([ note ])
+
+        expect(game.game_protocol_tombstones.pluck(:client_id, :action_id)).to eq([ [ "end", "a2" ] ])
+      end
+
+      it "keeps one finish when the game is finished again" do
+        service.write([ note.merge(kind: "game_finished", metadata: { result: "peace_victory" }) ])
+
+        expect([ journal.pluck(:client_id), game.reload.result ]).to eq([ %w[c0 c1], "peace_victory" ])
+      end
+
+      it "keeps it when the new events are refused" do
+        capture_error { service.write([ note.merge(kind: "bogus") ]) }
+
+        expect(journal.pluck(:client_id)).to eq(%w[c0 end])
+      end
+
+      it "changes nothing for a repeat of the finish alone" do
+        service.write([ note.merge(client_id: "end", kind: "game_finished", metadata: { result: "draw" }) ])
+
+        expect([ journal.pluck(:client_id), game.reload.result, judges ]).to eq([ %w[c0 end], "in_progress", [] ])
+      end
+    end
+
     context "when an event finishes the game" do
       it "tells the judges that the journal changed and the game is finished" do
         service.write([ note, note.merge(client_id: "c2", kind: "game_finished", metadata: { result: "draw" }) ])
@@ -414,22 +451,70 @@ RSpec.describe ProtocolJournalService do
       end
     end
 
-    context "with the finish of a reopened game" do
+    context "with the finish of a game whose result was reset" do
+      let(:late_finish) { note.merge(client_id: "end", action_id: "a2", kind: "game_finished", metadata: { result: "draw" }) }
+
       before do
-        create(:game_protocol_event, game:, action_id: "a1", position: 1, kind: "player_left", target_seats: [ 2 ], metadata: { "reason" => "voted" })
-        create(:game_protocol_event, game:, action_id: "a1", position: 2, kind: "game_finished", metadata: { "result" => "draw" })
+        create(:game_protocol_event, game:, client_id: "c1", action_id: "a1", position: 1, kind: "player_left", target_seats: [ 2 ], metadata: { "reason" => "voted" })
+        create(:game_protocol_event, game:, client_id: "end", action_id: "a2", position: 2, kind: "game_finished", metadata: { "result" => "draw" })
         seat_two.update!(status: "voted_out")
       end
 
-      it "refuses because the finish cannot be reverted" do
-        expect { service.delete_action("a1") }
-          .to raise_error(an_instance_of(described_class::ActionNotRemovable).and(having_attributes(reason: "game_finished", message: "game_finished cannot be reverted")))
+      it "deletes the finish alone" do
+        service.delete_action("a2")
+
+        expect([ journal.pluck(:client_id), seat_two.reload.status, game.reload.result ]).to eq([ [ "c1" ], "voted_out", "in_progress" ])
       end
 
-      it "keeps everything" do
-        capture_error { service.delete_action("a1") }
+      it "tells the judges" do
+        service.delete_action("a2")
 
-        expect([ journal.count, game.game_protocol_tombstones.count, seat_two.reload.status ]).to eq([ 2, 0, "voted_out" ])
+        expect(judges).to include({ scope: "journal", finished: false })
+      end
+
+      it "broadcasts nothing to the overlay" do
+        service.delete_action("a2")
+
+        expect(sent).to be_empty
+      end
+
+      it "does not finish the game again when the finish arrives late" do
+        service.delete_action("a2")
+        service.write([ late_finish ])
+
+        expect([ journal.pluck(:client_id), game.reload.result ]).to eq([ [ "c1" ], "in_progress" ])
+      end
+
+      it "undoes the action before the finish as the last one" do
+        service.delete_action("a1")
+
+        expect([ journal.count, seat_two.reload.status ]).to eq([ 0, "alive" ])
+      end
+
+      it "keeps the finish while the game is finished" do
+        game.update!(result: "draw")
+
+        expect { service.delete_action("a2") }.to raise_error(described_class::GameFinished)
+      end
+
+      context "when it is in the action of other events" do
+        before { game.game_protocol_events.find_by!(client_id: "end").update!(action_id: "a1") }
+
+        it "undoes them all" do
+          service.delete_action("a1")
+
+          expect([ journal.count, seat_two.reload.status ]).to eq([ 0, "alive" ])
+        end
+      end
+
+      context "when the delete is refused" do
+        before { create(:game_protocol_event, game:, client_id: "c3", action_id: "a3", position: 3) }
+
+        it "keeps the whole journal" do
+          capture_error { service.delete_action("a1") }
+
+          expect(journal.pluck(:client_id)).to eq(%w[c1 end c3])
+        end
       end
     end
 

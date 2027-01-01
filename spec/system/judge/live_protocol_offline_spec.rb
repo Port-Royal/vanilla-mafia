@@ -186,6 +186,54 @@ RSpec.describe "Live protocol send queue" do
     end
   end
 
+  context "when the result of a finished game is reset" do
+    let(:reopen) do
+      lambda do
+        visit live_judge_protocol_path(game)
+        expect_controller_connected("#live-protocol[data-live-protocol-connected]")
+      end
+    end
+    let(:stored_queue) { -> { JSON.parse(page.evaluate_script("localStorage.getItem('live_protocol_queue_#{game.id}')")) } }
+    let(:queue_undo_of_finish) do
+      lambda do
+        item = { type: "delete", actionId: "end", finish: true }
+        page.execute_script("localStorage.setItem('live_protocol_queue_#{game.id}', arguments[0])", [ item ].to_json)
+      end
+    end
+
+    before do
+      create(:game_protocol_event, game:, action_id: "end", position: 3, kind: "game_finished", metadata: { "result" => "draw" })
+      queue_undo_of_finish.call if undo_queued
+      reopen.call
+    end
+
+    context "with nothing unsent" do
+      let(:undo_queued) { false }
+
+      it "goes on from where the game stopped" do
+        expect(page).to have_css(".lp-seat--speaking", text: "1")
+        press_keys("n", "5")
+        expect(page).to have_css(".lp-chip", text: "5")
+        press_keys(:space, [ :control, "z" ])
+        expect(page).to have_css(".lp-seat--speaking", text: "1")
+        expect(page).to have_css(".lp-status", exact_text: saved_text, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+        expect([ game.reload.result, journal_kinds.call ]).to eq([ "in_progress", %w[deal roles nominate] ])
+      end
+    end
+
+    context "with the undo of the finish stuck in the queue" do
+      let(:undo_queued) { true }
+
+      it "sends the undo and what the judge does next" do
+        expect(page).to have_css(".lp-seat--speaking", text: "1")
+        press_keys("n", "5")
+        expect(page).to have_css(".lp-chip", text: "5")
+        expect(page).to have_css(".lp-status", exact_text: saved_text, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+        expect([ stored_queue.call, journal_kinds.call ]).to eq([ [], %w[deal roles nominate] ])
+      end
+    end
+  end
+
   context "when the only action behind a claim is undone and the game is finished elsewhere" do
     let(:reopen) do
       lambda do

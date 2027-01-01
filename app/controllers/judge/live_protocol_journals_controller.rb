@@ -7,7 +7,7 @@ class Judge::LiveProtocolJournalsController < Judge::LiveProtocolBaseController
     no_store
     render json: {
       players: @game.live_protocol_players,
-      events: @game.game_protocol_events.order(:position),
+      events: @game.readable_journal,
       writer: judge_writer,
       finished: !@game.in_progress?
     }
