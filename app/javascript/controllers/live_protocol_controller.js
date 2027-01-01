@@ -145,7 +145,9 @@ export default class extends Controller {
     this.queue.enqueue(events)
   }
 
+  // An undone finish must not open the protocol form. The queue may report "saved" at once, so this comes first.
   remove(actionId) {
+    this.finishing &&= this.events.some((event) => event.kind === "game_finished")
     this.claimIfNeeded()
     this.queue.enqueueDelete(actionId)
   }
