@@ -67,6 +67,22 @@ RSpec.describe JournalOverlayUpdate do
     end
   end
 
+  describe "#writer_changed" do
+    let!(:writer) { create(:game_writer, :api, game:) }
+    let(:message) { { scope: "writer", writer: GameWriterSerializer.new(writer.reload).for_judges } }
+
+    before do
+      allow(LiveProtocolChannel).to receive(:broadcast_to) { |target, payload| sent << [ target, payload ] }
+      update.writer_changed
+      GameWriter.where(id: writer.id).update_all(released_at: Time.current)
+      update.send_after_commit
+    end
+
+    it "tells the judges' pages who leads the stored game" do
+      expect(sent).to eq([ [ game, message ] ])
+    end
+  end
+
   describe "#journal_changed" do
     before do
       allow(LiveProtocolChannel).to receive(:broadcast_to) { |target, payload| sent << [ target, payload ] }

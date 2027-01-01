@@ -14,6 +14,9 @@ class ProtocolJournalService
 
   Refused = Class.new(StandardError)
   GameFinished = Class.new(Refused)
+  # The game was finished and its result reset after the judge made the finish: saved now, it would finish the game again.
+  # A kind of GameFinished: the web page answers both the same.
+  FinishOutdated = Class.new(GameFinished)
 
   class RulesVersionMismatch < Refused
     attr_reader :client
@@ -48,8 +51,8 @@ class ProtocolJournalService
   end
 
   # `sender` is the client writing (GameWriter::Sender). The web page sends no rules version: it is served with the
-  # matching rules. `finishes_count` is Game#finishes_count as the client knew it when the judge made the events; the API
-  # has none.
+  # matching rules. `finishes_count` is Game#finishes_count as the client knew it when the judge made the events; an
+  # older MafHost sends none, and its finish is then never outdated.
   def initialize(game, sender:, rules_version: GameProtocolEvent::RULES_VERSION, finishes_count: nil)
     @game = game
     @sender = sender
@@ -92,7 +95,7 @@ class ProtocolJournalService
   end
 
   def save_event(attrs, index)
-    raise GameFinished if attrs[:kind] == "game_finished" && finished_since?
+    raise FinishOutdated if attrs[:kind] == "game_finished" && finished_since?
 
     position = @game.game_protocol_events.maximum(:position).to_i + 1
     SyncProtocolEventService.apply(@game.game_protocol_events.create!(attrs.merge(position:)), @overlay)
@@ -100,7 +103,6 @@ class ProtocolJournalService
     raise EventRejected.new(error, client_id: attrs[:client_id], index:)
   end
 
-  # The game was finished and its result reset after the judge made the finish: saved now, it would finish the game again.
   def finished_since?
     @finishes_count && @finishes_count.to_s != @game.finishes_count.to_s
   end
@@ -136,7 +138,7 @@ class ProtocolJournalService
     raise RulesVersionMismatch, @rules_version unless @rules_version == GameProtocolEvent::RULES_VERSION
     raise GameFinished unless @game.in_progress?
 
-    GameWriterService.new(@game, @sender).claim_for_write!
+    GameWriterService.new(@game, @sender).claim_for_write! { @overlay.writer_changed }
   end
 
   # The outcomes note the seats they change; the lists the overlay shows are compared before and after the write.

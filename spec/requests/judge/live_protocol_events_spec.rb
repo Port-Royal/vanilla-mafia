@@ -635,7 +635,7 @@ RSpec.describe "Judge live protocol" do
     it "sends the shots after a shot" do
       post_events.call(shot)
 
-      expect(sent).to eq([ [ game, { scope: "shots", shots: [ { night: 1, target_seat: 2, team: nil } ] } ] ])
+      expect(sent).to eq([ [ game, { scope: "shots", shots: [ { night: 1, target_seat: 2 } ] } ] ])
     end
 
     context "when roles are hidden" do
@@ -644,7 +644,7 @@ RSpec.describe "Judge live protocol" do
       it "still sends them" do
         post_events.call(shot)
 
-        expect(sent.map(&:last)).to eq([ { scope: "shots", shots: [ { night: 1, target_seat: 2, team: nil } ] } ])
+        expect(sent.map(&:last)).to eq([ { scope: "shots", shots: [ { night: 1, target_seat: 2 } ] } ])
       end
     end
   end
@@ -652,7 +652,7 @@ RSpec.describe "Judge live protocol" do
   describe "check broadcasts" do
     let(:sent) { [] }
     let(:check) { event.merge(kind: "don_check", phase: "night", day_number: 0, actor_seat: 1, target_seats: [ 2 ], metadata: { result: "not_sheriff" }) }
-    let(:public_check) { { scope: "checks", checks: [ { night: 1, kind: "don", target_seat: 2, result: "not_sheriff", team: nil } ] } }
+    let(:public_check) { { scope: "checks", checks: [ { night: 1, kind: "don", target_seat: 2, result: "not_sheriff" } ] } }
 
     before do
       allow(GameProtocolChannel).to receive(:broadcast_to) { |target, payload| sent << [ target, payload ] unless payload[:scope] == "phase" }

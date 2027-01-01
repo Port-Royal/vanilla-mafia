@@ -376,7 +376,7 @@ export default class extends Controller {
   }
 
   // Mirrors GamesHelper#overlay_night_rows: one cell per night so the rows line up. The team colours come from the roles
-  // the page knows, not from the team sent with a shot or a check, so they follow every role change and go with the roles.
+  // the page knows: a shot or a check names only the seat. So they follow every role change and go with the roles.
   renderNight() {
     if (!this.hasNightTarget) return
     const nights = Math.max(0, ...[...this.shots, ...this.checks].map((entry) => entry.night))
