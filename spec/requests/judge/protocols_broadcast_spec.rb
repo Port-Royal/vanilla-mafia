@@ -546,7 +546,7 @@ RSpec.describe "GameProtocol broadcasting" do
     let(:initial_result) { "in_progress" }
     let(:phase_message) { ->(phase) { { scope: "phase", phase: } } }
     let(:any_phase) { hash_including(scope: "phase") }
-    let(:journal_signal) { ->(finished) { { scope: "journal", finished: } } }
+    let(:journal_signal) { ->(finished, finishes_count) { { scope: "journal", finished:, finishes_count: } } }
     let(:autosave) { ->(field, value) { patch autosave_judge_protocol_path(game), params: { scope: "game", field:, value: }, as: :json } }
     let(:save_form) do
       lambda do |result|
@@ -563,7 +563,7 @@ RSpec.describe "GameProtocol broadcasting" do
       end
 
       it "tells the live protocol pages to read the journal again" do
-        expect { autosave.call("result", "draw") }.to have_broadcasted_to(game).from_channel(LiveProtocolChannel).with(journal_signal.call(true)).once
+        expect { autosave.call("result", "draw") }.to have_broadcasted_to(game).from_channel(LiveProtocolChannel).with(journal_signal.call(true, 1)).once
       end
     end
 
@@ -577,7 +577,7 @@ RSpec.describe "GameProtocol broadcasting" do
       end
 
       it "tells the live protocol pages to read the journal again" do
-        expect { autosave.call("result", "in_progress") }.to have_broadcasted_to(game).from_channel(LiveProtocolChannel).with(journal_signal.call(false)).once
+        expect { autosave.call("result", "in_progress") }.to have_broadcasted_to(game).from_channel(LiveProtocolChannel).with(journal_signal.call(false, 0)).once
       end
     end
 
@@ -609,7 +609,7 @@ RSpec.describe "GameProtocol broadcasting" do
       end
 
       it "tells the live protocol pages to read the journal again" do
-        expect { save_form.call("peace_victory") }.to have_broadcasted_to(game).from_channel(LiveProtocolChannel).with(journal_signal.call(true)).once
+        expect { save_form.call("peace_victory") }.to have_broadcasted_to(game).from_channel(LiveProtocolChannel).with(journal_signal.call(true, 1)).once
       end
     end
 
@@ -645,7 +645,7 @@ RSpec.describe "GameProtocol broadcasting" do
       end
 
       it "tells the live protocol pages to read the journal again" do
-        expect { save_form.call("in_progress") }.to have_broadcasted_to(game).from_channel(LiveProtocolChannel).with(journal_signal.call(false)).once
+        expect { save_form.call("in_progress") }.to have_broadcasted_to(game).from_channel(LiveProtocolChannel).with(journal_signal.call(false, 0)).once
       end
     end
 

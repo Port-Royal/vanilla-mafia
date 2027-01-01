@@ -87,12 +87,12 @@ RSpec.describe JournalOverlayUpdate do
     before do
       allow(LiveProtocolChannel).to receive(:broadcast_to) { |target, payload| sent << [ target, payload ] }
       update.journal_changed
-      Game.where(id: game.id).update_all(result: "draw")
+      Game.where(id: game.id).update_all(result: "draw", finishes_count: 1)
       update.send_after_commit
     end
 
-    it "tells the judges' pages whether the stored game is finished" do
-      expect(sent).to eq([ [ game, { scope: "journal", finished: true } ] ])
+    it "tells the judges' pages whether the stored game is finished, and which finish it is" do
+      expect(sent).to eq([ [ game, { scope: "journal", finished: true, finishes_count: 1 } ] ])
     end
   end
 
