@@ -107,8 +107,8 @@ RSpec.describe "API v1: overlay broadcasts of journal writes" do
       expect(api_sent.flat_map(&:keys).uniq & journal_keys).to eq([])
     end
 
-    it "sends no team of a shot victim" do
-      expect(api_sent.select { |payload| payload[:scope] == "shots" }.flat_map { |payload| payload[:shots] }.pluck(:team).uniq).to eq([ nil ])
+    it "sends the night and the seat of a shot, nothing else" do
+      expect(api_sent.select { |payload| payload[:scope] == "shots" }.flat_map { |payload| payload[:shots] }.flat_map(&:keys).uniq).to eq(%i[night target_seat])
     end
   end
 

@@ -49,7 +49,7 @@ RSpec.describe "Judge::Protocols role visibility broadcasts" do
         expect(sent).to eq([
           { scope: "game", field: "hide_roles", value: "0" },
           { scope: "participation", seat: 3, field: "role_code", value: "peace" },
-          { scope: "checks", checks: [ { night: 1, kind: "sheriff", target_seat: 3, result: "red", team: "red" } ] }
+          { scope: "checks", checks: [ { night: 1, kind: "sheriff", target_seat: 3, result: "red" } ] }
         ])
       end
     end
@@ -132,8 +132,8 @@ RSpec.describe "Judge::Protocols role visibility broadcasts" do
           save_form.call({ "3" => seat_params.merge(role_code: "don") })
         end
 
-        it "sends the role, then the shot with the new team" do
-          expect(sent).to eq([ role_message, { scope: "shots", shots: [ { night: 1, target_seat: 3, team: "black" } ] } ])
+        it "sends the role only: the overlay colours the shot by it" do
+          expect(sent).to eq([ role_message ])
         end
       end
 

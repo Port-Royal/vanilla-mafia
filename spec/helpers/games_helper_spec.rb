@@ -309,9 +309,10 @@ RSpec.describe GamesHelper do
   end
 
   describe "#overlay_night_rows" do
-    let(:shots) { [ { night: 1, target_seat: 5, team: "black" }, { night: 3, target_seat: nil, team: nil } ] }
-    let(:checks) { [ { night: 1, kind: "don", target_seat: 7, result: "not_sheriff", team: "red" }, { night: 2, kind: "sheriff", target_seat: 3, result: "red", team: "red" } ] }
-    let(:rows) { helper.overlay_night_rows(shots, checks) }
+    let(:shots) { [ { night: 1, target_seat: 5 }, { night: 3, target_seat: nil } ] }
+    let(:checks) { [ { night: 1, kind: "don", target_seat: 7, result: "not_sheriff" }, { night: 2, kind: "sheriff", target_seat: 3, result: "red" } ] }
+    let(:seat_roles) { { 3 => "don", 5 => "mafia", 7 => "peace" } }
+    let(:rows) { helper.overlay_night_rows(shots, checks, seat_roles) }
 
     it "counts the nights from every entry" do
       expect(rows[:nights]).to eq(3)
@@ -326,13 +327,13 @@ RSpec.describe GamesHelper do
     end
 
     it "shows the don checking his own mafia in black" do
-      own = helper.overlay_night_rows([], [ { night: 1, kind: "don", target_seat: 3, result: "not_sheriff", team: "black" } ])
+      own = helper.overlay_night_rows([], [ { night: 1, kind: "don", target_seat: 3, result: "not_sheriff" } ], seat_roles)
 
       expect(own[:don]).to eq([ { text: "3", colour: "black", mark: nil } ])
     end
 
-    it "falls back to a neutral colour when the target's team is unknown" do
-      unknown = helper.overlay_night_rows([], [ { night: 1, kind: "don", target_seat: 3, result: "not_sheriff", team: nil } ])
+    it "falls back to a neutral colour when the target's role is unknown" do
+      unknown = helper.overlay_night_rows([], [ { night: 1, kind: "don", target_seat: 3, result: "not_sheriff" } ], {})
 
       expect(unknown[:don]).to eq([ { text: "3", colour: "neutral", mark: nil } ])
     end
@@ -345,27 +346,27 @@ RSpec.describe GamesHelper do
     end
 
     it "shows a skipped check as a cross" do
-      skipped = helper.overlay_night_rows([], [ { night: 1, kind: "sheriff", target_seat: nil, result: nil } ])
+      skipped = helper.overlay_night_rows([], [ { night: 1, kind: "sheriff", target_seat: nil, result: nil } ], seat_roles)
 
       expect(skipped[:sheriff]).to eq([ { text: "×", colour: "empty", mark: nil } ])
     end
 
     it "marks the don finding the sheriff" do
-      found = helper.overlay_night_rows([], [ { night: 1, kind: "don", target_seat: 2, result: "sheriff" } ])
+      found = helper.overlay_night_rows([], [ { night: 1, kind: "don", target_seat: 2, result: "sheriff" } ], seat_roles)
 
       expect(found[:don]).to eq([ { text: "2", colour: "red", mark: "sheriff" } ])
     end
 
-    it "shows a shot with no team in a neutral colour" do
-      expect(helper.overlay_night_rows([ { night: 1, target_seat: 5, team: nil } ], [])[:shots]).to eq([ { text: "5", colour: "neutral", mark: nil } ])
+    it "shows a shot at a seat with no known role in a neutral colour" do
+      expect(helper.overlay_night_rows([ { night: 1, target_seat: 5 } ], [], {})[:shots]).to eq([ { text: "5", colour: "neutral", mark: nil } ])
     end
 
     it "leaves the check rows empty with no checks" do
-      expect(helper.overlay_night_rows(shots, []).values_at(:don, :sheriff)).to eq([ [], [] ])
+      expect(helper.overlay_night_rows(shots, [], seat_roles).values_at(:don, :sheriff)).to eq([ [], [] ])
     end
 
     it "has no nights with nothing recorded" do
-      expect(helper.overlay_night_rows([], [])[:nights]).to eq(0)
+      expect(helper.overlay_night_rows([], [], {})[:nights]).to eq(0)
     end
   end
 

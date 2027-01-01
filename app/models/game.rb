@@ -91,8 +91,7 @@ class Game < ApplicationRecord
     return [] unless roles_public?
 
     game_protocol_events.where(kind: CHECK_KINDS.keys).order(:position).map do |event|
-      target = event.target_seats.first
-      { night: event.day_number + 1, kind: CHECK_KINDS.fetch(event.kind), target_seat: target, result: event.metadata["result"], team: target && public_team(target) }
+      { night: event.day_number + 1, kind: CHECK_KINDS.fetch(event.kind), target_seat: event.target_seats.first, result: event.metadata["result"] }
     end
   end
 
@@ -113,14 +112,12 @@ class Game < ApplicationRecord
     counts.reject { |_seat, count| count.values.all?(&:zero?) }
   end
 
-  # A kill shows on the player's tile anyway, so shots are public. The target's team comes only
-  # while roles are public.
+  # A kill shows on the player's tile anyway, so shots are public. They say nothing of the target's team.
   def public_shots
     by_night = game_protocol_events.where(kind: %w[shot miss_shot]).order(:position).group_by { |event| event.day_number + 1 }
     by_night.map do |night, events|
       shot = events.find { |event| event.kind == "shot" }
-      target = shot ? shot.target_seats.first : nil
-      { night:, target_seat: target, team: target && public_team(target) }
+      { night:, target_seat: shot ? shot.target_seats.first : nil }
     end
   end
 
@@ -234,13 +231,6 @@ class Game < ApplicationRecord
     [ table_number_before_last_save || DEFAULT_TABLE, table_key ].uniq.each do |table|
       TableOverlayChannel.broadcast_current(table)
     end
-  end
-
-  def public_team(seat)
-    return unless roles_public?
-
-    participation = game_participations.find_by(seat:)
-    TEAMS[participation.role_code] if participation
   end
 
   def slug_base
