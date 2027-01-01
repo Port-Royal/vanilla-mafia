@@ -10,6 +10,9 @@ export function reloadForTimeZone() {
 
   const expires = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toUTCString()
   document.cookie = `tz=${encodeURIComponent(zone)}; expires=${expires}; path=/; SameSite=Lax`
+  // A browser that refuses the cookie would reload without end.
+  if (!hasTzCookie()) return false
+
   window.location.reload()
   return true
 }

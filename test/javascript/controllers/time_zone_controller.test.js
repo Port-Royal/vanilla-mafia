@@ -54,6 +54,7 @@ describe("TimeZoneController", () => {
       document.cookie = "tz=UTC; path=/"
 
       expect(reloadForTimeZone()).toBe(false)
+      expect(document.cookie.split("; ").sort()).toEqual(["locale=ru", "tz=UTC"])
     })
 
     it("keeps the page when the zone is stored already", () => {
@@ -69,6 +70,16 @@ describe("TimeZoneController", () => {
 
       expect(reloadForTimeZone()).toBe(false)
       expect(document.cookie).toBe("")
+      expect(reload).not.toHaveBeenCalled()
+    })
+  })
+
+  // A browser that blocks cookies ignores the assignment: reloading would find no zone again, without end.
+  describe("when the browser refuses cookies", () => {
+    beforeEach(() => { vi.spyOn(document, "cookie", "set").mockImplementation(() => {}) })
+
+    it("keeps the page", () => {
+      expect(reloadForTimeZone()).toBe(false)
       expect(reload).not.toHaveBeenCalled()
     })
   })
