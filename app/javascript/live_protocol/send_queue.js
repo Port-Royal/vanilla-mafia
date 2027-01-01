@@ -33,10 +33,10 @@ export class SendQueue {
     this.flush()
   }
 
-  // A finish on its way is not repeated once undone: arriving again, it would end the game for good. Its deletion still
-  // goes: the server refuses it if the finish got through, and so the page learns that the game is finished.
+  // A finish that may have arrived is not repeated once undone: arriving again, it would end the game for good. Its
+  // deletion still goes: the server refuses it if the finish got through, and so the page learns that the game is finished.
   enqueueDelete(actionId) {
-    if (this.finishOnItsWay(actionId)) {
+    if (this.finishMayHaveArrived(actionId)) {
       this.dropFinish()
       this.items.push({ type: "delete", actionId, finish: true })
     } else if (!this.dropUnsent(actionId)) this.items.push({ type: "delete", actionId })
@@ -56,13 +56,14 @@ export class SendQueue {
     this.persist()
   }
 
-  // Whether a finish waits that the server cannot have: never sent, or refused. One on its way may have arrived.
+  // Whether a finish waits that is not on its way: never sent, or refused. One on its way may be the very finish heard of.
   get finishWaiting() {
     return this.items.some((item) => item !== this.current && item.type === "post" && item.events.some(isFinish))
   }
 
-  finishOnItsWay(actionId) {
-    return this.current?.type === "post" && this.current.events.some((event) => isFinish(event) && event.action_id === actionId)
+  // On its way, or refused after an attempt that got no answer: that attempt may have saved it.
+  finishMayHaveArrived(actionId) {
+    return this.items.some((item) => (item === this.current || item.unanswered) && item.events?.some((event) => isFinish(event) && event.action_id === actionId))
   }
 
   // The game is finished already, so its finish has nothing left to do: sent after the result is reset, it would
@@ -123,6 +124,10 @@ export class SendQueue {
       if (error instanceof PermanentError) {
         this.onStatus("rejected", error)
         return true
+      }
+      if (this.current.events?.some(isFinish)) {
+        this.current.unanswered = true
+        this.persist()
       }
       this.onStatus("offline")
       await this.sleep(RETRY_DELAYS[Math.min(this.failures, RETRY_DELAYS.length - 1)])

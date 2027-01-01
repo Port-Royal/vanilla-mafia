@@ -561,6 +561,71 @@ describe("SendQueue", () => {
     })
   })
 
+  describe("undoing the finish of the game once it was refused", () => {
+    const finish = { client_id: "f", action_id: "f", kind: "game_finished" }
+    const lost = () => Promise.reject(new TypeError("x"))
+    const refused = () => Promise.reject(new PermanentError(401))
+    const stored = () => JSON.parse(storage.data.queue)
+    let queue
+
+    const send = async (...answers) => {
+      answers.forEach((answer) => post.mockImplementationOnce(answer))
+      queue = build()
+      queue.enqueue([finish])
+      await queue.flush()
+    }
+
+    it("sends its deletion when an earlier answer was lost", async () => {
+      await send(lost, refused)
+      queue.enqueueDelete("f")
+      const waiting = stored()
+      await queue.flush()
+
+      expect([waiting, post.mock.calls.length, removed, stored()]).toEqual([[{ type: "delete", actionId: "f", finish: true }], 2, ["f"], []])
+    })
+
+    it("sends its deletion when it is refused again after a reload", async () => {
+      await send(lost, refused)
+      post.mockImplementationOnce(refused)
+      const reloaded = build()
+      await reloaded.flush()
+      reloaded.enqueueDelete("f")
+      await reloaded.flush()
+
+      expect([post.mock.calls.length, removed]).toEqual([3, ["f"]])
+    })
+
+    it("sends nothing when no answer was lost", async () => {
+      await send(refused)
+      queue.enqueueDelete("f")
+      await queue.flush()
+
+      expect([post.mock.calls.length, removed, stored(), statuses.at(-1)]).toEqual([1, [], [], "saved"])
+    })
+
+    it("sends its deletion when the finish was not alone in its group", async () => {
+      post.mockImplementationOnce(lost).mockImplementationOnce(refused)
+      queue = build()
+      queue.enqueue([event("e", "f"), finish])
+      await queue.flush()
+      queue.enqueueDelete("f")
+      await queue.flush()
+
+      expect([post.mock.calls.at(-1), removed, stored()]).toEqual([[[event("e", "f")]], ["f"], []])
+    })
+
+    it("sends nothing for an action that is not a finish", async () => {
+      post.mockImplementationOnce(lost).mockImplementationOnce(refused)
+      queue = build()
+      queue.enqueue([event("a")])
+      await queue.flush()
+      queue.enqueueDelete("a")
+      await queue.flush()
+
+      expect([post.mock.calls.length, removed, stored()]).toEqual([2, [], []])
+    })
+  })
+
   describe("discarding", () => {
     it("drops every unsent item and forgets them in storage", () => {
       post = vi.fn(() => new Promise(() => {}))

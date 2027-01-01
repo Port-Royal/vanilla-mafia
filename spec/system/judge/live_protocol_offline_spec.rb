@@ -184,6 +184,32 @@ RSpec.describe "Live protocol send queue" do
       expect(page).to have_css(".lp-log", text: I18n.t("live_protocols.screen.log.kind_game_finished"))
       expect([ game.reload.result, journal_kinds.call ]).to eq([ "draw", %w[deal roles game_finished] ])
     end
+
+    context "when the finish was refused since" do
+      let(:lose_answer_then_refuse) do
+        lambda do
+          page.execute_script(<<~JS)
+            window.realFetch = window.fetch
+            let sent = false
+            window.fetch = (url, options) => {
+              if (sent) return Promise.resolve(new Response("{}", { status: 401 }))
+              sent = true
+              return window.realFetch(url, options).then(() => { throw new TypeError("offline") })
+            }
+          JS
+        end
+      end
+
+      it "says the game is finished" do
+        lose_answer_then_refuse.call
+        press_keys([ :shift, "d" ])
+        expect(page).to have_css(".lp-status--bad", text: I18n.t("live_protocols.screen.connection.rejected"), wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+        restore_connection.call
+        press_keys([ :control, "z" ])
+        expect(page).to have_css(".lp-writer", text: I18n.t("live_protocols.screen.writer.take_over_finished"), wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+        expect([ game.reload.result, journal_kinds.call ]).to eq([ "draw", %w[deal roles game_finished] ])
+      end
+    end
   end
 
   context "when the only action behind a claim is undone and the game is finished elsewhere" do

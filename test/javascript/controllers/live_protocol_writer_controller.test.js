@@ -2368,6 +2368,44 @@ describe("LiveProtocolController and the writer of the game", () => {
             .toEqual([["suspect"], "connection.rejected_finished", "writer.take_over_finished", ""])
         })
       })
+
+      describe("and a refused retry", () => {
+        let signedIn
+
+        beforeEach(() => {
+          signedIn = false
+          respond = (url, options) => (signedIn ? serve(url, options) : json(401))
+        })
+
+        it("says the game is finished when the finish had arrived", async () => {
+          arrive(sent("/events")[0].body.events)
+          await reconnect()
+          signedIn = true
+          undo()
+          await settle()
+
+          expect([queued(), screen()]).toEqual([[], ended])
+        })
+
+        it("goes on with the game when the finish never arrived", async () => {
+          await reconnect()
+          signedIn = true
+          undo()
+          await settle()
+
+          expect([saved, sent("/events").length, queued(), controller.connection, screen()]).toEqual([[], 2, [], "saved", stays])
+        })
+
+        it("reports a refusal, not a finished game, while the server refuses the undo too", async () => {
+          arrive(sent("/events")[0].body.events)
+          await reconnect()
+          undo()
+          await settle()
+
+          expect([queued().map((item) => item.type), controller.connection, controller.texts.connection.rejected, screen()])
+            .toEqual([["delete"], "rejected", "connection.rejected", stays])
+        })
+      })
     })
 
     it("opens the protocol form when another unsent action is deleted while the finish waits", async () => {
