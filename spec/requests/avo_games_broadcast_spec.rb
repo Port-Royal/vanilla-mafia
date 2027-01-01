@@ -111,6 +111,24 @@ RSpec.describe "Avo game broadcasts" do
     end
   end
 
+  # Avo saves only what the admin changed, so the judge's setting stays; the roles must not go out over it.
+  context "when a judge hides the roles while the admin's save of another field is on its way" do
+    before do
+      allow_any_instance_of(Avo::Resources::Game).to receive(:find_record).and_wrap_original do |find, *args, **options|
+        find.call(*args, **options).tap { Game.where(id: game.id).update_all(hide_roles: true) }
+      end
+      save_game.call(name: "Финал")
+    end
+
+    it "saves the field and keeps the judge's setting" do
+      expect(game.reload).to have_attributes(name: "Финал", hide_roles: true)
+    end
+
+    it "sends nothing" do
+      expect(sent).to be_empty
+    end
+  end
+
   context "when the save fails validation" do
     let(:hide_roles) { true }
 

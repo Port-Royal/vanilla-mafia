@@ -1,9 +1,10 @@
 # This controller has been generated to enable Rails' resource routes.
 # More information on https://docs.avohq.io/3.0/controllers.html
 class Avo::GamesController < Avo::ResourcesController
-  # Avo fills @record with the submitted values before the action runs, so the state to compare with is read again.
+  # Avo fills @record with the submitted values before the action runs, so the old state is the record with its stored
+  # values put back. A second read could already hold a judge's newer change, which would pass for the admin's.
   def update
-    @game_before_update = Game.find(@record.id)
+    @game_before_update = Game.new(@record.attributes.merge(@record.attributes_in_database))
     super
   end
 
