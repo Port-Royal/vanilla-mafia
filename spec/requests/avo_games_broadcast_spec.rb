@@ -112,20 +112,44 @@ RSpec.describe "Avo game broadcasts" do
   end
 
   # Avo saves only what the admin changed, so the judge's setting stays; the roles must not go out over it.
-  context "when a judge hides the roles while the admin's save of another field is on its way" do
+  context "when a judge hides the roles while the admin's save is on its way" do
+    let(:hide_signal) do
+      [
+        [ GameProtocolChannel, game, { scope: "game", field: "hide_roles", value: "1" } ],
+        [ GameProtocolChannel, game, { scope: "checks", checks: [] } ]
+      ]
+    end
+
     before do
       allow_any_instance_of(Avo::Resources::Game).to receive(:find_record).and_wrap_original do |find, *args, **options|
         find.call(*args, **options).tap { Game.where(id: game.id).update_all(hide_roles: true) }
       end
-      save_game.call(name: "Финал")
+      save_game.call(attrs)
     end
 
-    it "saves the field and keeps the judge's setting" do
-      expect(game.reload).to have_attributes(name: "Финал", hide_roles: true)
+    context "when the admin changes another field" do
+      let(:attrs) { { name: "Финал" } }
+
+      it "saves the field and keeps the judge's setting" do
+        expect(game.reload).to have_attributes(name: "Финал", hide_roles: true)
+      end
+
+      it "sends no roles, only the judge's signal to hide them once more" do
+        expect(sent).to eq(hide_signal)
+      end
     end
 
-    it "sends nothing" do
-      expect(sent).to be_empty
+    context "when the admin sets a finished game back in progress" do
+      let(:initial_result) { "draw" }
+      let(:attrs) { { result: "in_progress" } }
+
+      it "hides the roles" do
+        expect(sent).to match([ phase_deal, journal_signal, *hide_signal ])
+      end
+
+      it "returns to the admin's game page" do
+        expect(response).to redirect_to("/avo/resources/games/#{game.slug}")
+      end
     end
   end
 

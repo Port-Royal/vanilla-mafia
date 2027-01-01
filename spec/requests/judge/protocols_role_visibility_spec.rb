@@ -143,4 +143,88 @@ RSpec.describe "Judge::Protocols role visibility broadcasts" do
       end
     end
   end
+
+  # Another request saves the game after this one has loaded it: what goes out follows the stored values.
+  context "when another request changes the game meanwhile" do
+    let(:hide_roles) { false }
+    let(:hide_signal) { [ { scope: "game", field: "hide_roles", value: "1" }, { scope: "checks", checks: [] } ] }
+    let(:meanwhile) do
+      lambda do |service, changes|
+        allow(service).to receive(:call).and_wrap_original do |save, **args|
+          Game.where(id: game.id).update_all(changes)
+          save.call(**args)
+        end
+      end
+    end
+
+    context "when it hides the roles while autosave sets the game back in progress" do
+      let(:game) { create(:game, hide_roles:, result: "draw") }
+
+      before do
+        meanwhile.call(AutosaveGameProtocolService, { hide_roles: true })
+        autosave.call(scope: "game", field: "result", value: "in_progress")
+      end
+
+      it "tells the overlay to hide the roles" do
+        expect(sent.last(2)).to eq(hide_signal)
+      end
+    end
+
+    context "when it sets the game back in progress while autosave hides the roles" do
+      let(:game) { create(:game, hide_roles:, result: "draw") }
+
+      before do
+        meanwhile.call(AutosaveGameProtocolService, { result: "in_progress" })
+        autosave.call(scope: "game", field: "hide_roles", value: "1")
+      end
+
+      it "tells the overlay to hide the roles" do
+        expect(sent.last(2)).to eq(hide_signal)
+      end
+    end
+
+    context "when it hides the roles while the form sets the game back in progress" do
+      let(:game) { create(:game, hide_roles:, result: "draw") }
+
+      before do
+        meanwhile.call(SaveGameProtocolService, { hide_roles: true })
+        patch judge_protocol_path(game), params: {
+          game: { game_number: game.game_number, competition_id: game.competition_id, result: "in_progress" },
+          participations: { "3" => { player_name: participation.player.name, role_code: "peace" } }
+        }
+      end
+
+      it "tells the overlay to hide the roles" do
+        expect(sent.last(2)).to eq(hide_signal)
+      end
+
+      it "stays on the form of the running game" do
+        expect(response).to redirect_to(edit_judge_protocol_path(game))
+      end
+    end
+
+    context "when it hides the roles while autosave changes a role" do
+      before do
+        meanwhile.call(AutosaveGameProtocolService, { hide_roles: true })
+        autosave.call(scope: "participation", seat: 3, field: "role_code", value: "don")
+      end
+
+      it "does not send the role" do
+        expect(sent).to eq(hide_signal)
+      end
+    end
+
+    context "when it reveals the roles while autosave changes a role" do
+      let(:hide_roles) { true }
+
+      before do
+        meanwhile.call(AutosaveGameProtocolService, { hide_roles: false })
+        autosave.call(scope: "participation", seat: 3, field: "role_code", value: "don")
+      end
+
+      it "sends the role" do
+        expect(sent).to include(role_message)
+      end
+    end
+  end
 end

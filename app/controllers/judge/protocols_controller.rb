@@ -109,11 +109,11 @@ class Judge::ProtocolsController < ApplicationController
   end
 
   def broadcast_protocol_update
-    return unless publicly_broadcastable?
-
     payload = { scope: params[:scope], field: params[:field], value: params[:value] }
     payload[:seat] = params[:seat].to_i if params[:seat].present?
-    GameProtocolChannel.broadcast_to(@game, payload.merge(competition_payload))
+    @game.with_stored_state do |stored|
+      GameProtocolChannel.broadcast_to(@game, payload.merge(competition_payload)) if publicly_broadcastable?(stored)
+    end
   end
 
   # The overlay shows the competition by name, not by id. Picking a stage changes the competition too.
@@ -124,10 +124,11 @@ class Judge::ProtocolsController < ApplicationController
   end
 
   # GameProtocolChannel admits anyone while the game runs, so only the fields the overlay shows go out: judge notes,
-  # scores and the rest stay off it. A role goes out only while roles are public. hide_roles and the result reach the
-  # overlay through BroadcastGameStateService: the first as whether roles are really public, the second as the phase.
-  def publicly_broadcastable?
-    params[:field].in?(OVERLAY_FIELDS.fetch(params[:scope], [])) && (params[:field] != "role_code" || @game.roles_public?)
+  # scores and the rest stay off it. A role goes out only while roles are public in the stored game, which another
+  # request may have changed since this one loaded it. hide_roles and the result reach the overlay through
+  # BroadcastGameStateService: the first as whether roles are really public, the second as the phase.
+  def publicly_broadcastable?(stored)
+    params[:field].in?(OVERLAY_FIELDS.fetch(params[:scope], [])) && (params[:field] != "role_code" || stored.roles_public?)
   end
 
   # A game left in progress on a past day blocks its table: the judge sets its result first, so the

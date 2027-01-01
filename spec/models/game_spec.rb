@@ -681,6 +681,29 @@ RSpec.describe Game, type: :model do
     end
   end
 
+  describe '#with_stored_state' do
+    let(:game) { create(:game, result: "draw").tap { |game| Game.where(id: game.id).update_all(result: "in_progress") } }
+    let(:seen) { [] }
+    let(:open_transactions) { -> { described_class.connection.open_transactions } }
+
+    it 'yields the game as stored' do
+      expect { |block| game.with_stored_state(&block) }.to yield_with_args(have_attributes(id: game.id, result: "in_progress"))
+    end
+
+    it 'returns what the block returns' do
+      expect(game.with_stored_state(&:result)).to eq("in_progress")
+    end
+
+    it 'leaves the record itself alone' do
+      expect { game.with_stored_state { nil } }.not_to change(game, :result).from("draw")
+    end
+
+    it 'holds a transaction, which keeps other writers out, while the block runs' do
+      game.with_stored_state { seen << open_transactions.call }
+      expect(seen).to eq([ open_transactions.call + 1 ])
+    end
+  end
+
   describe '#unfinished_from_past_day?' do
     subject { build(:game, played_on:, result:).unfinished_from_past_day? }
 

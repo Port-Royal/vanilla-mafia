@@ -157,6 +157,12 @@ class Game < ApplicationRecord
     !(in_progress? && hide_roles?)
   end
 
+  # Yields the game as it is stored now, leaving this record alone. No other request can save the game until the block
+  # ends, so a broadcast sent from it is neither outdated nor late: the signal of the next change always follows it.
+  def with_stored_state
+    Game.transaction { yield Game.lock.find(id) }
+  end
+
   def full_name
     parts = [ played_on, competition.parent&.name, competition.name, "#{I18n.t('common.game')} #{game_number}", name ].compact
     parts.join(" ")
