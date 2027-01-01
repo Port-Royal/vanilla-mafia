@@ -1472,6 +1472,91 @@ describe("LiveProtocolController and the writer of the game", () => {
       })
     })
 
+    describe("with the page's own claim on its way getting no answer", () => {
+      let held
+      let pause
+
+      beforeEach(async () => {
+        window.location.hash = ""
+        await mount({ writer: released })
+        controller.element.dataset.liveProtocolAfterFinishUrlValue = "#form"
+        pause = deferred()
+        controller.queue.sleep = () => pause.promise
+        held = hold()
+        cable.callbacks.connected()
+        suspect(2)
+      })
+
+      afterEach(() => { window.location.hash = "" })
+
+      const undo = () => press("KeyZ", { ctrlKey: true })
+      const failClaim = async () => {
+        held.writes[0].resolve(new Response("", { status: 500 }))
+        await settle()
+      }
+      const answerRead = async (index, writer) => {
+        held.reads[index].resolve(body(writer))
+        await settle()
+      }
+      const endPause = async () => {
+        pause.resolve()
+        await settle()
+      }
+
+      it("tells of the loss when the claim, undone, fails after the journal's answer", async () => {
+        undo()
+        await answerRead(0, mafhost)
+        await failClaim()
+        await endPause()
+        await answerRead(1, mafhost)
+
+        expect([lost(), work(), held.writes.length, held.reads.length]).toEqual([true, null, 1, 2])
+      })
+
+      it("tells of the loss when the claim, undone, had failed before the journal's answer", async () => {
+        undo()
+        await failClaim()
+        await answerRead(0, mafhost)
+        await endPause()
+        await answerRead(1, mafhost)
+
+        expect([lost(), held.writes.length, held.reads.length]).toEqual([true, 1, 2])
+      })
+
+      it("keeps writing when nobody leads, and reads the journal no more", async () => {
+        undo()
+        await answerRead(0, released)
+        await failClaim()
+        await endPause()
+        await answerRead(1, released)
+
+        expect([banner(), work() !== null, held.reads.length]).toEqual([null, true, 2])
+      })
+
+      it("tells of the loss when the claim is refused for another reason", async () => {
+        await answerRead(0, mafhost)
+        held.writes[0].resolve(new Response("{}", { status: 422 }))
+        await settle()
+        await answerRead(1, mafhost)
+
+        expect([lost(), controller.lost.dropped, held.reads.length]).toEqual([true, 1, 2])
+      })
+
+      it("opens the protocol form after its own finish, with one more read for the claim", async () => {
+        press("KeyD", { shiftKey: true })
+        await answerRead(0, released)
+        held.writes[0].resolve(new Response("{}", { status: 200 }))
+        await settle()
+        await answerRead(1, me)
+        for (const index of [1, 2]) {
+          held.writes[index].resolve(new Response("{}", { status: 200 }))
+          await settle()
+        }
+
+        expect([window.location.hash, held.writes.length, held.reads.length]).toEqual(["#form", 3, 2])
+      })
+    })
+
     describe("and the channel tells of its release before the journal's answer", () => {
       let held
 
