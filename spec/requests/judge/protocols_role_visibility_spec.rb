@@ -203,6 +203,44 @@ RSpec.describe "Judge::Protocols role visibility broadcasts" do
       end
     end
 
+    context "when it sets a finished game back in progress while this one corrects the result" do
+      let(:hide_roles) { true }
+      let(:game) { create(:game, hide_roles:, result: "draw") }
+      let(:finish_messages) do
+        [
+          { scope: "phase", phase: "finished" },
+          { scope: "game", field: "hide_roles", value: "0" },
+          { scope: "participation", seat: 3, field: "role_code", value: "peace" },
+          { scope: "checks", checks: [] }
+        ]
+      end
+
+      context "with autosave" do
+        before do
+          meanwhile.call(AutosaveGameProtocolService, { result: "in_progress" })
+          autosave.call(scope: "game", field: "result", value: "mafia_victory")
+        end
+
+        it "sends the finished phase and the roles" do
+          expect(sent).to eq(finish_messages)
+        end
+      end
+
+      context "with the form" do
+        before do
+          meanwhile.call(SaveGameProtocolService, { result: "in_progress" })
+          patch judge_protocol_path(game), params: {
+            game: { game_number: game.game_number, competition_id: game.competition_id, result: "mafia_victory" },
+            participations: { "3" => { player_name: participation.player.name, role_code: "peace" } }
+          }
+        end
+
+        it "sends the finished phase and the roles" do
+          expect(sent).to eq(finish_messages)
+        end
+      end
+    end
+
     context "when it hides the roles while autosave changes a role" do
       before do
         meanwhile.call(AutosaveGameProtocolService, { hide_roles: true })
@@ -210,7 +248,7 @@ RSpec.describe "Judge::Protocols role visibility broadcasts" do
       end
 
       it "does not send the role" do
-        expect(sent).to eq(hide_signal)
+        expect(sent).to be_empty
       end
     end
 

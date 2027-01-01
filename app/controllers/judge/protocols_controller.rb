@@ -64,8 +64,6 @@ class Judge::ProtocolsController < ApplicationController
   end
 
   def autosave
-    roles_were_public = @game.roles_public?
-    was_in_progress = @game.in_progress?
     result = AutosaveGameProtocolService.call(
       game: @game,
       scope: params[:scope],
@@ -76,7 +74,7 @@ class Judge::ProtocolsController < ApplicationController
 
     if result.success
       broadcast_protocol_update
-      BroadcastGameStateService.call(game: @game, was_in_progress:, roles_were_public:)
+      BroadcastGameStateService.call(game: @game)
 
       render json: { success: true }
     else
@@ -85,12 +83,10 @@ class Judge::ProtocolsController < ApplicationController
   end
 
   def update
-    roles_were_public = @game.roles_public?
-    was_in_progress = @game.in_progress?
     result = save_protocol
 
     if result.success
-      BroadcastGameStateService.call(game: @game, was_in_progress:, roles_were_public:)
+      BroadcastGameStateService.call(game: @game)
       redirect_to after_save_path(@game), notice: t("game_protocols.update.success")
     else
       @participations = build_participations_from_params

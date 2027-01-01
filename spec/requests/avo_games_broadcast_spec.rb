@@ -134,8 +134,8 @@ RSpec.describe "Avo game broadcasts" do
         expect(game.reload).to have_attributes(name: "Финал", hide_roles: true)
       end
 
-      it "sends no roles, only the judge's signal to hide them once more" do
-        expect(sent).to eq(hide_signal)
+      it "sends nothing" do
+        expect(sent).to be_empty
       end
     end
 
@@ -150,6 +150,28 @@ RSpec.describe "Avo game broadcasts" do
       it "returns to the admin's game page" do
         expect(response).to redirect_to("/avo/resources/games/#{game.slug}")
       end
+    end
+  end
+
+  context "when a judge sets a finished game back in progress while the admin corrects its result" do
+    let(:initial_result) { "draw" }
+    let(:hide_roles) { true }
+
+    before do
+      allow_any_instance_of(Avo::Resources::Game).to receive(:find_record).and_wrap_original do |find, *args, **options|
+        find.call(*args, **options).tap { Game.where(id: game.id).update_all(result: "in_progress") }
+      end
+      save_game.call(result: "mafia_victory")
+    end
+
+    it "sends the finished phase, the journal signal and the roles" do
+      expect(sent).to match([
+        phase_finished,
+        journal_signal,
+        [ GameProtocolChannel, game, { scope: "game", field: "hide_roles", value: "0" } ],
+        [ GameProtocolChannel, game, { scope: "participation", seat: 3, field: "role_code", value: "peace" } ],
+        [ GameProtocolChannel, game, { scope: "checks", checks: [] } ]
+      ])
     end
   end
 

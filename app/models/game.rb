@@ -32,6 +32,11 @@ class Game < ApplicationRecord
   # A per-table overlay reloads onto the table's current game, which these changes can move.
   TABLE_SLOT_ATTRIBUTES = %w[table_number played_on result].freeze
 
+  # The row as it was stored right before the last save of this record that changed the result or hide_roles, read in the
+  # save's own transaction; nil without such a save. It holds what other requests saved after this record was loaded.
+  attr_reader :replaced_state
+
+  before_update :remember_replaced_state, if: -> { result_changed? || hide_roles_changed? }
   after_commit :announce_table, on: [ :create, :destroy ]
   after_commit :announce_moved_tables, on: :update
 
@@ -158,7 +163,8 @@ class Game < ApplicationRecord
   end
 
   # Yields the game as it is stored now, leaving this record alone. No other request can save the game until the block
-  # ends, so a broadcast sent from it is neither outdated nor late: the signal of the next change always follows it.
+  # ends, so the yielded values stay current for the whole block. SQLite ignores the row lock, as the transaction locks
+  # the database; what `lock` does there is skip the request's query cache.
   def with_stored_state
     Game.transaction { yield Game.lock.find(id) }
   end
@@ -197,6 +203,10 @@ class Game < ApplicationRecord
     next_id = ids[position + 1]
     games = Game.where(id: [ previous_id, next_id ].compact).index_by(&:id)
     { previous: games[previous_id], next: games[next_id] }
+  end
+
+  def remember_replaced_state
+    @replaced_state = Game.lock.find(id)
   end
 
   def announce_table
