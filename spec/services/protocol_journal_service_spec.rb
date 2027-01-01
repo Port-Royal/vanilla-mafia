@@ -241,7 +241,7 @@ RSpec.describe ProtocolJournalService do
 
       before do
         allow(SyncProtocolEventService).to receive(:apply).and_call_original
-        allow(SyncProtocolEventService).to receive(:apply).with(having_attributes(kind: "player_left")).and_raise(ActiveRecord::RecordNotFound, "gone")
+        allow(SyncProtocolEventService).to receive(:apply).with(having_attributes(kind: "player_left"), anything).and_raise(ActiveRecord::RecordNotFound, "gone")
       end
 
       it "names the event with a base refusal" do
@@ -262,9 +262,9 @@ RSpec.describe ProtocolJournalService do
 
       before do
         create(:role, code: "dropped")
-        allow(SyncProtocolEventService).to receive(:apply).and_wrap_original do |apply, event|
+        allow(SyncProtocolEventService).to receive(:apply).and_wrap_original do |apply, *args|
           Role.where(code: "dropped").delete_all
-          apply.call(event)
+          apply.call(*args)
         end
       end
 
@@ -287,6 +287,119 @@ RSpec.describe ProtocolJournalService do
       it "names the event with a base refusal" do
         expect(error.details).to eq(client_id: "c1", index: 0, errors: { base: [ :rejected ] })
       end
+    end
+  end
+
+  # The writer's message is the first to go out after the commit, so what happens then falls between the commit and the
+  # overlay's messages.
+  describe "a change another request makes between the commit and the overlay's messages" do
+    let_it_be(:role_sheriff) { create(:role, code: "sheriff") }
+
+    let(:hide_roles) { false }
+    let(:game) { create(:game, hide_roles:) }
+    let!(:seat_three) { create(:game_participation, game:, seat: 3, role_code: "don") }
+    let(:deal) { note.merge(kind: "roles", phase: "deal", day_number: 0, metadata: { roles: { "2" => "sheriff" } }) }
+    let(:shot) { note.merge(client_id: "c3", kind: "shot", phase: "night", target_seats: [ 3 ]) }
+    let(:check) { note.merge(client_id: "c4", kind: "sheriff_check", phase: "night", actor_seat: 2, target_seats: [ 3 ], metadata: { result: "black" }) }
+    let(:finish) { note.merge(client_id: "c5", kind: "game_finished", metadata: { result: "draw" }) }
+    let(:change_game) { ->(changes) { Game.where(id: game.id).update_all(changes) } }
+    let(:change_seat) { ->(changes) { GameParticipation.where(id: seat_two.id).update_all(changes) } }
+    let(:role_message) { ->(seat, value) { { scope: "participation", seat:, field: "role_code", value: } } }
+    let(:shots_message) { ->(team) { { scope: "shots", shots: [ { night: 2, target_seat: 3, team: } ] } } }
+    let(:role_fields) { sent.pluck(:field) & %w[role_code hide_roles] }
+
+    before do
+      allow(LiveProtocolChannel).to receive(:broadcast_to) { |_target, payload| meanwhile.call if payload[:scope] == "writer" }
+      service.write(events)
+    end
+
+    context "when it hides the roles" do
+      let(:meanwhile) { -> { change_game.call(hide_roles: true) } }
+      let(:events) { [ deal, shot, check ] }
+
+      it "sends no role" do
+        expect(role_fields).to be_empty
+      end
+
+      it "sends the shots without a team" do
+        expect(sent).to include(shots_message.call(nil))
+      end
+
+      it "sends no check" do
+        expect(sent.pluck(:checks).compact).to all(be_empty)
+      end
+    end
+
+    context "when it sets the game the write finished back in progress with hidden roles" do
+      let(:hide_roles) { true }
+      let(:meanwhile) { -> { change_game.call(result: "in_progress") } }
+      let(:events) { [ check, finish ] }
+
+      it "reveals no role" do
+        expect(role_fields).to be_empty
+      end
+
+      it "sends no check" do
+        expect(sent.pluck(:checks).compact).to all(be_empty)
+      end
+    end
+
+    context "when it reveals the roles" do
+      let(:hide_roles) { true }
+      let(:meanwhile) { -> { change_game.call(hide_roles: false) } }
+      let(:events) { [ deal, shot ] }
+
+      it "sends the written role and the team of the shot" do
+        expect(sent).to include(role_message.call(2, "sheriff"), shots_message.call("black"))
+      end
+    end
+
+    context "when it changes the same seat" do
+      let(:meanwhile) { -> { change_seat.call(role_code: "don", status: "banned") } }
+      let(:events) { [ deal, left ] }
+
+      it "sends the newer values" do
+        expect(sent).to include(role_message.call(2, "don"), { scope: "participation", seat: 2, field: "status", value: "banned" })
+      end
+    end
+
+    context "when it empties the seat" do
+      let(:meanwhile) { -> { seat_two.destroy! } }
+      let(:events) { [ deal, left, shot ] }
+
+      it "sends nothing for the seat, and the rest" do
+        expect([ sent.pluck(:scope), sent ]).to match([ %w[shots phase], include(shots_message.call("black")) ])
+      end
+    end
+  end
+
+  describe "the lock the overlay's messages are sent under" do
+    let(:seen) { [] }
+    let(:events) { [ left, note.merge(client_id: "c3", kind: "foul", target_seats: [ 2 ]) ] }
+    let!(:depth) { Game.connection.open_transactions }
+
+    before do
+      allow(game).to receive(:with_stored_state).and_call_original
+      allow(GameProtocolChannel).to receive(:broadcast_to) { seen << Game.connection.open_transactions }
+    end
+
+    it "is taken once for the whole write" do
+      service.write(events)
+
+      expect(game).to have_received(:with_stored_state).once
+    end
+
+    it "is held for every message" do
+      service.write(events)
+
+      expect(seen).to eq([ depth + 1 ] * 3)
+    end
+
+    it "is not taken when the overlay shows nothing new" do
+      service.write([ note ])
+      service.write([ note.merge(client_id: "c9") ])
+
+      expect(game).to have_received(:with_stored_state).once
     end
   end
 
