@@ -389,6 +389,33 @@ describe("SendQueue", () => {
       const kept = [{ type: "claim" }, { type: "post", events: [event("a")] }, { type: "delete", actionId: "x" }, { type: "post", events: [event("b")] }]
       expect([queue.items, stored()]).toEqual([kept, kept])
     })
+
+    it("does not send the action on its way twice", async () => {
+      const first = deferred()
+      post = vi.fn(() => first.promise)
+      const queue = build()
+      queue.enqueue([event("a")])
+      queue.enqueue([finish])
+      queue.dropFinish()
+      first.resolve()
+      await queue.flush()
+
+      expect([post.mock.calls, stored(), statuses.at(-1)]).toEqual([[[[event("a")]]], [], "saved"])
+    })
+
+    it("does not repeat a finish that failed on its way", async () => {
+      post.mockRejectedValueOnce(new TypeError("x"))
+      const queue = build()
+      const pause = deferred()
+      queue.sleep = () => pause.promise
+      queue.enqueue([finish])
+      await new Promise((resolve) => { setTimeout(resolve) })
+      queue.dropFinish()
+      pause.resolve()
+      await queue.flush()
+
+      expect([post.mock.calls.length, stored(), statuses.at(-1)]).toEqual([1, [], "saved"])
+    })
   })
 
   describe("discarding", () => {
