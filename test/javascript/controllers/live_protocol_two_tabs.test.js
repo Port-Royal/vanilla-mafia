@@ -68,9 +68,10 @@ describe("LiveProtocolController in two tabs of one browser", () => {
     } else server.events = [...server.events, ...body.events.filter(({ client_id }) => ![...server.events, ...server.deleted].some((event) => event.client_id === client_id))]
     return answer(200)
   }
-  const open = async () => {
+  // `rendered`: what the page shows of the server, if that changed between the render and the start of the page.
+  const open = async (rendered = {}) => {
     const element = document.createElement("div")
-    const values = { players, events: server.events, writer: server.writer, finished: server.finished, "game-id": 1, "user-id": 7, "finishes-count": 0, "events-url": "/events", "journal-url": "/journal", "writer-url": "/writer", "after-finish-url": "#form" }
+    const values = { players, events: server.events, writer: server.writer, finished: server.finished, "game-id": 1, "user-id": 7, "finishes-count": 0, ...rendered, "events-url": "/events", "journal-url": "/journal", "writer-url": "/writer", "after-finish-url": "#form" }
     Object.entries(values).forEach(([name, value]) => { element.setAttribute(`data-live-protocol-${name}-value`, typeof value === "string" ? value : JSON.stringify(value)) })
     element.dataset.controller = "live-protocol"
     document.body.append(element)
@@ -593,6 +594,175 @@ describe("LiveProtocolController in two tabs of one browser", () => {
     await settle()
 
     expect([shown(second), records(second), title(second)]).toEqual([[3, 4], true, undefined])
+  })
+
+  describe("when a page was rendered before the last change of the tab that records was saved", () => {
+    const later = { ...journal.at(-1), client_id: "later", action_id: "later", actor_seat: 8 }
+    const hint = (tab) => tab.element.querySelector(".lp-writer-hint")?.textContent
+    const read = async (tab) => {
+      tab.channel.connected()
+      await settle()
+    }
+
+    describe("and the first tab has another action unsent", () => {
+      beforeEach(async () => {
+        speak(first, 3)
+        await settle()
+        server.down = "/events"
+        speak(first, 4)
+        await settle()
+      })
+
+      it("shows both before it reads the journal", async () => {
+        second = await open({ events: journal })
+
+        expect(shown(second)).toEqual([3, 4])
+      })
+
+      it("keeps everything when the judge records before the journal is read", async () => {
+        second = await open({ events: journal })
+        speak(second, 6)
+        await read(second)
+        server.down = null
+        await settle(9000)
+
+        expect([added(server.events), shown(second), title(second)]).toEqual([[3, 4, 6], [3, 4, 6], undefined])
+      })
+
+      it("keeps everything when the only tab is reloaded", async () => {
+        first.element.remove()
+        first = await open({ events: journal })
+        speak(first, 6)
+        await read(first)
+
+        expect([shown(first), stored(), title(first)]).toEqual([[3, 4, 6], [4, 6], undefined])
+      })
+
+      it("undoes the actions of the first tab, the saved one too", async () => {
+        second = await open({ events: journal })
+        second.undo()
+        second.undo()
+        speak(second, 6)
+        await read(second)
+        server.down = null
+        await settle(9000)
+
+        expect([added(server.events), shown(second), title(second)]).toEqual([[6], [6], undefined])
+      })
+
+      it("still drops them and says so when others wrote meanwhile", async () => {
+        server.events = [...server.events, later]
+        second = await open({ events: journal })
+        speak(second, 6)
+        await read(second)
+
+        expect([shown(second), stored(), title(second), hint(second)]).toEqual([[3, 8], [], "changed in another tab", "2 dropped"])
+      })
+
+      it("still drops them and says so when MafHost took the game meanwhile", async () => {
+        server.writer = mafhost
+        second = await open({ events: journal, writer: me })
+        speak(second, 6)
+        await read(second)
+
+        expect([shown(second), stored(), title(second), hint(second)]).toEqual([[3], [], "lost to Pixel", "2 dropped"])
+      })
+
+      it("shows the unsent one on the journal it has when the storage had no room for the copy", async () => {
+        window.localStorage.removeItem(`${QUEUE}_shown`)
+        second = await open({ events: journal })
+        const opened = shown(second)
+        await read(second)
+
+        expect([opened, shown(second)]).toEqual([[4], [3, 4]])
+      })
+    })
+
+    it("keeps the first action recorded in it when nothing was unsent", async () => {
+      speak(first, 3)
+      await settle()
+      second = await open({ events: journal })
+      server.down = "/events"
+      speak(second, 6)
+      await read(second)
+
+      expect([shown(second), stored(), title(second)]).toEqual([[3, 6], [6], undefined])
+    })
+
+    it("shows what the first tab recorded in place of an action it has undone", async () => {
+      speak(first, 3)
+      await settle()
+      const { events } = server
+      first.undo()
+      speak(first, 5)
+      await settle()
+      second = await open({ events })
+
+      expect(shown(second)).toEqual([5])
+    })
+
+    it("shows no finish that is gone from the queue as the result was reset", async () => {
+      server.down = "/events"
+      speak(first, 3)
+      first.perform({ type: "finish_game", result: "draw" })
+      await settle()
+      second = await open({ "finishes-count": 1 })
+
+      expect([shown(second), second.state.stage === "finished", records(second)]).toEqual([[3], false, true])
+    })
+
+    it("shows an unsent finish of the first tab after the saved action", async () => {
+      speak(first, 3)
+      await settle()
+      server.down = "/events"
+      first.perform({ type: "finish_game", result: "draw" })
+      await settle()
+      second = await open({ events: journal })
+
+      expect(second.events.slice(journal.length).map((event) => event.kind)).toEqual([first.events.at(-2).kind, "game_finished"])
+    })
+  })
+
+  describe("when a page opens on a journal the first tab does not know", () => {
+    const later = { ...journal.at(-1), client_id: "later", action_id: "later", actor_seat: 8 }
+
+    beforeEach(async () => {
+      speak(first, 3)
+      await settle()
+    })
+
+    it.each([
+      ["another writer leads", { writer: mafhost }],
+      ["another writer released the game", { writer: { ...mafhost, released_at: "2026-12-02T16:00:00.000Z" } }],
+      ["the game is finished", { writer: null, finished: true }]
+    ])("shows that journal when %s", async (_name, rendered) => {
+      second = await open({ events: [...journal, later], ...rendered })
+
+      expect(shown(second)).toEqual([8])
+    })
+  })
+
+  // The page that took the game over shows what it had read before MafHost wrote on.
+  it("shows the journal it was rendered with after a take over whose journal was not read", async () => {
+    server.writer = mafhost
+    first.element.remove()
+    first = await open()
+    server.events = [...journal, { ...journal.at(-1), client_id: "later", action_id: "later", actor_seat: 8 }]
+    server.down = "/journal"
+    press(first, "[data-writer='take_over']")
+    press(first, "[data-writer='confirm']")
+    await settle()
+    second = await open()
+
+    expect([server.writer, shown(second), records(second)]).toEqual([me, [8], true])
+  })
+
+  it("shows the names as the page has them when the journal is the same", async () => {
+    speak(first, 3)
+    await settle()
+    second = await open({ players: players.map((player) => ({ ...player, name: `new ${player.seat}` })) })
+
+    expect(second.players[0].name).toBe("new 1")
   })
 
   describe("when an action of the first tab never reached the storage", () => {

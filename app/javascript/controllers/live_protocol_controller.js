@@ -69,8 +69,11 @@ export default class extends Controller {
       sleep: (delay) => this.waitToRepeat(delay),
       ready: () => this.readBeforeSending()
     })
+    // Read first: what follows stores a copy of its own.
+    const copy = this.queue.shownSince(0)
     this.follow(JSON.parse(this.writerValue || "null"), this.finishedValue)
-    this.showJournal(this.playersValue, this.eventsValue)
+    const { players, events } = this.openingJournal(copy)
+    this.showJournal(players, events)
     this.ui = emptyUi()
     this.tellDroppedFinish()
     this.scroll = {}
@@ -138,6 +141,17 @@ export default class extends Controller {
     if (unsent && readOnlyFor(writer, this.self)) this.drop(writer)
   }
 
+  // The page may be rendered before the last changes of the tab that recorded were saved. Taken for changes of others
+  // later, they would cost the judge the unsent actions, so a page that writes goes on from what that tab showed. A
+  // finish in it counts only while it is unsent: the page shows a game in progress, so a saved one is gone with the result.
+  openingJournal(copy) {
+    const rendered = { players: this.playersValue, events: this.eventsValue }
+    if (!copy || this.readOnly || claimNeeded(this.writer, this.self)) return rendered
+    const ids = (events) => applyQueued(events, this.queue.items).events.map((event) => event.client_id).join()
+    const events = copy.events.filter((event) => event.kind !== "game_finished")
+    return ids(events) === ids(rendered.events) ? rendered : { players: copy.players, events }
+  }
+
   // The server's journal with the unsent actions on top.
   showJournal(players, serverEvents) {
     this.journal = { players, events: serverEvents }
@@ -147,8 +161,10 @@ export default class extends Controller {
     this.queue.persist()
   }
 
-  // What another tab goes on from with no connection: nothing once the game is finished and all of it is saved.
+  // What another tab goes on from with no connection, or opens with: nothing once the game is finished and all of it is
+  // saved, nor from a page that may not write, as the writer goes on without it.
   get shownToTabs() {
+    if (this.readOnly && !this.finished) return null
     const finished = this.finished || this.events.some((event) => event.kind === "game_finished")
     return finished && this.queue.items.length === 0 ? null : { players: this.players, events: this.events }
   }

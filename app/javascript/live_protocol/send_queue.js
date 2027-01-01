@@ -4,8 +4,9 @@
 // game, when the page needs one before writing, goes through the queue too, ahead of the writes.
 // All tabs of a browser share the storage, so one tab has the queue at a time: the last to open the game or to take the
 // queue. It marks the storage with its own id. Another tab neither sends nor stores anything from then on. Beside the
-// queue lies what its tab shows (`shown`), for the tab that takes the queue with no connection. That
-// copy is large, tens of KB for a game, so it goes once the game is saved, and copies left by other games go in time.
+// queue lies what its tab shows (`shown`), for the tab that takes the queue with no connection or opens on an older
+// journal. That copy is large, tens of KB for a game, so it goes once the game is saved, and copies left by other games
+// go in time.
 
 const RETRY_DELAYS = [1000, 2000, 5000]
 const COPY = /^live_protocol_queue_.+_shown$/
@@ -236,13 +237,15 @@ export class SendQueue {
 
   persist() {
     if (!this.owned) return
-    if (this.write(this.storageKey, JSON.stringify(this.items))) this.unstored.clear()
-    this.copyShown()
+    const stored = this.write(this.storageKey, JSON.stringify(this.items))
+    if (stored) this.unstored.clear()
+    this.copyShown(stored)
   }
 
-  // The old copy goes first: one that the new one does not replace, in a full storage, would be outdated.
-  copyShown() {
-    const shown = this.shown()
+  // The old copy goes first: one that the new one does not replace, in a full storage, would be outdated. So would one
+  // with actions that the stored queue lacks: another tab would show them as recorded.
+  copyShown(stored) {
+    const shown = stored && this.shown()
     this.attempt(() => this.storage.removeItem(this.shownKey))
     if (shown) this.attempt(() => this.storage.setItem(this.shownKey, JSON.stringify({ at: Date.now(), shown })))
   }
