@@ -18,8 +18,8 @@ const isFinish = (event) => event.kind === "game_finished"
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
 
 export class SendQueue {
-  constructor({ post, remove, claim, storage, storageKey, onStatus, onClaimDropped, sleep = wait }) {
-    Object.assign(this, { post, remove, claim, storage, storageKey, onStatus, onClaimDropped, sleep })
+  constructor({ post, remove, claim, storage, storageKey, onStatus, onClaimDropped, sleep = wait, ready = () => null }) {
+    Object.assign(this, { post, remove, claim, storage, storageKey, onStatus, onClaimDropped, sleep, ready })
     this.items = this.load()
     this.dropLoneClaim()
     this.current = null
@@ -112,6 +112,10 @@ export class SendQueue {
   async drain() {
     while (this.items.length > 0) {
       this.onStatus("saving")
+      // The page may have to read the journal first. An item waiting for that is not on its way: it may be dropped.
+      const waiting = this.ready()
+      if (waiting) await waiting
+      if (this.items.length === 0) break
       const stop = await this.sendFirst()
       if (stop) return
     }

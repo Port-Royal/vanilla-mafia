@@ -350,6 +350,13 @@ en:
         read_only_api: "MafHost «%{device}» (%{user}) leads this game since %{time}"
         read_only_web: "%{user} leads this game in another browser since %{time}"
         read_only_hint: "View only: the protocol updates itself, the recording keys are off."
+        here:
+          lost: "This game's protocol was changed in another tab"
+          take_back: "Continue here"
+          confirm_title: "Continue recording here?"
+          confirm_text: "The protocol opens as the server has it. Record the game in one tab only: actions from two tabs get in each other's way."
+          take_over: "Continue"
+          taking_over: "Opening the protocol…"
         take_over: "Take over"
         take_back: "Take over again"
         confirm_title: "Take over the game?"

@@ -178,6 +178,27 @@ RSpec.describe GameWriterService do
       end
     end
 
+    context "when another writer claimed and released the game at a known time" do
+      before { create(:game_writer, :released, game:, user:, web_id: "w1", claimed_at: Time.zone.parse("2026-12-02 17:00:00.1239")) }
+
+      it "claims it for a sender that knows of that claim" do
+        service.claim!(take_over: false, last_claimed_at: "2026-12-02T17:00:00.123Z")
+        expect(holder).to include(api_token_id: token.id, released_at: nil)
+      end
+
+      it "claims it with a take over whatever the sender knows" do
+        service.claim!(take_over: true, last_claimed_at: "2026-12-02T16:00:00.000Z")
+        expect(holder).to include(api_token_id: token.id, released_at: nil)
+      end
+
+      it "claims it for a sender that names no claim" do
+        service.claim!(take_over: false, last_claimed_at: "")
+        expect(holder).to include(api_token_id: token.id, released_at: nil)
+      end
+
+      it_behaves_like "a conflict", -> { service.claim!(take_over: false, last_claimed_at: "2026-12-02T16:00:00.000Z") }
+    end
+
     context "when another writer leads" do
       before { create(:game_writer, game:, user:, web_id: "w1") }
 

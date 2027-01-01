@@ -29,12 +29,14 @@ class GameWriterService
 
   # An explicit claim: a free game, or any game with a take over. Returns the writer. A finished game is refused
   # (ProtocolJournalService::GameFinished) before the writer is, unless the sender already leads it: nothing new.
-  def claim!(take_over:)
+  # `last_claimed_at` is the last claim the sender knows of, as GameWriterSerializer gives it: with a later one on record
+  # the sender has missed a writer, whose journal it does not show, so only a take over gets the game.
+  def claim!(take_over:, last_claimed_at: nil)
     @game.with_lock do
       writer = @game.game_writer
       next if writer && writer.leads? && writer.held_by?(@sender)
       raise ProtocolJournalService::GameFinished unless @game.in_progress?
-      raise Conflict, writer if writer && writer.leads? && !take_over
+      raise Conflict, writer if writer && !take_over && (writer.leads? || missed?(writer, last_claimed_at))
 
       take(writer)
     end
@@ -53,6 +55,10 @@ class GameWriterService
   end
 
   private
+
+  def missed?(writer, last_claimed_at)
+    last_claimed_at.present? && last_claimed_at != GameWriterSerializer.new(writer).for_judges[:claimed_at]
+  end
 
   def take(writer)
     writer ||= @game.build_game_writer
