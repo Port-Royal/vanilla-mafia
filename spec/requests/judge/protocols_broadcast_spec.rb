@@ -203,6 +203,234 @@ RSpec.describe "GameProtocol broadcasting" do
     end
   end
 
+  # Two judges may save the same field at the same moment, and the earlier save may be the later one to tell the overlay.
+  describe "the value an autosave sends" do
+    let_it_be(:other_competition) { create(:competition, :series, name: "Кубок Весны") }
+    let_it_be(:other_player) { create(:player, name: "Соседний Игрок") }
+
+    let(:game) { create(:game, game_number: 5, games_total: 9, table_number: 2, judge: "Судья", competition:) }
+    let(:participation) { create(:game_participation, game:, player:, seat: 1, role_code: nil) }
+    let(:sent) { [] }
+    let(:game_message) { ->(field, value) { { scope: "game", field:, value: } } }
+    let(:seat_message) { ->(field, value) { { scope: "participation", seat: 1, field:, value: } } }
+    let(:autosave) do
+      lambda do |scope, field, value|
+        seat = { seat: 1 } if scope == "participation"
+        patch autosave_judge_protocol_path(game), params: { scope:, field:, value:, **seat }, as: :json
+      end
+    end
+    # What another request writes between this one's save and its message.
+    let(:after_save) do
+      lambda do |&write|
+        allow(AutosaveGameProtocolService).to receive(:call).and_wrap_original { |save, **args| save.call(**args).tap { write.call } }
+      end
+    end
+
+    before do
+      participation
+      allow(GameProtocolChannel).to receive(:broadcast_to) { |_target, payload| sent << payload }
+    end
+
+    {
+      "game_number" => [ "6", { game_number: 7 }, "7" ], "games_total" => [ "10", { games_total: 11 }, "11" ],
+      "table_number" => [ "3", { table_number: 4 }, "4" ], "judge" => [ "Первый", { judge: "Второй" }, "Второй" ],
+      "hide_game_info" => [ "1", { hide_game_info: false }, "0" ], "hide_table_info" => [ "1", { hide_table_info: false }, "0" ],
+      "hide_host_state" => [ "1", { hide_host_state: false }, "0" ]
+    }.each do |field, (submitted, newer, stored)|
+      context "when another judge saves a newer #{field}" do
+        before do
+          after_save.call { Game.where(id: game.id).update_all(newer) }
+          autosave.call("game", field, submitted)
+        end
+
+        it "is the newer one" do
+          expect(sent).to eq([ game_message.call(field, stored) ])
+        end
+      end
+    end
+
+    %w[competition_id stage_id].each do |field|
+      context "when another judge picks another competition after #{field} is saved" do
+        let(:picked) { create(:competition, :round, parent: competition, name: "Полуфинал") }
+
+        before do
+          after_save.call { Game.where(id: game.id).update_all(competition_id: other_competition.id) }
+          autosave.call("game", field, picked.id.to_s)
+        end
+
+        it "is the name of the newer one" do
+          expect(sent).to eq([ game_message.call("competition", "Кубок Весны") ])
+        end
+      end
+    end
+
+    context "when the stage is left blank" do
+      before { autosave.call("game", "stage_id", "") }
+
+      it "is the name of the competition the game keeps" do
+        expect(sent).to eq([ game_message.call("competition", competition.name) ])
+      end
+    end
+
+    {
+      "game_number" => [ "07", "7" ], "games_total" => [ "", "" ], "table_number" => [ "", "" ], "judge" => [ nil, "" ],
+      "hide_game_info" => [ true, "1" ], "hide_table_info" => [ false, "0" ], "hide_host_state" => [ "true", "1" ]
+    }.each do |field, (submitted, shown)|
+      context "when #{field} is submitted as #{submitted.inspect}" do
+        before { autosave.call("game", field, submitted) }
+
+        it "has the form the overlay reads" do
+          expect(sent).to eq([ game_message.call(field, shown) ])
+        end
+      end
+    end
+
+    context "when a field is saved as it already was" do
+      before { autosave.call("game", "judge", "Судья") }
+
+      it "still goes out" do
+        expect(sent).to eq([ game_message.call("judge", "Судья") ])
+      end
+    end
+
+    context "when the player's name is typed with spaces around it" do
+      before { autosave.call("participation", "player_name", "  Новенький  ") }
+
+      it "is the name of the created player" do
+        expect(sent).to eq([ seat_message.call("player_name", "Новенький") ])
+      end
+    end
+
+    context "when the role is cleared" do
+      let(:participation) { create(:game_participation, game:, player:, seat: 1, role_code: role.code) }
+
+      before { autosave.call("participation", "role_code", "") }
+
+      it "is no role" do
+        expect(sent).to eq([ seat_message.call("role_code", nil) ])
+      end
+    end
+
+    context "when another judge saves a newer status" do
+      before do
+        after_save.call { GameParticipation.where(id: participation.id).update_all(status: "banned") }
+        autosave.call("participation", "status", "voted_out")
+      end
+
+      it "is the newer one" do
+        expect(sent).to eq([ seat_message.call("status", "banned") ])
+      end
+    end
+
+    context "when another judge saves a newer role" do
+      before do
+        after_save.call { GameParticipation.where(id: participation.id).update_all(role_code: nil) }
+        autosave.call("participation", "role_code", role.code)
+      end
+
+      it "is the newer one" do
+        expect(sent).to eq([ seat_message.call("role_code", nil) ])
+      end
+    end
+
+    context "when another judge seats another player" do
+      before do
+        after_save.call { GameParticipation.where(id: participation.id).update_all(player_id: other_player.id) }
+        autosave.call("participation", "player_name", "Новенький")
+      end
+
+      it "is the name of the player who stays" do
+        expect(sent).to eq([ seat_message.call("player_name", "Соседний Игрок") ])
+      end
+    end
+
+    # A save that changes nothing leaves the seat it has read in the request's query cache, and another connection's
+    # write does not clear it: the raw connection stands for that here.
+    context "when another judge changes a status this save left as it was" do
+      before do
+        after_save.call do
+          Game.connection.raw_connection.execute("UPDATE game_participations SET status = 2 WHERE id = #{participation.id}")
+        end
+        autosave.call("participation", "status", "alive")
+      end
+
+      it "is the newer one" do
+        expect(sent).to eq([ seat_message.call("status", "voted_out") ])
+      end
+    end
+
+    context "when the seat's number comes as text" do
+      before do
+        patch autosave_judge_protocol_path(game), params: { scope: "participation", field: "status", value: "banned", seat: "1" }, as: :json
+      end
+
+      it "goes out with the number" do
+        expect(sent).to eq([ seat_message.call("status", "banned") ])
+      end
+    end
+
+    context "when the seat is emptied" do
+      before { autosave.call("participation", "player_name", " ") }
+
+      it "is a blank name, once" do
+        expect(sent).to eq([ seat_message.call("player_name", "") ])
+      end
+    end
+
+    context "when another judge empties the seat" do
+      before do
+        after_save.call { GameParticipation.where(id: participation.id).delete_all }
+        autosave.call("participation", field, value)
+      end
+
+      context "with a player being seated on it" do
+        let(:field) { "player_name" }
+        let(:value) { "Новенький" }
+
+        it "is a blank name" do
+          expect(sent).to eq([ seat_message.call("player_name", "") ])
+        end
+      end
+
+      context "with its status being saved" do
+        let(:field) { "status" }
+        let(:value) { "voted_out" }
+
+        it "is a blank name too" do
+          expect(sent).to eq([ seat_message.call("player_name", "") ])
+        end
+      end
+    end
+
+    # The blank name clears the tile of the player who left: the new one comes with a role and a status of their own.
+    context "when another judge seats a player on the seat this one empties" do
+      let(:hide_roles) { false }
+
+      before do
+        game.update!(hide_roles:)
+        after_save.call do
+          create(:game_participation, game:, player: other_player, seat: 1, role_code: role.code, status: "voted_out", best_move_seats: [ 2, 3 ])
+        end
+        autosave.call("participation", "player_name", "")
+      end
+
+      it "is a blank name, then all of the new player's tile" do
+        expect(sent).to eq([
+          seat_message.call("player_name", ""), seat_message.call("player_name", "Соседний Игрок"),
+          seat_message.call("role_code", role.code), seat_message.call("status", "voted_out"), seat_message.call("best_move_seats", [ 2, 3 ])
+        ])
+      end
+
+      context "with hidden roles" do
+        let(:hide_roles) { true }
+
+        it "leaves the role out" do
+          expect(sent.pluck(:field)).to eq(%w[player_name player_name status best_move_seats])
+        end
+      end
+    end
+  end
+
   # The overlay switches OBS scenes on the phase; a result set or cleared on the paper form moves it too. The judges'
   # pages watching the live protocol read the journal again, since it says whether the game is finished.
   describe "the phase for the overlay and the signal for the live protocol pages" do

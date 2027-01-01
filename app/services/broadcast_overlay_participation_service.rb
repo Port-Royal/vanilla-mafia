@@ -16,13 +16,13 @@ class BroadcastOverlayParticipationService
     @fields = @moved || participation.destroyed? ? FIELDS.values : FIELDS.slice(*changed).values
   end
 
-  # The games are read in a write transaction: a judge who hides the roles does it either before the check here, and no
-  # role goes out, or after the last message, and the overlay then forgets the roles.
+  # No one else can save the game while a seat goes out: a judge who hides the roles does it either before the check, and
+  # no role goes out, or after the seat's last message, and the overlay then forgets the roles.
   def call
     return if @fields.empty?
 
-    Game.transaction do
-      places.each { |game_id, seat| broadcast_seat(Game.lock.find(game_id), seat) if seat }
+    places.each do |game_id, seat|
+      Game.find(game_id).with_stored_state { |stored| broadcast_seat(stored, seat) } if seat
     end
   end
 
@@ -35,28 +35,9 @@ class BroadcastOverlayParticipationService
     [ [ @participation.game_id_before_last_save, @participation.seat_before_last_save ], now ]
   end
 
-  # An empty name clears the whole tile, the role included.
   def broadcast_seat(game, seat)
-    participation = game.game_participations.find_by(seat:)
-    if participation
-      shown_fields(game).each { |field| broadcast_field(game, seat, field, value_of(participation, field)) }
-    else
-      broadcast_field(game, seat, "player_name", "")
-    end
-    broadcast_night_block(game, seat) if shown_fields(game).include?("role_code")
-  end
-
-  # GameProtocolChannel admits anyone while the game runs, so a role goes out only while roles are public.
-  def shown_fields(game)
-    game.roles_public? ? @fields : @fields - [ "role_code" ]
-  end
-
-  def value_of(participation, field)
-    field == "player_name" ? participation.player.name : participation.public_send(field)
-  end
-
-  def broadcast_field(game, seat, field, value)
-    GameProtocolChannel.broadcast_to(game, { scope: "participation", seat:, field:, value: })
+    BroadcastOverlaySeatService.call(stored: game, seat:, fields: @fields)
+    broadcast_night_block(game, seat) if @fields.include?("role_code") && game.roles_public?
   end
 
   # Shots and checks carry the team of the seat they name, which comes from its role.
