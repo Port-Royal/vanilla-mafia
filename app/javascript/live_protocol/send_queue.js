@@ -45,7 +45,7 @@ export class SendQueue {
     this.flush()
   }
 
-  // Another writer took the game: nothing unsent may reach it any more.
+  // Another writer took the game, or the judge deletes what a finished game refused: nothing unsent goes out any more.
   discard() {
     this.items = []
     this.persist()
