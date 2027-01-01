@@ -9,6 +9,7 @@ import { claimNeeded, droppedActions, readOnlyFor, writerHtml, writerId } from "
 const FOCUS_TARGETS = { deal_text: "lp-deal-text", pending_text: "lp-pending-text", will_text: "lp-will" }
 // Cancel and Escape are off while a take over is on its way, so a request that hangs must not keep the question busy.
 const TAKE_OVER_TIMEOUT = 20000
+const READ_AGAIN_DELAY = 2000
 
 // Resolves false once the signal aborts.
 const aborted = (signal) => new Promise((resolve) => { signal.addEventListener("abort", () => resolve(false)) })
@@ -128,6 +129,7 @@ export default class extends Controller {
 
   unmarkSubscribed() {
     delete this.element.dataset.liveProtocolSubscribed
+    clearTimeout(this.readAgain)
   }
 
   disconnect() {
@@ -173,7 +175,8 @@ export default class extends Controller {
 
   // A network failure or a server error is worth repeating. Anything else the server refused
   // will be refused again, so the queue stops and the screen says so. A refusal naming the writer
-  // means another writer took the game, and a bare conflict that the game is finished.
+  // means another writer took the game, and a bare conflict that the game is finished, or was finished and reset since
+  // the judge made the finish sent.
   async request(url, method, body = {}) {
     const response = await this.fetchJson(url, method, { ...body, writer_id: this.writerId })
     if (response.ok) {
@@ -209,9 +212,10 @@ export default class extends Controller {
     return this.queue.finish?.finishesCount < this.finishesCount
   }
 
-  // A page that goes on writing says why the finish is gone. On a finished or a lost game the banner tells enough.
+  // A page that goes on writing says why the finish is gone. On a finished or a lost game the banner tells enough. A
+  // journal that kept a finish takes no other: the result is set again in the protocol form.
   tellDroppedFinish() {
-    if (this.finishDropped && !this.readOnly) this.hint = this.textsValue.errors.finish_outdated
+    if (this.finishDropped && !this.readOnly) this.hint = this.textsValue.errors[this.state.stage === "finished" ? "finish_kept" : "finish_outdated"]
     this.finishDropped = false
   }
 
@@ -284,8 +288,9 @@ export default class extends Controller {
   // Only the latest read counts: an older answer arriving late would show an older journal. Says whether the
   // journal that counts was read: a read overtaken by a newer one answers with that one. The journal of a page that
   // writes is ahead of the server's, so it takes the answer only when the game was finished elsewhere, refused a write,
-  // or was taken by another writer.
+  // or was taken by another writer, or when its unsent finish is outdated.
   refresh() {
+    clearTimeout(this.readAgain)
     const ticket = { pending: true }
     this.latestRefresh = ticket
     ticket.read = this.readJournal(ticket)
@@ -298,6 +303,7 @@ export default class extends Controller {
     this.finishesCount = journal?.finishes_count ?? this.finishesCount
     // A claim on its way may be newer than this answer: once it is settled, the journal is read again.
     ticket.undecided = ticket.pending = this.claiming
+    if (journal === undefined) this.readLater()
     if (!journal) return false
     if (this.takenBy(journal.writer)) this.drop(journal.writer)
     if (!this.readOnly) {
@@ -335,13 +341,21 @@ export default class extends Controller {
     return this.finishing && this.events.some((event) => event.kind === "game_finished" && saved.has(event.client_id))
   }
 
+  // Null when the server refuses, undefined when it did not answer or failed: only that is worth repeating.
   async fetchJournal() {
     try {
       const response = await this.fetchJson(this.journalUrlValue)
-      return response.ok ? await response.json() : null
+      if (response.ok) return await response.json()
+      return response.status >= 500 ? undefined : null
     } catch {
-      return null
+      return undefined
     }
+  }
+
+  // A page that writes must learn what it missed. With the channel down the next subscription reads the journal.
+  readLater() {
+    if (this.readOnly || !this.element.dataset.liveProtocolSubscribed) return
+    this.readAgain = setTimeout(() => this.refresh(), READ_AGAIN_DELAY)
   }
 
   // The question stays open and busy until the page may write: after the take over and the journal read that

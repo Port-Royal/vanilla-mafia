@@ -26,6 +26,7 @@ const events = actions.reduce((done, action, index) =>
 const me = { kind: "web", user: "Анна", claimed_at: "2026-12-02T14:00:00.000Z", web_id: "my-browser", user_id: 7 }
 const mafhost = { kind: "api_token", device: "Pixel", user: "Mr. Wolf", claimed_at: "2026-12-02T15:00:00.000Z" }
 const OUTDATED = "errors.finish_outdated"
+const READ_AGAIN_DELAY = 2000
 
 class TestController extends LiveProtocolController {
   get textsValue() { return texts }
@@ -285,7 +286,121 @@ describe("LiveProtocolController and a finish made before the game was finished 
       await resubscribe()
       await retry()
 
-      expect([game.finished, queued(), hint(), window.location.hash]).toEqual([false, [], OUTDATED, ""])
+      expect([game.finished, queued(), window.location.hash]).toEqual([false, [], ""])
+    })
+
+    it.each([
+      ["the journal is read", resubscribe],
+      ["the page is loaded again", reload]
+    ])("sends the judge to the form while the journal keeps the finish after a reset, once %s", async (_name, read) => {
+      reset()
+      await read()
+
+      expect([controller.state.stage, hint()]).toEqual(["finished", "errors.finish_kept"])
+    })
+  })
+
+  describe("when the journal cannot be read", () => {
+    const pass = (ms) => vi.advanceTimersByTimeAsync(ms)
+    const signal = (finished) => cable.callbacks.received({ scope: "journal", finished })
+    const reads = () => calls.filter((call) => call.url === "/journal").length
+    const noAnswer = () => Promise.reject(new TypeError("offline"))
+    let answer
+
+    beforeEach(async () => {
+      await resubscribe()
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+      answer = noAnswer
+      vi.mocked(fetch).mockImplementation((url, options = {}) => {
+        calls.push({ url, method: options.method ?? "GET", body: options.body ? JSON.parse(options.body) : null })
+        return url === "/journal" && answer ? answer() : serve(url, options)
+      })
+      calls = []
+    })
+
+    afterEach(() => { vi.useRealTimers() })
+
+    it.each([["gets no answer", noAnswer], ["fails on the server", () => json(500)]])(
+      "reads it again after its outdated finish was refused and the read %s", async (_name, failure) => {
+        answer = failure
+        finishElsewhere()
+        reset()
+        press("KeyD", { shiftKey: true })
+        await pass(READ_AGAIN_DELAY - 1)
+        const before = [reads(), controller.state.stage]
+        answer = null
+        await pass(1)
+
+        expect([before, reads(), game.finished, screen()]).toEqual([[1, "finished"], 2, false, ["speech", OUTDATED, "connection.saved", ""]])
+      }
+    )
+
+    it("finishes the game after a finish and a reset it heard of while the reads failed", async () => {
+      finishElsewhere()
+      signal(true)
+      await pass(0)
+      reset()
+      signal(false)
+      answer = null
+      await pass(READ_AGAIN_DELAY)
+      press("KeyD", { shiftKey: true })
+      await pass(0)
+
+      expect([writes().map((call) => call.body.finishes_count), game.finished, window.location.hash]).toEqual([[3], true, "#form"])
+    })
+
+    it("repeats the read until it is answered", async () => {
+      signal(true)
+      await pass(2 * READ_AGAIN_DELAY)
+      answer = null
+      await pass(5 * READ_AGAIN_DELAY)
+
+      expect(reads()).toBe(4)
+    })
+
+    it("does not repeat a read once a later one was answered", async () => {
+      signal(true)
+      await pass(0)
+      answer = null
+      signal(true)
+      await pass(2 * READ_AGAIN_DELAY)
+
+      expect(reads()).toBe(2)
+    })
+
+    it("does not repeat a read the server refused", async () => {
+      answer = () => json(404)
+      signal(true)
+      await pass(2 * READ_AGAIN_DELAY)
+
+      expect(reads()).toBe(1)
+    })
+
+    it("leaves it to the next subscription once the channel is down", async () => {
+      signal(true)
+      await pass(0)
+      cable.callbacks.disconnected()
+      await pass(2 * READ_AGAIN_DELAY)
+      signal(true)
+      await pass(2 * READ_AGAIN_DELAY)
+
+      expect(reads()).toBe(2)
+    })
+
+    it("stops when the page is left", async () => {
+      signal(true)
+      await pass(0)
+      controller.disconnect()
+      await pass(2 * READ_AGAIN_DELAY)
+
+      expect(reads()).toBe(1)
+    })
+
+    it("does not repeat it on a page that only shows the game", async () => {
+      cable.callbacks.received({ scope: "writer", writer: mafhost })
+      await pass(2 * READ_AGAIN_DELAY)
+
+      expect(reads()).toBe(1)
     })
   })
 })
