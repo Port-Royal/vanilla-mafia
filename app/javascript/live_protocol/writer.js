@@ -33,12 +33,14 @@ export const readOnlyFor = (writer, self) => leads(writer) && !isMine(writer, se
 // explicitly before the first write.
 export const claimNeeded = (writer, self) => Boolean(writer) && !leads(writer) && !isMine(writer, self)
 
-// The judge actions still in the queue: what is lost when another writer took the game.
-export function droppedActions(items) {
+// The judge actions still in the queue: what is lost when another writer took the game. With the server's journal at
+// hand, those it shows as done are left out: only their answer was lost.
+export function droppedActions(items, journal = null) {
   const actions = new Set()
+  const saved = new Set(journal?.map((event) => event.client_id))
   items.forEach((item) => {
-    if (item.type === "post") item.events.forEach((event) => actions.add(event.action_id))
-    if (item.type === "delete") actions.add(item.actionId)
+    if (item.type === "post") item.events.filter((event) => !saved.has(event.client_id)).forEach((event) => actions.add(event.action_id))
+    if (item.type === "delete" && (!journal || journal.some((event) => event.action_id === item.actionId))) actions.add(item.actionId)
   })
   return actions.size
 }
@@ -112,5 +114,7 @@ function bannerHtml({ writer, finished, lost, taking }, texts, options) {
 // unread), as an alert only when `announce`: a screen reader would read the failure again on every rebuild.
 export function writerHtml({ writer, readOnly, finished = false, review = false, lost, confirming, taking = false, error = null, announce = true }, texts, options) {
   if (!readOnly || (review && !lost)) return ""
-  return bannerHtml({ writer, finished, lost, taking }, texts, options) + (confirming ? takeOverDialog(writer, texts, { taking, error, announce }) : "")
+  // The game is still this browser's: another tab changed the journal, so nobody took it.
+  const said = lost?.here ? { ...texts, ...texts.here } : texts
+  return bannerHtml({ writer, finished, lost, taking }, said, options) + (confirming ? takeOverDialog(writer, said, { taking, error, announce }) : "")
 }

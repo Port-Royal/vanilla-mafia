@@ -104,17 +104,37 @@ RSpec.describe "Live protocol: one writer per game" do
       expect(page).to have_no_css("#lp-work")
     end
 
-    it "shows what MafHost wrote on reconnecting when another tab of this browser took the game back" do
-      page.execute_script("#{controller_js}.subscription.consumer.disconnect()")
-      expect(page).to have_css("#live-protocol:not([data-live-protocol-subscribed])")
-      expect(mafhost_claims(take_over: true).first).to eq(200)
-      expect(mafhost_writes(note.call(1)).first).to eq(200)
-      GameWriterService.new(game, GameWriter::Sender.web(admin, page.evaluate_script("#{controller_js}.writerId"))).claim!(take_over: true)
+    context "when MafHost takes over and writes while the channel is down, and another tab of this browser takes the game back" do
+      before do
+        page.execute_script("#{controller_js}.subscription.consumer.disconnect()")
+        expect(page).to have_css("#live-protocol:not([data-live-protocol-subscribed])")
+        expect(mafhost_claims(take_over: true).first).to eq(200)
+        expect(mafhost_writes(note.call(1)).first).to eq(200)
+        GameWriterService.new(game, GameWriter::Sender.web(admin, page.evaluate_script("#{controller_js}.writerId"))).claim!(take_over: true)
+      end
 
-      page.execute_script("#{controller_js}.subscription.consumer.connect()")
-      expect(page).to have_css(".lp-log", text: "Заметка 1", wait: StimulusHelpers::SERVER_ANSWER_WAIT)
-      expect(page).to have_css("#lp-work")
-      expect(page).to have_no_css(".lp-writer")
+      it "shows what MafHost wrote on reconnecting" do
+        page.execute_script("#{controller_js}.subscription.consumer.connect()")
+        expect(page).to have_css(".lp-log", text: "Заметка 1", wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+        expect(page).to have_css("#lp-work")
+        expect(page).to have_no_css(".lp-writer")
+      end
+
+      it "does not write before it has shown that journal, and goes on once the judge says so" do
+        press_keys("n", "5")
+        expect(page).to have_css(".lp-writer--lost .lp-writer-title", text: texts[:here][:lost], wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+        expect(page).to have_css(".lp-writer--lost .lp-writer-hint", text: "1 действие не успело сохраниться")
+        expect(page).to have_css(".lp-log", text: "Заметка 1")
+        expect(journal_kinds.call).to eq(%w[deal roles note])
+
+        click_button texts[:here][:take_back]
+        within("[role='dialog']") { click_button texts[:here][:take_over] }
+        expect(page).to have_no_css(".lp-writer", wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+        press_keys("n", "5")
+        expect(page).to have_css(".lp-chip", text: "5")
+        expect(page).to have_css(".lp-status", exact_text: saved_text, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+        expect(journal_kinds.call).to eq(%w[deal roles note nominate])
+      end
     end
 
     it "drops the web's next action on the 409, alerts, and gives the game back on take over" do

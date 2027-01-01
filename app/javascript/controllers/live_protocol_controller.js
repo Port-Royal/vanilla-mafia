@@ -10,6 +10,10 @@ const FOCUS_TARGETS = { deal_text: "lp-deal-text", pending_text: "lp-pending-tex
 // Cancel and Escape are off while a take over is on its way, so a request that hangs must not keep the question busy.
 const TAKE_OVER_TIMEOUT = 20000
 const READ_AGAIN_DELAY = 2000
+// The unsent actions wait for the journal, so a read that hangs is given up and repeated.
+const READ_TIMEOUT = 20000
+
+const pause = (delay) => new Promise((resolve) => { setTimeout(resolve, delay) })
 
 // Resolves false once the signal aborts.
 const aborted = (signal) => new Promise((resolve) => { signal.addEventListener("abort", () => resolve(false)) })
@@ -38,6 +42,8 @@ export default class extends Controller {
     this.writerId = writerId(window.localStorage, this.gameIdValue)
     this.self = { webId: this.writerId, userId: this.userIdValue }
     this.lost = null
+    this.behind = false
+    this.heard = false
     this.confirming = false
     this.taking = false
     this.takeOverError = null
@@ -50,7 +56,8 @@ export default class extends Controller {
       storageKey: `live_protocol_queue_${this.gameIdValue}`,
       onStatus: (status, refusal) => this.connectionChanged(status, refusal),
       onClaimDropped: () => { this.claimFirst = true },
-      sleep: (delay) => this.waitToRepeat(delay)
+      sleep: (delay) => this.waitToRepeat(delay),
+      ready: () => this.readBeforeSending()
     })
     this.follow(JSON.parse(this.writerValue || "null"), this.finishedValue)
     this.showJournal(this.playersValue, this.eventsValue)
@@ -121,6 +128,8 @@ export default class extends Controller {
   // A (re)subscription hears nothing of what changed before it, so the page reads the journal again.
   subscribed() {
     this.element.dataset.liveProtocolSubscribed = "true"
+    this.heard = true
+    this.behind = true
     this.refresh()
   }
 
@@ -146,6 +155,7 @@ export default class extends Controller {
   }
 
   send(events) {
+    this.behind ||= this.channelLost
     this.claimIfNeeded()
     this.queue.enqueue(events)
   }
@@ -153,6 +163,7 @@ export default class extends Controller {
   // An undone finish must not open the protocol form. The queue may report "saved" at once, so this comes first.
   remove(actionId) {
     this.finishing &&= this.events.some((event) => event.kind === "game_finished")
+    this.behind ||= this.channelLost
     this.claimIfNeeded()
     this.queue.enqueueDelete(actionId)
   }
@@ -171,11 +182,36 @@ export default class extends Controller {
     this.claimFirst = false
   }
 
-  // What the server did not answer goes out again only after the journal is read: with the connection lost, another tab
-  // of this browser may have taken the game back from another writer, and the server takes both tabs for one writer.
+  // The channel worked and is down, or silent for longer than its pings allow: after a sleep the page learns that it is
+  // down only later. A page whose channel never connected does not wait for it.
+  get channelLost() {
+    if (!this.heard) return false
+    return !this.element.dataset.liveProtocolSubscribed || Boolean(this.subscription.consumer?.connection.monitor.connectionIsStale())
+  }
+
+  // What the server did not answer goes out again only after the journal is read.
   async waitToRepeat(delay) {
-    await new Promise((resolve) => { setTimeout(resolve, delay) })
-    if (this.element.dataset.liveProtocolConnected) await this.refresh()
+    this.behind = true
+    await pause(delay)
+    await this.readBeforeSending()
+  }
+
+  // `behind`: the page may have missed changes of the journal. Another tab of this browser may have taken the game back
+  // from another writer, and the server takes both tabs for one writer, so the page reads the journal before it writes. A
+  // claim does not wait: the server checks it.
+  readBeforeSending() {
+    return this.behind && this.queue.items[0]?.type !== "claim" ? this.catchUp() : null
+  }
+
+  // Reads until the server answers. A page that was left sends what remains with no look at the journal, as it shows none.
+  async catchUp() {
+    while (this.behind && this.queue.items.length > 0 && this.element.dataset.liveProtocolConnected) {
+      await (this.latestRefresh?.reading ? this.latestRefresh.read : this.refresh())
+      if (this.latestRefresh.unanswered) {
+        this.connectionChanged("offline")
+        await pause(READ_AGAIN_DELAY)
+      }
+    }
   }
 
   // A network failure or a server error is worth repeating. Anything else the server refused
@@ -250,8 +286,10 @@ export default class extends Controller {
 
   // Unsent actions were never part of the journal and the new writer has moved on from the server's
   // one, so they go, a finish too: it must not open the form. A page that only shows has nothing unsent from here on.
-  drop(writer) {
-    this.lost = { writer, dropped: droppedActions(this.queue.items) }
+  // `here`: nobody took it, another tab of this browser changed the journal.
+  drop(writer, journal = null) {
+    const here = !readOnlyFor(writer, this.self) && !claimNeeded(writer, this.self)
+    this.lost = { writer, dropped: droppedActions(this.queue.items, journal), here }
     this.queue.discard()
     this.finishing = false
     this.writer = writer
@@ -290,7 +328,7 @@ export default class extends Controller {
   // was taken by another writer, or when others wrote to it: then what is unsent goes, as it does with a lost game.
   refresh() {
     clearTimeout(this.readAgain)
-    const ticket = { pending: true }
+    const ticket = { pending: true, reading: true }
     this.latestRefresh = ticket
     ticket.read = this.readJournal(ticket)
     return ticket.read
@@ -301,10 +339,14 @@ export default class extends Controller {
     if (ticket !== this.latestRefresh) return this.latestRefresh.read
     // A claim on its way may be newer than this answer: once it is settled, the journal is read again.
     ticket.undecided = ticket.pending = this.claiming
-    if (journal === undefined) this.readLater()
+    ticket.reading = false
+    ticket.unanswered = journal === undefined
+    if (ticket.unanswered) this.readLater()
+    else this.behind &&= this.claiming
     if (!journal) return false
     const movedOn = this.movedOn(journal)
-    if (this.takenBy(journal.writer) || (movedOn && this.queue.items.length > 0)) this.drop(journal.writer)
+    if (this.takenBy(journal.writer) || (movedOn && droppedActions(this.queue.items, journal.events) > 0)) this.drop(journal.writer, journal.events)
+    else if (movedOn) this.queue.discard()
     if (!this.readOnly) {
       if (journal.finished ? this.finishedHere(journal) : !this.refused && !movedOn) {
         if (!this.claiming) this.writer = journal.writer
@@ -345,7 +387,7 @@ export default class extends Controller {
   // Null when the server refuses, undefined when it did not answer or failed: only that is worth repeating.
   async fetchJournal() {
     try {
-      const response = await this.fetchJson(this.journalUrlValue)
+      const response = await this.fetchJson(this.journalUrlValue, "GET", null, AbortSignal.timeout(READ_TIMEOUT))
       if (response.ok) return await response.json()
       return response.status >= 500 ? undefined : null
     } catch {

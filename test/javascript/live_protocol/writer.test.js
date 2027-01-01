@@ -28,7 +28,8 @@ const texts = {
   dropped_one: "%{count} действие",
   dropped_few: "%{count} действия",
   dropped_many: "%{count} действий",
-  dropped_other: "%{count} действия?"
+  dropped_other: "%{count} действия?",
+  here: { lost: "Изменён в другой вкладке", take_back: "Продолжить", confirm_title: "Продолжить здесь?", confirm_text: "В одной вкладке", take_over: "Продолжить запись" }
 }
 const mafhost = { kind: "api_token", device: "Pixel <8>", user: "Mr. Wolf", claimed_at: "2026-12-02T15:00:00.000Z" }
 const browser = { kind: "web", user: "Анна", claimed_at: "2026-12-02T14:58:00.000Z", web_id: "w1", user_id: 3 }
@@ -107,6 +108,17 @@ describe("droppedActions", () => {
     ]
 
     expect(droppedActions(items)).toBe(4)
+  })
+
+  it("leaves out what the journal shown has already, and deletions of what it has not", () => {
+    const items = [
+      { type: "post", events: [{ client_id: "c1", action_id: "a1" }] },
+      { type: "post", events: [{ client_id: "c2", action_id: "a2" }] },
+      { type: "delete", actionId: "a3" },
+      { type: "delete", actionId: "a4" }
+    ]
+
+    expect(droppedActions(items, [{ client_id: "c1", action_id: "a1" }, { client_id: "c3", action_id: "a3" }])).toBe(2)
   })
 
   it("is zero for an empty queue", () => {
@@ -349,6 +361,22 @@ describe("writerHtml", () => {
 
     it("shows no read-only banner besides", () => {
       expect(page().querySelectorAll(".lp-writer").length).toBe(1)
+    })
+  })
+
+  describe("after another tab of this browser changed the journal", () => {
+    const page = (confirming, here = true) => html({ writer: browser, readOnly: true, lost: { writer: browser, dropped: 1, here }, confirming })
+
+    it("says so, not that the judge took the game from themselves", () => {
+      expect([".lp-writer-title", ".lp-writer-hint", "button"].map((part) => page(false).querySelector(part).textContent)).toEqual(["Изменён в другой вкладке", "1 действие", "Продолжить"])
+    })
+
+    it("asks about going on in this tab", () => {
+      expect(["h2", "p", "[data-writer='confirm']"].map((part) => page(true).querySelector(`[role='dialog'] ${part}`).textContent)).toEqual(["Продолжить здесь?", "В одной вкладке", "Продолжить запись"])
+    })
+
+    it("names the writer otherwise", () => {
+      expect(page(false, false).querySelector(".lp-writer-title").textContent).toBe("Игру забрал Анна в 17:58")
     })
   })
 

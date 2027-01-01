@@ -22,6 +22,13 @@ const players = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((seat) => ({ seat, name: `И
 // The groups are listed, unlike in the other tests: the controller copies the texts, and a bare Proxy copies as empty.
 const TEXT_GROUPS = ["review", "filter", "summary", "sheet", "writer", "connection", "common", "strip", "roles", "deal", "speech", "vote", "night", "best", "leaving", "finish", "results", "out", "actions", "pending", "log", "errors"]
 const texts = Object.fromEntries(TEXT_GROUPS.map((group) => [group, new Proxy({}, { get: (_target, name) => `${group}.${String(name)}` })]))
+// The banner of a journal changed in another tab copies these texts.
+const BANNER_TEXTS = ["lost", "take_back", "take_over", "taking_over", "confirm_title", "confirm_text", "cancel", "name_api", "name_web", "dropped_one", "dropped_other"]
+texts.writer = new Proxy({}, {
+  get: (_target, name) => (name === "here" ? { lost: "writer.here.lost" } : `writer.${String(name)}`),
+  ownKeys: () => BANNER_TEXTS,
+  getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true })
+})
 const actions = [{ type: "finish_deal", mode: "static", seats: [5], text: "план" }, { type: "assign_roles", seats: [1, 3, 4, 2] }]
 const journal = (list) => list.reduce((done, action, index) =>
   [...done, ...decide(replay(players, done), action).events.map((event) => ({ ...event, action_id: `a${index}` }))], [])
@@ -1600,7 +1607,7 @@ describe("LiveProtocolController and the writer of the game", () => {
         await settle()
         await reconnect(releasedAgain)
 
-        expect([lost(), controller.lost, queued(), controller.events]).toEqual([true, { writer: releasedAgain, dropped: 1 }, [], moved])
+        expect([lost(), controller.lost, queued(), controller.events]).toEqual([true, { writer: releasedAgain, dropped: 1, here: false }, [], moved])
       })
 
       it("keeps the tab open and shows the journal another tab took the game back to write", async () => {
@@ -1617,7 +1624,38 @@ describe("LiveProtocolController and the writer of the game", () => {
         suspect(2)
         await reconnect(mineAgain)
 
-        expect([lost(), controller.lost.dropped, queued(), controller.events]).toEqual([true, 1, [], moved])
+        expect([lost(), controller.lost, queued(), controller.events]).toEqual([true, { writer: mineAgain, dropped: 1, here: true }, [], moved])
+        expect(document.querySelector(".lp-writer-title").textContent).toBe("writer.here.lost")
+      })
+
+      it("counts only what the journal shown lacks", async () => {
+        await mount({ writer: me })
+        suspect(2)
+        suspect(3)
+        press("KeyZ", { ctrlKey: true })
+        suspect(4)
+        const saved = controller.events.at(-2)
+        controller.queue.items.push({ type: "delete", actionId: "gone" })
+        await reconnect(mineAgain, [...moved, saved])
+
+        expect(controller.lost.dropped).toBe(1)
+      })
+
+      it("counts a deletion the journal shown does not have yet", async () => {
+        await mount({ writer: me })
+        press("KeyZ", { ctrlKey: true })
+        await reconnect(mineAgain)
+
+        expect(controller.lost.dropped).toBe(1)
+      })
+
+      it("goes on writing when the journal has all it was sending", async () => {
+        await mount({ writer: me })
+        suspect(2)
+        const shown = [...moved, controller.events.at(-1)]
+        await reconnect(mineAgain, shown)
+
+        expect([lost(), work() !== null, queued(), controller.events]).toEqual([false, true, [], shown])
       })
 
       it("shows the journal without an action another writer deleted", async () => {
@@ -1705,12 +1743,185 @@ describe("LiveProtocolController and the writer of the game", () => {
         expect([sent("/events").length, lost(), queued(), controller.events.length]).toEqual([2, false, [], events.length + 1])
       })
 
+      it("keeps the write back until the journal is read", async () => {
+        await fail()
+        let answer = () => json(503)
+        respond = (url) => (url === "/journal" ? answer() : json(200, { saved: [] }))
+        await vi.advanceTimersByTimeAsync(1)
+        const unread = [sent("/journal").length, sent("/events").length, controller.connection]
+        answer = () => Promise.resolve(body(me, { events: moved }))
+        await vi.advanceTimersByTimeAsync(2000)
+
+        expect([unread, sent("/journal").length, sent("/events").length, lost()]).toEqual([[1, 1, "offline"], 2, 1, true])
+      })
+
+      it("leaves it to the server when the journal is refused", async () => {
+        await fail()
+        respond = (url) => (url === "/journal" ? json(401) : json(401))
+        await vi.advanceTimersByTimeAsync(1)
+
+        expect([sent("/journal").length, sent("/events").length, controller.connection]).toEqual([1, 2, "rejected"])
+      })
+
+      it("stops reading once nothing is left to send, and sends nothing", async () => {
+        await mount({ writer: me })
+        respond = () => json(503)
+        cable.callbacks.connected()
+        suspect(2)
+        await vi.advanceTimersByTimeAsync(0)
+        cable.callbacks.disconnected()
+        press("KeyZ", { ctrlKey: true })
+        const before = calls.length
+        await vi.advanceTimersByTimeAsync(60000)
+
+        expect([calls.length - before, sent("/events"), queued()]).toEqual([0, [], []])
+      })
+
+      it("stops when the game is lost during the pause, with the journal unread", async () => {
+        await fail()
+        cable.callbacks.received({ scope: "writer", writer: mafhost })
+        await vi.advanceTimersByTimeAsync(60000)
+
+        expect([lost(), sent("/journal").length, sent("/events").length, controller.connection]).toEqual([true, 1, 1, "saved"])
+      })
+
       it("leaves the journal alone once the page is left", async () => {
         await fail()
         controller.disconnect()
         await vi.advanceTimersByTimeAsync(1)
 
         expect([sent("/journal").length, sent("/events").length]).toEqual([0, 2])
+      })
+    })
+
+    describe("and the page writes before it has read the journal", () => {
+      const moved = [...events, { ...events[0], client_id: "theirs", action_id: "theirs" }]
+      let held
+
+      const answerRead = async (writer, list = events) => {
+        held.reads.at(-1).resolve(body(writer, { events: list }))
+        await settle()
+      }
+      const open = async (writer = me) => {
+        await mount({ writer })
+        held = hold()
+      }
+      const opened = async (writer) => {
+        await open(writer)
+        cable.callbacks.connected()
+        await answerRead(writer ?? me)
+        held.reads.length = 0
+      }
+
+      it("shows the action at once and sends it after the journal is read", async () => {
+        await opened()
+        cable.callbacks.connected()
+        suspect(2)
+        const before = [controller.events.length, held.writes.length, controller.connection]
+        await answerRead(me)
+
+        expect([before, held.reads.length, held.writes.length]).toEqual([[events.length + 1, 0, "saving"], 1, 1])
+      })
+
+      it("sends nothing on a journal that moved on", async () => {
+        await opened()
+        cable.callbacks.connected()
+        suspect(2)
+        await answerRead(me, moved)
+
+        expect([held.writes, lost(), controller.events, queued()]).toEqual([[], true, moved, []])
+      })
+
+      it("reads the journal once for the actions made while the channel is down, and again for a later one", async () => {
+        await opened()
+        cable.callbacks.disconnected()
+        suspect(2)
+        suspect(3)
+        await answerRead(me)
+        for (const index of [0, 1]) {
+          held.writes[index].resolve(new Response("{}", { status: 200 }))
+          await settle()
+        }
+        const first = [held.reads.length, held.writes.length]
+        suspect(4)
+
+        expect([first, held.reads.length, held.writes.length]).toEqual([[1, 2], 2, 2])
+      })
+
+      it("reads it when the channel is silent though not yet reported down", async () => {
+        await opened()
+        let stale = false
+        controller.subscription.consumer = { connection: { monitor: { connectionIsStale: () => stale } } }
+        suspect(2)
+        held.writes[0].resolve(new Response("{}", { status: 200 }))
+        await settle()
+        const live = [held.reads.length, held.writes.length]
+        stale = true
+        press("KeyZ", { ctrlKey: true })
+
+        expect([live, held.reads.length, held.writes.length]).toEqual([[0, 1], 1, 1])
+      })
+
+      it("sends at once on a page whose channel never connected", async () => {
+        await open()
+        controller.subscription.consumer = { connection: { monitor: { connectionIsStale: () => true } } }
+        suspect(2)
+
+        expect([held.reads.length, held.writes.length]).toEqual([0, 1])
+      })
+
+      it("waits for the newer read when a subscription comes meanwhile", async () => {
+        await opened()
+        cable.callbacks.connected()
+        suspect(2)
+        cable.callbacks.connected()
+        held.reads[0].resolve(body(me, { events }))
+        await settle()
+        const before = held.writes.length
+        await answerRead(me)
+
+        expect([before, held.reads.length, held.writes.length]).toEqual([0, 2, 1])
+      })
+
+      it("sends nothing of an action undone while it waits", async () => {
+        await opened()
+        cable.callbacks.connected()
+        suspect(2)
+        press("KeyZ", { ctrlKey: true })
+        await answerRead(me)
+
+        expect([held.writes, queued(), controller.connection, controller.events]).toEqual([[], [], "saved", events])
+      })
+
+      it("claims at once, as the server checks the claim, and reads the journal before the write after it", async () => {
+        await opened(released)
+        cable.callbacks.connected()
+        suspect(2)
+        await answerRead(released)
+        held.writes[0].resolve(new Response("{}", { status: 200 }))
+        await settle()
+        const before = [held.reads.length, held.writes.length]
+        await answerRead(me, moved)
+
+        expect([before, held.writes.length, lost()]).toEqual([[2, 1], 1, true])
+      })
+
+      it("says there is no connection while the read fails", async () => {
+        await opened()
+        cable.callbacks.connected()
+        suspect(2)
+        held.reads[0].resolve(new Response("", { status: 503 }))
+        await settle()
+
+        expect([controller.connection, held.writes.length]).toEqual(["offline", 0])
+      })
+
+      it("gives up a read that gets no answer", async () => {
+        const limit = vi.spyOn(AbortSignal, "timeout")
+        await open()
+        cable.callbacks.connected()
+
+        expect([limit.mock.calls, fetch.mock.calls.at(-1)[1].signal]).toEqual([[[20000]], limit.mock.results[0].value])
       })
     })
 
