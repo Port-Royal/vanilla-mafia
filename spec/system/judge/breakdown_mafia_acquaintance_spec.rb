@@ -9,7 +9,7 @@ RSpec.describe "Breakdown mafia acquaintance autosave" do
   let(:breakdown) { create(:game_breakdown, author: admin, roles_mode: "open") }
   let(:field_id) { "game_breakdown_mafia_acquaintance" }
   let(:stored_acquaintance) do
-    page.document.synchronize do
+    page.document.synchronize(StimulusHelpers::SERVER_ANSWER_WAIT) do
       acquaintance = breakdown.reload.mafia_acquaintance
       raise Capybara::ExpectationNotMet, "acquaintance not saved yet: #{acquaintance.inspect}" unless acquaintance == "Стреляем 3, 7, 1"
 

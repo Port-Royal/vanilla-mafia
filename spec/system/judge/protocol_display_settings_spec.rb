@@ -5,7 +5,7 @@ RSpec.describe "Protocol overlay display settings autosave" do
   let_it_be(:game) { create(:game, hide_table_info: true) }
 
   let(:stored_settings) do
-    page.document.synchronize do
+    page.document.synchronize(StimulusHelpers::SERVER_ANSWER_WAIT) do
       settings = game.reload.slice(:hide_roles, :hide_game_info, :hide_table_info, :hide_host_state).values
       raise Capybara::ExpectationNotMet, "settings not saved yet: #{settings.inspect}" unless settings == [ true, false, false, true ]
 

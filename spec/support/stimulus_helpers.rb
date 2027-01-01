@@ -5,9 +5,9 @@
 #
 #   expect_controller_connected("form[data-autosave-form-connected]")
 #
-# The same goes for what a page shows only once the server has answered a request the page made on its own (a save
-# from the send queue, a take over): nothing on the page tells of the answer sooner, so such an assertion passes
-# `wait: StimulusHelpers::SERVER_ANSWER_WAIT`.
+# The same goes for what a page shows, or the database holds, only once the server has answered a request the page
+# made on its own (a save from the send queue, an autosave, a take over): nothing on the page tells of the answer
+# sooner, so such an assertion passes `wait: StimulusHelpers::SERVER_ANSWER_WAIT`.
 module StimulusHelpers
   CONNECT_WAIT = 10
   SERVER_ANSWER_WAIT = 10
