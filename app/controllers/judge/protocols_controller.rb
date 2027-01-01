@@ -76,8 +76,7 @@ class Judge::ProtocolsController < ApplicationController
 
     if result.success
       broadcast_protocol_update
-      broadcast_phase_change(was_in_progress)
-      broadcast_role_visibility_change(roles_were_public)
+      BroadcastGameStateService.call(game: @game, was_in_progress:, roles_were_public:)
 
       render json: { success: true }
     else
@@ -91,8 +90,7 @@ class Judge::ProtocolsController < ApplicationController
     result = save_protocol
 
     if result.success
-      broadcast_phase_change(was_in_progress)
-      broadcast_role_visibility_change(roles_were_public)
+      BroadcastGameStateService.call(game: @game, was_in_progress:, roles_were_public:)
       redirect_to after_save_path(@game), notice: t("game_protocols.update.success")
     else
       @participations = build_participations_from_params
@@ -126,32 +124,10 @@ class Judge::ProtocolsController < ApplicationController
   end
 
   # GameProtocolChannel admits anyone while the game runs, so only the fields the overlay shows go out: judge notes,
-  # scores and the rest stay off it. A role goes out only while roles are public. hide_roles reaches the overlay
-  # through broadcast_role_visibility_change, which knows whether roles are really public; the result reaches it as
-  # the phase, through broadcast_phase_change.
+  # scores and the rest stay off it. A role goes out only while roles are public. hide_roles and the result reach the
+  # overlay through BroadcastGameStateService: the first as whether roles are really public, the second as the phase.
   def publicly_broadcastable?
     params[:field].in?(OVERLAY_FIELDS.fetch(params[:scope], [])) && (params[:field] != "role_code" || @game.roles_public?)
-  end
-
-  # The overlay switches OBS scenes on the phase. Setting or clearing the result here moves it to
-  # or from "finished" without a journal write, so it goes out from here. The judges' pages watching the
-  # live protocol hear of it too: the journal they read says whether the game is finished.
-  def broadcast_phase_change(was_in_progress)
-    return if @game.in_progress? == was_in_progress
-
-    GameProtocolChannel.broadcast_to(@game, { scope: "phase", phase: @game.overlay_phase })
-    LiveProtocolChannel.journal_changed(@game)
-  end
-
-  def broadcast_role_visibility_change(roles_were_public)
-    return if @game.roles_public? == roles_were_public
-
-    if @game.roles_public?
-      BroadcastOverlayRolesService.call(game: @game)
-    else
-      GameProtocolChannel.broadcast_to(@game, { scope: "game", field: "hide_roles", value: "1" })
-      GameProtocolChannel.broadcast_to(@game, { scope: "checks", checks: [] })
-    end
   end
 
   # A game left in progress on a past day blocks its table: the judge sets its result first, so the
