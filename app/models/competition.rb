@@ -34,6 +34,7 @@ class Competition < ApplicationRecord
   before_create :place_last, if: -> { position.nil? }
   # Prepended so the check runs before the children: :destroy above starts destroying the stages.
   before_destroy :refuse_if_subtree_has_records, prepend: true
+  after_update_commit -> { BroadcastOverlayCompetitionService.call(competition: self) }, if: :saved_change_to_name?
 
   # The season of each given competition (see #season), by id. The competitions and all their parents come in one
   # query and are linked in memory, so #season walks them without a query per level.

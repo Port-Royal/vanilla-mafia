@@ -19,8 +19,8 @@ class BroadcastOverlaySeatService
   # since: that player's whole tile follows, so nothing of the one who left stays on it.
   def call
     participation = @stored.game_participations.find_by(seat: @seat)
-    broadcast("player_name", "") if @emptied || participation.nil?
-    shown_fields.each { |field| broadcast(field, value_of(participation, field)) } if participation
+    broadcast({ field: "player_name", value: "" }) if @emptied || participation.nil?
+    shown_fields.each { |field| broadcast(payload_of(participation, field)) } if participation
   end
 
   private
@@ -30,11 +30,11 @@ class BroadcastOverlaySeatService
     @stored.roles_public? ? @fields : @fields - [ "role_code" ]
   end
 
-  def value_of(participation, field)
-    field == "player_name" ? participation.player.name : participation.public_send(field)
+  def payload_of(participation, field)
+    field == "player_name" ? OverlayPlayer.payload(participation.player) : { field:, value: participation.public_send(field) }
   end
 
-  def broadcast(field, value)
-    GameProtocolChannel.broadcast_to(@stored, { scope: "participation", seat: @seat, field:, value: })
+  def broadcast(payload)
+    GameProtocolChannel.broadcast_to(@stored, { scope: "participation", seat: @seat, **payload })
   end
 end
