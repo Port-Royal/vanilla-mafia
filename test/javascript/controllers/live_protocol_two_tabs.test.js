@@ -494,6 +494,20 @@ describe("LiveProtocolController in two tabs of one browser", () => {
     expect([unread, shown(first)]).toEqual([[[4], true], [8]])
   })
 
+  it("does not repeat a refused read after going on without the journal", async () => {
+    second = await open()
+    first.channel.connected()
+    await settle()
+    hearStorage()
+    await settle()
+    const read = vi.spyOn(first, "fetchJson").mockImplementation(async () => answer(403))
+    press(first, "[data-writer='here']")
+    await settle()
+    await settle(9000)
+
+    expect([records(first), read.mock.calls.length]).toEqual([true, 1])
+  })
+
   it("does not bring back any of the actions the second tab undid with no connection", async () => {
     second = await open()
     await goOn(first)
