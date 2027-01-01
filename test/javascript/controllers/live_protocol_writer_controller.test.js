@@ -1961,6 +1961,124 @@ describe("LiveProtocolController and the writer of the game", () => {
       })
     })
 
+    describe.each([
+      ["the connection was lost", () => Promise.reject(new TypeError("offline"))],
+      ["the server failed", () => json(500)]
+    ])("and undoes it after %s", (_name, fail) => {
+      const settle = async () => {
+        await flushPromises()
+        await tick()
+      }
+      const undo = () => press("KeyZ", { ctrlKey: true })
+      const screen = () => [banner() && banner().textContent.trim(), work() !== null, controller.state.stage, window.location.hash]
+      const stays = [null, true, "speech", ""]
+      const ended = ["writer.take_over_finished", false, "finished", ""]
+      let online
+      let pause
+      let saved
+      let arrive
+
+      // The server as far as the finish goes: once saved, it is not deleted and nothing else is written.
+      const serve = (url, options = {}) => {
+        if (url === "/journal") return json(200, { players, events: [...events, ...saved], writer: saved.length ? null : me, finished: saved.length > 0 })
+        if (saved.length) return json(409)
+        if (options.method === "POST") arrive(JSON.parse(options.body).events)
+        return json(200, { saved: [] })
+      }
+
+      const reload = async () => {
+        teardown(application)
+        online = true
+        await mount({ writer: saved.length ? null : me, list: [...events, ...saved], finished: saved.length > 0 })
+        await settle()
+      }
+
+      const reconnect = async () => {
+        online = true
+        pause.resolve()
+        await settle()
+      }
+
+      beforeEach(async () => {
+        online = false
+        saved = []
+        arrive = (written) => { saved = written.filter((event) => event.kind === "game_finished") }
+        pause = deferred()
+        controller.queue.sleep = () => pause.promise
+        respond = (url, options) => (online ? serve(url, options) : fail())
+        await finish()
+      })
+
+      it("does not finish the game when the finish never arrived", async () => {
+        undo()
+        await reconnect()
+
+        expect([saved, sent("/events").length, queued(), controller.connection, screen()]).toEqual([[], 1, [], "saved", stays])
+      })
+
+      it("does not finish it after a reload either", async () => {
+        undo()
+        await reload()
+
+        expect([saved, queued(), controller.connection, screen()]).toEqual([[], [], "saved", stays])
+      })
+
+      it("sends what the judge does next", async () => {
+        undo()
+        suspect(2)
+        await reconnect()
+
+        expect([sent("/events").at(-1).body.events.map((event) => event.kind), queued(), controller.connection]).toEqual([["suspect"], [], "saved"])
+      })
+
+      it("opens the protocol form when the game is finished again", async () => {
+        undo()
+        await finish()
+        await reconnect()
+
+        expect([saved.length, queued(), window.location.hash]).toEqual([1, [], "#form"])
+      })
+
+      it("says the game is finished when the finish arrives after its deletion", async () => {
+        const { events: late } = sent("/events")[0].body
+        undo()
+        await reconnect()
+        arrive(late)
+        cable.callbacks.received({ scope: "journal", finished: true })
+        await settle()
+
+        expect([queued(), screen()]).toEqual([[], ended])
+      })
+
+      describe("though the finish had arrived", () => {
+        beforeEach(() => {
+          arrive(sent("/events")[0].body.events)
+          undo()
+        })
+
+        it("says the game is finished and forgets the undo", async () => {
+          await reconnect()
+
+          expect([queued(), screen()]).toEqual([[], ended])
+        })
+
+        it("reviews the finished game after a reload, with nothing to send", async () => {
+          await reload()
+
+          expect([queued(), controller.connection, controller.reviewing, controller.state.stage]).toEqual([[], "saved", true, "finished"])
+        })
+
+        it("keeps what the judge did next and does not finish the game again", async () => {
+          suspect(2)
+          await finish()
+          await reconnect()
+
+          expect([queued().flatMap((item) => item.events.map((event) => event.kind)), controller.texts.connection.rejected, banner().textContent.trim(), window.location.hash])
+            .toEqual([["suspect"], "connection.rejected_finished", "writer.take_over_finished", ""])
+        })
+      })
+    })
+
     it("opens the protocol form when another unsent action is deleted while the finish waits", async () => {
       const first = deferred()
       respond = () => first.promise

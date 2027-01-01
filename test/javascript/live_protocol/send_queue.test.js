@@ -331,7 +331,7 @@ describe("SendQueue", () => {
     pause.resolve()
     await queue.flush()
 
-    expect(remove).toHaveBeenCalledWith("x")
+    expect([post.mock.calls.length, remove.mock.calls]).toEqual([2, [["x"]]])
   })
 
   it("persists the deletion", () => {
@@ -477,6 +477,87 @@ describe("SendQueue", () => {
       await queue.flush()
 
       expect([post.mock.calls.length, stored(), statuses.at(-1)]).toEqual([1, [], "saved"])
+    })
+  })
+
+  describe("undoing the finish of the game on its way", () => {
+    const finish = { client_id: "f", action_id: "f", kind: "game_finished" }
+    const deletion = { type: "delete", actionId: "f", finish: true }
+    const stored = () => JSON.parse(storage.data.queue)
+    const settle = () => new Promise((resolve) => { setTimeout(resolve) })
+    let first
+    let pause
+    let queue
+
+    beforeEach(() => {
+      first = deferred()
+      pause = deferred()
+      post.mockImplementationOnce(() => first.promise)
+      queue = build()
+      queue.sleep = () => pause.promise
+      queue.enqueue([finish])
+    })
+
+    it("does not repeat one that failed, and sends its deletion before what follows", async () => {
+      first.reject(new TypeError("x"))
+      await settle()
+      queue.enqueueDelete("f")
+      queue.enqueue([event("b")])
+      const waiting = stored()
+      pause.resolve()
+      await queue.flush()
+
+      expect([waiting, post.mock.calls, removed, stored()])
+        .toEqual([[deletion, { type: "post", events: [event("b")] }], [[[finish]], [[event("b")]]], ["f"], []])
+    })
+
+    it("does not repeat one that fails after the undo", async () => {
+      queue.enqueueDelete("f")
+      first.reject(new TypeError("x"))
+      pause.resolve()
+      await queue.flush()
+
+      expect([post.mock.calls.length, removed, statuses.at(-1)]).toEqual([1, ["f"], "saved"])
+    })
+
+    it("sends the deletion once the finish is answered", async () => {
+      queue.enqueueDelete("f")
+      await settle()
+      const before = [...removed]
+      first.resolve()
+      await queue.flush()
+
+      expect([before, removed, post.mock.calls.length]).toEqual([[], ["f"], 1])
+    })
+
+    it("sends only the deletion after a reload", async () => {
+      queue.enqueueDelete("f")
+      const reloaded = build()
+      await reloaded.flush()
+
+      expect([post.mock.calls.length, removed]).toEqual([1, ["f"]])
+    })
+
+    it("forgets the deletion too once the game is finished, and keeps any other", () => {
+      queue.enqueueDelete("f")
+      queue.enqueueDelete("x")
+      queue.dropFinish()
+
+      expect(stored()).toEqual([{ type: "delete", actionId: "x" }])
+    })
+
+    it("keeps the finish when another action is undone", () => {
+      queue.enqueueDelete("x")
+
+      expect(stored()).toEqual([{ type: "post", events: [finish] }, { type: "delete", actionId: "x" }])
+    })
+
+    it("needs no deletion for one that never went", async () => {
+      queue.enqueueDelete("f")
+      queue.enqueue([{ ...finish, client_id: "g", action_id: "g" }])
+      queue.enqueueDelete("g")
+
+      expect(stored()).toEqual([deletion])
     })
   })
 

@@ -151,6 +151,41 @@ RSpec.describe "Live protocol send queue" do
     end
   end
 
+  context "when the finish of the game is undone with the connection lost" do
+    let(:lose_answer) do
+      lambda do
+        page.execute_script(<<~JS)
+          window.realFetch = window.fetch
+          window.fetch = (url, options) => window.realFetch(url, options).then(() => { throw new TypeError("offline") })
+        JS
+      end
+    end
+    let(:finish_and_undo) do
+      lambda do
+        press_keys([ :shift, "d" ])
+        expect(page).to have_css(".lp-status--bad", text: I18n.t("live_protocols.screen.connection.offline"), wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+        press_keys([ :control, "z" ])
+        expect(page).to have_css(".lp-seat--speaking", text: "1")
+        restore_connection.call
+      end
+    end
+
+    it "does not finish the game when the finish never reached the server" do
+      cut_connection.call
+      finish_and_undo.call
+      expect(page).to have_css(".lp-status", exact_text: saved_text, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+      expect([ game.reload.result, journal_kinds.call ]).to eq([ "in_progress", %w[deal roles] ])
+    end
+
+    it "says the game is finished when only the answer was lost" do
+      lose_answer.call
+      finish_and_undo.call
+      expect(page).to have_css(".lp-writer", text: I18n.t("live_protocols.screen.writer.take_over_finished"), wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+      expect(page).to have_css(".lp-log", text: I18n.t("live_protocols.screen.log.kind_game_finished"))
+      expect([ game.reload.result, journal_kinds.call ]).to eq([ "draw", %w[deal roles game_finished] ])
+    end
+  end
+
   context "when the only action behind a claim is undone and the game is finished elsewhere" do
     let(:reopen) do
       lambda do

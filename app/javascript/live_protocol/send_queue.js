@@ -33,8 +33,13 @@ export class SendQueue {
     this.flush()
   }
 
+  // A finish on its way is not repeated once undone: arriving again, it would end the game for good. Its deletion still
+  // goes: the server refuses it if the finish got through, and so the page learns that the game is finished.
   enqueueDelete(actionId) {
-    if (!this.dropUnsent(actionId)) this.items.push({ type: "delete", actionId })
+    if (this.finishOnItsWay(actionId)) {
+      this.dropFinish()
+      this.items.push({ type: "delete", actionId, finish: true })
+    } else if (!this.dropUnsent(actionId)) this.items.push({ type: "delete", actionId })
     this.persist()
     this.flush()
   }
@@ -56,12 +61,17 @@ export class SendQueue {
     return this.items.some((item) => item !== this.current && item.type === "post" && item.events.some(isFinish))
   }
 
+  finishOnItsWay(actionId) {
+    return this.current?.type === "post" && this.current.events.some((event) => isFinish(event) && event.action_id === actionId)
+  }
+
   // The game is finished already, so its finish has nothing left to do: sent after the result is reset, it would
-  // finish the game again. The rest stays, the very same items: one on its way is known by its identity.
+  // finish the game again. Nor has the deletion of one, which the server never grants. The rest stays, the very
+  // same items: one on its way is known by its identity.
   dropFinish() {
     this.items = this.items
       .map((item) => (item.type === "post" && item.events.some(isFinish) ? { ...item, events: item.events.filter((event) => !isFinish(event)) } : item))
-      .filter((item) => item.type !== "post" || item.events.length > 0)
+      .filter((item) => !item.finish && (item.type !== "post" || item.events.length > 0))
     this.dropLoneClaim()
     this.persist()
   }
