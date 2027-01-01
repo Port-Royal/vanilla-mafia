@@ -96,7 +96,9 @@ describe("LiveProtocolController and the writer of the game", () => {
     }))
   })
 
+  // A send waiting for its retry would otherwise go out during a later example.
   afterEach(() => {
+    controller.queue.discard()
     teardown(application)
     vi.unstubAllGlobals()
   })
@@ -1380,6 +1382,7 @@ describe("LiveProtocolController and the writer of the game", () => {
       await flushPromises()
       await tick()
     }
+    const posted = (kind) => sent("/events").some((call) => call.body.events.some((event) => event.kind === kind))
 
     beforeEach(async () => {
       window.location.hash = ""
@@ -1406,6 +1409,76 @@ describe("LiveProtocolController and the writer of the game", () => {
       await tick()
 
       expect([banner(), work() !== null, window.location.hash]).toEqual([null, true, ""])
+    })
+
+    describe.each([
+      ["with Ctrl+Z", () => press("KeyZ", { ctrlKey: true })],
+      ["with the delete button of the log", () => click(`[data-delete="${controller.events.at(-1).action_id}"]`)]
+    ])("and undoes the finish %s", (_name, undo) => {
+      describe("while it waits behind another action", () => {
+        const answer = async () => {
+          first.resolve(new Response("", { status: 200 }))
+          await flushPromises()
+          await tick()
+        }
+        let first
+
+        beforeEach(async () => {
+          first = deferred()
+          respond = () => first.promise
+          suspect(2)
+          await finish()
+          undo()
+        })
+
+        it("stays once the other action is saved", async () => {
+          await answer()
+
+          expect([posted("game_finished"), controller.connection, window.location.hash]).toEqual([false, "saved", ""])
+        })
+
+        it("opens the protocol form once the game is finished again", async () => {
+          await finish()
+          await answer()
+
+          expect(window.location.hash).toBe("#form")
+        })
+      })
+
+      it("stays when the server had refused it", async () => {
+        respond = () => json(422)
+        await finish()
+        undo()
+        await flushPromises()
+
+        expect([controller.connection, window.location.hash]).toEqual(["saved", ""])
+      })
+
+      it("stays and shows the refusal when it was on its way and finished the game", async () => {
+        const saving = deferred()
+        respond = (_url, options) => (options.method === "DELETE" ? json(409) : saving.promise)
+        await finish()
+        undo()
+        saving.resolve(new Response("", { status: 200 }))
+        await flushPromises()
+        await tick()
+
+        expect([posted("game_finished"), controller.connection, window.location.hash]).toEqual([true, "rejected", ""])
+      })
+    })
+
+    it("opens the protocol form when another unsent action is deleted while the finish waits", async () => {
+      const first = deferred()
+      respond = () => first.promise
+      suspect(2)
+      suspect(3)
+      await finish()
+      click(`[data-delete="${controller.events.at(-2).action_id}"]`)
+      first.resolve(new Response("", { status: 200 }))
+      await flushPromises()
+      await tick()
+
+      expect([controller.events.at(-1).kind, window.location.hash]).toEqual(["game_finished", "#form"])
     })
   })
 
