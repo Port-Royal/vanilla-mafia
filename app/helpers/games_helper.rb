@@ -69,15 +69,15 @@ module GamesHelper
   OVERLAY_EMPTY_NIGHT = { text: "", colour: "none", mark: nil }.freeze
   OVERLAY_SKIPPED_NIGHT = { text: "×", colour: "empty", mark: nil }.freeze
 
-  # Rows of the night block, one cell per night so the rows line up. Mirrors renderNight in
-  # game_overlay_controller.js.
-  def overlay_night_rows(shots, checks)
+  # Rows of the night block, one cell per night so the rows line up. `seat_roles`: the roles the page may show, which
+  # give the team colours. Mirrors renderNight in game_overlay_controller.js.
+  def overlay_night_rows(shots, checks, seat_roles)
     nights = (shots + checks).map { |entry| entry[:night] }.max || 0
     {
       nights:,
-      shots: overlay_night_row(shots, nights) { |shot| overlay_shot_cell(shot) },
-      don: overlay_check_row(checks, "don", nights),
-      sheriff: overlay_check_row(checks, "sheriff", nights)
+      shots: overlay_night_row(shots, nights) { |shot| overlay_shot_cell(shot, seat_roles) },
+      don: overlay_check_row(checks, "don", nights, seat_roles),
+      sheriff: overlay_check_row(checks, "sheriff", nights, seat_roles)
     }
   end
 
@@ -155,25 +155,25 @@ module GamesHelper
     end
   end
 
-  def overlay_check_row(checks, kind, nights)
+  def overlay_check_row(checks, kind, nights, seat_roles)
     return [] if checks.empty?
 
-    overlay_night_row(checks.select { |check| check[:kind] == kind }, nights) { |check| overlay_check_cell(check) }
+    overlay_night_row(checks.select { |check| check[:kind] == kind }, nights) { |check| overlay_check_cell(check, seat_roles) }
   end
 
-  def overlay_shot_cell(shot)
+  def overlay_shot_cell(shot, seat_roles)
     return OVERLAY_SKIPPED_NIGHT unless shot[:target_seat]
 
-    { text: shot[:target_seat].to_s, colour: shot[:team] || "neutral", mark: nil }
+    { text: shot[:target_seat].to_s, colour: overlay_seat_colour(seat_roles[shot[:target_seat]]), mark: nil }
   end
 
-  def overlay_check_cell(check)
+  def overlay_check_cell(check, seat_roles)
     return OVERLAY_SKIPPED_NIGHT unless check[:target_seat]
 
     text = check[:target_seat].to_s
     return { text:, colour: check[:result], mark: nil } if check[:kind] == "sheriff"
     return { text:, colour: "red", mark: "sheriff" } if check[:result] == "sheriff"
 
-    { text:, colour: check[:team] || "neutral", mark: nil }
+    { text:, colour: overlay_seat_colour(seat_roles[check[:target_seat]]), mark: nil }
   end
 end
