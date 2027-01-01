@@ -104,27 +104,27 @@ class Judge::ProtocolsController < ApplicationController
     [ Game.arel_table[:played_on].desc.nulls_last, { game_number: :desc, id: :desc } ]
   end
 
-  def broadcast_protocol_update
-    payload = { scope: params[:scope], field: params[:field], value: params[:value] }
-    payload[:seat] = params[:seat].to_i if params[:seat].present?
-    @game.with_stored_state do |stored|
-      GameProtocolChannel.broadcast_to(@game, payload.merge(competition_payload)) if publicly_broadcastable?(stored)
-    end
-  end
-
-  # The overlay shows the competition by name, not by id. Picking a stage changes the competition too.
-  def competition_payload
-    return {} unless params[:field].in?(%w[competition_id stage_id])
-
-    { field: "competition", value: @game.competition.name }
-  end
-
   # GameProtocolChannel admits anyone while the game runs, so only the fields the overlay shows go out: judge notes,
-  # scores and the rest stay off it. A role goes out only while roles are public in the stored game, which another
-  # request may have changed since this one loaded it. hide_roles and the result reach the overlay through
-  # BroadcastGameStateService: the first as whether roles are really public, the second as the phase.
-  def publicly_broadcastable?(stored)
-    params[:field].in?(OVERLAY_FIELDS.fetch(params[:scope], [])) && (params[:field] != "role_code" || stored.roles_public?)
+  # scores and the rest stay off it. The stored value goes out, not the submitted one: another judge may have saved the
+  # field since. hide_roles and the result reach the overlay through BroadcastGameStateService: the first as whether
+  # roles are really public, the second as the phase.
+  def broadcast_protocol_update
+    return unless params[:field].in?(OVERLAY_FIELDS.fetch(params[:scope], []))
+
+    params[:scope] == "game" ? broadcast_game_field : broadcast_seat_field
+  end
+
+  # Picking a stage changes the competition.
+  def broadcast_game_field
+    column = params[:field] == "stage_id" ? "competition_id" : params[:field]
+    BroadcastOverlayGameFieldsService.call(game: @game, changed: [ column ])
+  end
+
+  def broadcast_seat_field
+    emptied = params[:field] == "player_name" && params[:value].blank?
+    @game.with_stored_state do |stored|
+      BroadcastOverlaySeatService.call(stored:, seat: params[:seat].to_i, fields: [ params[:field] ], emptied:)
+    end
   end
 
   # A game left in progress on a past day blocks its table: the judge sets its result first, so the
