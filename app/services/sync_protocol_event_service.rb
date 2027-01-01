@@ -1,20 +1,22 @@
 # Writes the explicit outcome of a journal event to the fields the overlay lives on, once,
-# at the moment of the judge's action. Replaying the journal never comes through here.
+# at the moment of the judge's action, and notes each in the JournalOverlayUpdate of the write. Replaying the journal
+# never comes through here.
 class SyncProtocolEventService
   RevertForbidden = Class.new(StandardError)
 
   STATUS_BY_REASON = { "killed" => "killed_by_mafia", "voted" => "voted_out", "removed" => "banned" }.freeze
 
-  def self.apply(event)
-    new(event).apply
+  def self.apply(event, overlay)
+    new(event, overlay).apply
   end
 
-  def self.revert(event)
-    new(event).revert
+  def self.revert(event, overlay)
+    new(event, overlay).revert
   end
 
-  def initialize(event)
+  def initialize(event, overlay)
     @event = event
+    @overlay = overlay
     @game = event.game
   end
 
@@ -73,15 +75,11 @@ class SyncProtocolEventService
 
   def write(seat, field, value)
     @game.game_participations.find_by!(seat:).update!(field => value)
-    broadcast(scope: "participation", seat:, field:, value:) if field != "role_code" || @game.roles_public?
-  end
-
-  def broadcast(payload)
-    ActiveRecord.after_all_transactions_commit { GameProtocolChannel.broadcast_to(@game, payload) }
+    @overlay.participation_changed(seat, field)
   end
 
   def finish_game
     @game.update!(result: @event.metadata["result"])
-    ActiveRecord.after_all_transactions_commit { BroadcastOverlayRolesService.call(game: @game) }
+    @overlay.roles_revealed
   end
 end
