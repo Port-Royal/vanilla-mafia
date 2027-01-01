@@ -86,6 +86,10 @@ function countText(name, count, texts, locale) {
   return fill(form, { count })
 }
 
+// Another tab took the recording, but not these actions: the storage had not taken them.
+const droppedNotice = (count, texts, { locale }) =>
+  `<div class="lp-writer lp-writer--lost" role="alert"><span class="lp-writer-hint">${countText("dropped", count, texts, locale)}</span></div>`
+
 function lostBanner({ writer, dropped }, texts, options, { taking, finished }) {
   const title = fill(texts.lost, { writer: writerName(writer, texts), time: clock(writer.claimed_at, options) })
   const hint = dropped > 0 ? `<span class="lp-writer-hint">${countText("dropped", dropped, texts, options.locale)}</span>` : ""
@@ -127,12 +131,13 @@ function bannerHtml({ writer, finished, lost, elsewhere, taking }, texts, option
 }
 
 // What the page shows above the console: nothing while it writes or reviews a finished game; who leads while it only shows; the alert
-// after another writer took the game from it; that another tab records (`elsewhere`); that the game is finished; and the confirmation of a take over,
+// after another writer took the game from it; that another tab records (`elsewhere`), with how many actions it did not get (`dropped`); that the game is finished; and the confirmation of a take over,
 // busy while it is on its way (`taking`) and with the reason it failed (`error`: offline, finished, failed or
 // unread), as an alert only when `announce`: a screen reader would read the failure again on every rebuild.
-export function writerHtml({ writer, readOnly, finished = false, review = false, lost, elsewhere = false, confirming, taking = false, error = null, announce = true }, texts, options) {
-  if (!readOnly || (review && !lost)) return ""
+export function writerHtml({ writer, readOnly, finished = false, review = false, lost, elsewhere = false, dropped = 0, confirming, taking = false, error = null, announce = true }, texts, options) {
+  const notice = dropped > 0 ? droppedNotice(dropped, texts, options) : ""
+  if (!readOnly || (review && !lost)) return notice
   // The game is still this browser's: another tab changed the journal, so nobody took it.
   const said = lost?.here ? { ...texts, ...texts.here } : texts
-  return bannerHtml({ writer, finished, lost, elsewhere, taking }, said, options) + (confirming ? takeOverDialog(writer, said, { taking, error, announce }) : "")
+  return notice + bannerHtml({ writer, finished, lost, elsewhere, taking }, said, options) + (confirming ? takeOverDialog(writer, said, { taking, error, announce }) : "")
 }

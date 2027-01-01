@@ -372,6 +372,50 @@ describe("SendQueue", () => {
     })
   })
 
+  describe("the actions that never reached the storage", () => {
+    let release
+
+    beforeEach(() => {
+      storage.setItem = () => { throw new Error("quota") }
+      post = vi.fn(() => new Promise((resolve) => { release = resolve }))
+    })
+
+    it("names them until a write gets through", () => {
+      const queue = build()
+      queue.enqueue([event("a1", "a"), event("a2", "a")])
+      queue.enqueue([event("b")])
+      const before = [...queue.unstored]
+      storage.setItem = () => {}
+      queue.enqueue([event("c")])
+
+      expect([before, [...queue.unstored]]).toEqual([["a", "b"], []])
+    })
+
+    it("leaves out what the server has answered, but not its deletion still waiting", async () => {
+      const queue = build()
+      queue.enqueue([event("a")])
+      queue.enqueue([event("b")])
+      queue.enqueueDelete("a")
+      remove = vi.fn(() => new Promise(() => {}))
+      queue.remove = remove
+      release()
+      await Promise.resolve()
+      await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(2))
+      const waiting = [...queue.unstored]
+      release()
+      await vi.waitFor(() => expect(remove).toHaveBeenCalled())
+
+      expect([waiting, [...queue.unstored]]).toEqual([["a", "b"], ["a"]])
+    })
+
+    it("does not count a claim", () => {
+      const queue = build()
+      queue.enqueueClaim()
+
+      expect(queue.unstored.size).toBe(0)
+    })
+  })
+
   describe("the copies of what the tabs show", () => {
     const HOUR = 3600000
     const now = 1000 * HOUR

@@ -436,6 +436,16 @@ describe("writerHtml when another tab of the browser records", () => {
     expect(html({ taking: true }).querySelector("button").disabled).toBe(true)
   })
 
+  it("alerts to the actions dropped as the storage did not take them, above the banner", () => {
+    const box = html({ dropped: 2 })
+
+    expect([box.firstElementChild.getAttribute("role"), box.firstElementChild.textContent.trim(), box.querySelector("button").dataset.writer]).toEqual(["alert", "2 действия", "here"])
+  })
+
+  it("alerts to them over a review too", () => {
+    expect(html({ dropped: 1, finished: true, review: true }).textContent.trim()).toBe("1 действие")
+  })
+
   it("says that a finished game is finished", () => {
     expect(html({ finished: true }).textContent.trim()).toBe("игра завершена")
   })

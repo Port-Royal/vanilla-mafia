@@ -21,6 +21,7 @@ export class PermanentError extends Error {
 }
 
 const isFinish = (event) => event.kind === "game_finished"
+const actionIds = (item) => (item.events ? item.events.map((event) => event.action_id) : [item.actionId])
 
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
 
@@ -58,6 +59,8 @@ export class SendQueue {
     this.items = this.load()
     // Whether the page has added to what it loaded.
     this.added = false
+    // The actions recorded or undone since the storage last took the queue: another tab that takes it knows nothing of them.
+    this.unstored = new Set()
     this.dropLoneClaim()
   }
 
@@ -65,6 +68,7 @@ export class SendQueue {
   enqueue(events, finishesCount) {
     this.items.push({ type: "post", events, finishesCount })
     this.added = true
+    events.forEach((event) => this.unstored.add(event.action_id))
     this.persist()
     this.flush()
   }
@@ -73,6 +77,7 @@ export class SendQueue {
   // deletion still goes: the server refuses it if the finish got through, and so the page learns that the game is finished.
   enqueueDelete(actionId) {
     this.added = true
+    this.unstored.add(actionId)
     if (this.finishMayHaveArrived(actionId)) {
       this.dropFinish()
       this.items.push({ type: "delete", actionId, finish: true })
@@ -169,6 +174,7 @@ export class SendQueue {
     try {
       await this.deliver(this.current)
       this.items = this.items.filter((item) => item !== this.current)
+      this.settleAnswered()
       this.failures = 0
       this.persist()
       return false
@@ -189,6 +195,12 @@ export class SendQueue {
     } finally {
       this.current = null
     }
+  }
+
+  // What the server has answered is not lost, stored or not. A deletion of the same action may still wait.
+  settleAnswered() {
+    const waiting = new Set(this.items.flatMap(actionIds))
+    actionIds(this.current).filter((id) => !waiting.has(id)).forEach((id) => this.unstored.delete(id))
   }
 
   // The server takes again what it has saved, so an action it refuses never was. Only a finish may have been saved and
@@ -224,7 +236,7 @@ export class SendQueue {
 
   persist() {
     if (!this.owned) return
-    this.write(this.storageKey, JSON.stringify(this.items))
+    if (this.write(this.storageKey, JSON.stringify(this.items))) this.unstored.clear()
     this.copyShown()
   }
 
@@ -235,11 +247,11 @@ export class SendQueue {
     if (shown) this.attempt(() => this.storage.setItem(this.shownKey, JSON.stringify({ at: Date.now(), shown })))
   }
 
-  // The unsent actions matter more than any copy.
+  // The unsent actions matter more than any copy. Says whether the storage took the value.
   write(key, value) {
-    if (this.attempt(() => this.storage.setItem(key, value))) return
+    if (this.attempt(() => this.storage.setItem(key, value))) return true
     this.removeCopies(() => true)
-    this.attempt(() => this.storage.setItem(key, value))
+    return this.attempt(() => this.storage.setItem(key, value))
   }
 
   // Of games nobody records any more: nothing of theirs is unsent.

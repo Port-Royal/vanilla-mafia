@@ -349,7 +349,8 @@ export default class extends Controller {
     if (event.key === this.queue.tabKey) this.yieldToTab()
   }
 
-  // Another tab of this browser has the queue now, with every unsent action of this one: this page only shows the game.
+  // Another tab of this browser has the queue now, with every unsent action of this one that the storage took: this page
+  // only shows the game, and tells how many it did not take (the queue's `unstored`).
   // The storage tells of it at once, except to a page that slept, so the page also looks before it acts. A page that lost
   // the game to another writer goes on telling that. Says whether the page stopped.
   yieldToTab() {
@@ -812,7 +813,7 @@ export default class extends Controller {
   render(focus) {
     this.saveScroll()
     const view = {
-      writer: this.writer, readOnly: this.readOnly, finished: this.finished, review: this.reviewing, lost: this.lost, elsewhere: this.elsewhere && !readOnlyFor(this.writer, this.self), confirming: this.confirming, taking: this.taking, error: this.takeOverError, announce: this.announceError
+      writer: this.writer, readOnly: this.readOnly, finished: this.finished, review: this.reviewing, lost: this.lost, elsewhere: this.elsewhere && !readOnlyFor(this.writer, this.self), dropped: this.elsewhere ? this.queue.unstored.size : 0, confirming: this.confirming, taking: this.taking, error: this.takeOverError, announce: this.announceError
     }
     const kept = this.writerFocus()
     const clock = { hour12: this.hour12Value, locale: document.documentElement.lang || undefined }

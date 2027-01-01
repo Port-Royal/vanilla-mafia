@@ -595,6 +595,97 @@ describe("LiveProtocolController in two tabs of one browser", () => {
     expect([shown(second), records(second), title(second)]).toEqual([[3, 4], true, undefined])
   })
 
+  describe("when an action of the first tab never reached the storage", () => {
+    const notice = (tab) => tab.element.querySelector("[role='alert']")?.textContent.trim()
+    const refuse = (key) => {
+      const { setItem } = Storage.prototype
+      vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (name, value) {
+        if (name === key) throw new Error("quota")
+        setItem.call(this, name, value)
+      })
+    }
+
+    describe("as the storage is full", () => {
+      beforeEach(async () => {
+        server.online = false
+        speak(first, 3)
+        refuse(QUEUE)
+        speak(first, 4)
+        await settle()
+      })
+
+      it("says nothing while the first tab records: it still sends the action", () => {
+        expect([notice(first), records(first)]).toEqual([undefined, true])
+      })
+
+      it("tells how many are dropped once a second tab records", async () => {
+        second = await open()
+        hearStorage()
+        await settle()
+
+        expect([notice(first), title(first), shown(second)]).toEqual(["1 dropped", "moved to another tab", [3]])
+      })
+
+      it("tells it on a finished game too", async () => {
+        second = await open()
+        server.online = true
+        server.finished = true
+        hearStorage()
+        await settle()
+
+        expect([notice(first), title(first)]).toEqual(["1 dropped", "finished"])
+      })
+
+      it("tells it no more once the first tab records again", async () => {
+        second = await open()
+        await goOn(first)
+
+        expect([notice(first), records(first)]).toEqual([undefined, true])
+      })
+
+      it("tells nothing when the server has answered them", async () => {
+        server.online = true
+        await settle(9000)
+        second = await open()
+        hearStorage()
+        await settle()
+
+        expect([notice(first), title(first), added(server.events)]).toEqual([undefined, "moved to another tab", [3, 4]])
+      })
+    })
+
+    it("tells of an action recorded just as the second tab took the queue", async () => {
+      second = await open()
+      vi.spyOn(first, "yieldToTab").mockReturnValueOnce(false)
+      speak(first, 3)
+      await settle()
+
+      expect([notice(first), title(first)]).toEqual(["1 dropped", "moved to another tab"])
+    })
+
+    it("tells of an undo made just as the second tab took the queue", async () => {
+      server.online = false
+      speak(first, 3)
+      speak(first, 4)
+      second = await open()
+      first.undo()
+      hearStorage()
+      await settle()
+
+      expect([notice(first), shown(second)]).toEqual(["1 dropped", [3, 4]])
+    })
+
+    it("tells nothing when all of it was stored", async () => {
+      server.online = false
+      speak(first, 3)
+      second = await open()
+      hearStorage()
+      await settle()
+
+      expect([notice(first), title(first)]).toEqual([undefined, "moved to another tab"])
+    })
+  })
+
   describe("the copy of the screen for other tabs", () => {
     const copied = () => window.localStorage.getItem(`${QUEUE}_shown`) !== null
 
