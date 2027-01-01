@@ -239,8 +239,9 @@ event reuses it, and a delete from the middle leaves a gap. The client compares 
 Once the result of a finished game is reset to `in_progress`, its old `game_finished` event is left out of the journal,
 as if undone (see "Finished game").
 
-`finishes_count` (gh-1586) is how many times the game was finished so far, by any client or in the protocol form. It only
-grows: a reset of the result keeps it. The client stores it with the journal and sends it with its batches (see
+`finishes_count` (gh-1586) grows by one with every finish of the game, by any client or in the protocol form; a reset of
+the result keeps it. Finishes from before the field existed are not counted, so a finished game may have 0: the client
+only compares the number for equality and never reads it as "finished" or "not finished". It stores it with the journal and sends it with its batches (see
 "Finishing the game" under `POST events`). Only this response gives it: a client that learned the number without the
 journal could not tell that the game was finished and reset without it.
 
