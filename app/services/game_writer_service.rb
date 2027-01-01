@@ -2,7 +2,8 @@
 # docs/superpowers/specs/2026-12-02-mafhost-api-design.md). A write claims a game nobody leads for its sender, but only
 # when the sender was the game's last writer or the game never had one: a client that lost the claim cannot win it
 # back by a write and claims explicitly. Every change of the writer goes to the judges over LiveProtocolChannel once it
-# commits, never to the public GameProtocolChannel.
+# commits, never to the public GameProtocolChannel. Another request may change the writer between the commit and the
+# message, so the message names the writer stored when it goes out: the last one is never out of date.
 class GameWriterService
   class Conflict < StandardError
     attr_reader :writer
@@ -19,12 +20,13 @@ class GameWriterService
   end
 
   # For a write that changes the game (events, a delete, the host state). The caller holds the game's row lock and
-  # checks this only when the request would change something, so a retry is never refused.
-  def claim_for_write!
+  # checks this only when the request would change something, so a retry is never refused. A caller with messages of its
+  # own gives a block: it is called when the writer changes, and the caller then tells the judges along with them.
+  def claim_for_write!(&on_change)
     writer = @game.game_writer
     raise Conflict, writer unless writer.nil? || writer.held_by?(@sender)
 
-    take(writer) unless writer && writer.leads?
+    take(writer, &on_change) unless writer && writer.leads?
   end
 
   # An explicit claim: a free game, or any game with a take over. Returns the writer. A finished game is refused
@@ -50,7 +52,7 @@ class GameWriterService
       next unless writer && writer.leads? && writer.held_by?(@sender)
 
       writer.update!(released_at: Time.current)
-      announce(writer)
+      announce
     end
   end
 
@@ -63,10 +65,10 @@ class GameWriterService
   def take(writer)
     writer ||= @game.build_game_writer
     writer.take(@sender, Time.current)
-    announce(writer)
+    block_given? ? yield : announce
   end
 
-  def announce(writer)
-    ActiveRecord.after_all_transactions_commit { LiveProtocolChannel.writer_changed(@game, writer) }
+  def announce
+    ActiveRecord.after_all_transactions_commit { @game.with_stored_state { |stored| LiveProtocolChannel.writer_changed(stored) } }
   end
 end

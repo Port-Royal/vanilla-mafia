@@ -393,8 +393,7 @@ RSpec.describe ProtocolJournalService do
     end
   end
 
-  # The writer's message is the first to go out after the commit, so what happens then falls between the commit and the
-  # other messages.
+  # The messages go out under the lock taken after the commit, so what happens just before it falls between the two.
   describe "a change another request makes between the commit and the messages" do
     let_it_be(:role_sheriff) { create(:role, code: "sheriff") }
 
@@ -413,9 +412,9 @@ RSpec.describe ProtocolJournalService do
     let(:finished_signals) { judges.select { |payload| payload[:scope] == "journal" }.pluck(:finished) }
 
     before do
-      allow(LiveProtocolChannel).to receive(:broadcast_to) do |_target, payload|
-        judges << payload
-        meanwhile.call if payload[:scope] == "writer"
+      allow(game).to receive(:with_stored_state).and_wrap_original do |original, &block|
+        meanwhile.call
+        original.call(&block)
       end
       service.write(events)
     end
@@ -475,6 +474,15 @@ RSpec.describe ProtocolJournalService do
       end
     end
 
+    context "when it takes the game over" do
+      let(:meanwhile) { -> { GameWriterService.new(Game.find(game.id), GameWriter::Sender.api(other_token)).claim!(take_over: true) } }
+      let(:events) { [ note ] }
+
+      it "names the new writer in the last message about the writer" do
+        expect(judges.pluck(:writer).compact.last).to include(device: other_token.name)
+      end
+    end
+
     context "when it reveals the roles" do
       let(:hide_roles) { true }
       let(:meanwhile) { -> { change_game.call(hide_roles: false) } }
@@ -521,10 +529,10 @@ RSpec.describe ProtocolJournalService do
       expect(game).to have_received(:with_stored_state).once
     end
 
-    it "is held for the judges' journal signal, then every message of the overlay" do
+    it "is held for the judges' writer and journal messages, then every message of the overlay" do
       service.write(events)
 
-      expect(seen).to eq([ [ "writer", depth ], *%w[journal participation fouls phase].map { |scope| [ scope, depth + 1 ] } ])
+      expect(seen).to eq(%w[writer journal participation fouls phase].map { |scope| [ scope, depth + 1 ] })
     end
 
     it "is held for the journal signal when the overlay shows nothing new" do

@@ -71,6 +71,25 @@ RSpec.describe LiveProtocolChannel do
     end
   end
 
+  describe ".writer_changed" do
+    context "with a writer" do
+      let_it_be(:led_game) { create(:game, game_number: 3) }
+      let_it_be(:writer) { create(:game_writer, game: led_game, web_id: "w1") }
+
+      it "tells the judges who leads the game" do
+        expect { described_class.writer_changed(led_game) }
+          .to have_broadcasted_to(led_game).from_channel(described_class).with(scope: "writer", writer: GameWriterSerializer.new(writer).for_judges)
+      end
+    end
+
+    context "without a writer" do
+      it "tells the judges that nobody does" do
+        expect { described_class.writer_changed(game) }
+          .to have_broadcasted_to(game).from_channel(described_class).with(scope: "writer", writer: nil)
+      end
+    end
+  end
+
   describe ".journal_changed" do
     context "with a game in progress" do
       it "tells the judges that the journal changed and the game goes on" do
