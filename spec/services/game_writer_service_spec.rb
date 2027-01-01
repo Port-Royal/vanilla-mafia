@@ -3,7 +3,7 @@ require "rails_helper"
 RSpec.describe GameWriterService do
   let_it_be(:user) { create(:user) }
   let_it_be(:token) { create(:api_token, user:) }
-  let_it_be(:other_token) { create(:api_token, user:) }
+  let_it_be(:other_token) { create(:api_token, user:, name: "Tablet") }
 
   let(:game) { create(:game) }
   let(:sender) { GameWriter::Sender.api(token) }
@@ -87,6 +87,21 @@ RSpec.describe GameWriterService do
 
       it "tells nobody" do
         service.claim_for_write!
+        expect(sent).to be_empty
+      end
+
+      it "does not call the block" do
+        expect { |block| service.claim_for_write!(&block) }.not_to yield_control
+      end
+    end
+
+    context "with a block" do
+      it "calls it once when the writer changes" do
+        expect { |block| service.claim_for_write!(&block) }.to yield_control.once
+      end
+
+      it "leaves the message to the caller" do
+        service.claim_for_write! { nil }
         expect(sent).to be_empty
       end
     end
@@ -324,6 +339,69 @@ RSpec.describe GameWriterService do
         service.release!
         expect(game).to have_received(:with_lock)
       end
+    end
+  end
+
+  # The judges' pages take the last message for the writer, so none may name a writer who is not stored any more.
+  describe "a change another request makes between the commit and the message" do
+    let(:other_service) { described_class.new(Game.find(game.id), GameWriter::Sender.api(other_token)) }
+    let(:stored_message) { { scope: "writer", writer: GameWriterSerializer.new(writer).for_judges } }
+    let(:meanwhile) { -> { other_service.claim!(take_over: true) } }
+    let(:before_message) { [ meanwhile ] }
+
+    before do
+      allow(ActiveRecord).to receive(:after_all_transactions_commit).and_wrap_original do |original, &message|
+        original.call do
+          change = before_message.shift
+          change.call if change
+          message.call
+        end
+      end
+    end
+
+    context "when another writer takes over the game just claimed" do
+      it "names the stored writer in the last message" do
+        service.claim!(take_over: false)
+        expect([ sent.last, sent.last[:writer][:device] ]).to eq([ stored_message, other_token.name ])
+      end
+    end
+
+    context "when another writer takes over the game a write just claimed" do
+      it "names the stored writer in the last message" do
+        game.with_lock { service.claim_for_write! }
+        expect([ sent.last, sent.last[:writer][:device] ]).to eq([ stored_message, other_token.name ])
+      end
+    end
+
+    context "when another writer claims the game just released" do
+      before { create(:game_writer, :api, game:, user:, api_token: token, claimed_at: 1.hour.ago) }
+
+      it "names the stored writer in the last message" do
+        service.release!
+        expect([ sent.last, sent.last[:writer][:device] ]).to eq([ stored_message, other_token.name ])
+      end
+    end
+
+    context "when the writer's record is deleted" do
+      let(:meanwhile) { -> { GameWriter.where(game:).delete_all } }
+
+      it "says that nobody leads" do
+        service.claim!(take_over: false)
+        expect(sent).to eq([ { scope: "writer", writer: nil } ])
+      end
+    end
+  end
+
+  describe "the lock the message is sent under" do
+    let(:seen) { [] }
+    let!(:depth) { Game.connection.open_transactions }
+
+    before { allow(LiveProtocolChannel).to receive(:broadcast_to) { seen << Game.connection.open_transactions } }
+
+    it "is held for a claim and a release" do
+      service.claim!(take_over: false)
+      service.release!
+      expect(seen).to eq([ depth + 1 ] * 2)
     end
   end
 end

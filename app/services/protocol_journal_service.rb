@@ -138,7 +138,7 @@ class ProtocolJournalService
     raise RulesVersionMismatch, @rules_version unless @rules_version == GameProtocolEvent::RULES_VERSION
     raise GameFinished unless @game.in_progress?
 
-    GameWriterService.new(@game, @sender).claim_for_write!
+    GameWriterService.new(@game, @sender).claim_for_write! { @overlay.writer_changed }
   end
 
   # The outcomes note the seats they change; the lists the overlay shows are compared before and after the write.
