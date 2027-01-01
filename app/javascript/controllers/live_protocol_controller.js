@@ -44,10 +44,11 @@ export default class extends Controller {
     this.queue = new SendQueue({
       post: (events) => this.request(this.eventsUrlValue, "POST", { events }),
       remove: (actionId) => this.request(`${this.eventsUrlValue}/${encodeURIComponent(actionId)}`, "DELETE"),
-      claim: () => this.request(this.writerUrlValue, "POST", { take_over: false }),
+      claim: () => this.claim(),
       storage: window.localStorage,
       storageKey: `live_protocol_queue_${this.gameIdValue}`,
-      onStatus: (status, refusal) => this.connectionChanged(status, refusal)
+      onStatus: (status, refusal) => this.connectionChanged(status, refusal),
+      onClaimDropped: () => { this.claimFirst = true }
     })
     this.follow(JSON.parse(this.writerValue || "null"), this.finishedValue)
     this.showJournal(this.playersValue, this.eventsValue)
@@ -157,6 +158,12 @@ export default class extends Controller {
     if (!this.claimFirst) return
     this.claimFirst = false
     this.queue.enqueueClaim()
+  }
+
+  // A claim dropped from the queue on its way may still get through: the next write needs no other then.
+  async claim() {
+    await this.request(this.writerUrlValue, "POST", { take_over: false })
+    this.claimFirst = false
   }
 
   // A network failure or a server error is worth repeating. Anything else the server refused

@@ -116,4 +116,32 @@ RSpec.describe "Live protocol send queue" do
       expect(journal_kinds.call).to eq(%w[deal roles nominate])
     end
   end
+
+  context "when the only action behind a claim is undone and the game is finished elsewhere" do
+    let(:reopen) do
+      lambda do
+        visit live_judge_protocol_path(game)
+        expect_controller_connected("#live-protocol[data-live-protocol-connected]")
+      end
+    end
+    let(:stored_queue) { -> { JSON.parse(page.evaluate_script("localStorage.getItem('live_protocol_queue_#{game.id}')")) } }
+
+    before do
+      game.game_writer.update!(web_id: "another-browser", released_at: Time.current)
+      reopen.call
+      cut_connection.call
+      press_keys("n", "5")
+      expect(page).to have_css(".lp-status--bad")
+      press_keys([ :control, "z" ])
+      expect(page).to have_no_css(".lp-chip")
+      game.update!(result: "draw")
+    end
+
+    it "has nothing to send and shows no refusal after a reload" do
+      expect(stored_queue.call).to eq([])
+
+      reopen.call
+      expect(page).to have_css(".lp-status", exact_text: saved_text, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+    end
+  end
 end

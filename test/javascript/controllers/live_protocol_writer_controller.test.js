@@ -1317,6 +1317,125 @@ describe("LiveProtocolController and the writer of the game", () => {
     })
   })
 
+  describe("on a game another writer released, with the only action behind the claim gone", () => {
+    const released = { ...mafhost, released_at: "2026-12-02T16:00:00.000Z" }
+    const settle = async () => {
+      await flushPromises()
+      await tick()
+    }
+    const undo = () => press("KeyZ", { ctrlKey: true })
+    const finish = () => press("KeyD", { shiftKey: true })
+    const writes = () => calls.filter((call) => call.url !== "/journal").map((call) => call.url)
+    const saving = () => json(200, {})
+
+    afterEach(() => { window.location.hash = "" })
+
+    describe("undone after the claim was refused", () => {
+      beforeEach(async () => {
+        await mount({ writer: released })
+        respond = () => json(422)
+        suspect(2)
+        await settle()
+        undo()
+        await settle()
+      })
+
+      it("leaves nothing to send", () => {
+        expect([queued(), writes(), controller.connection]).toEqual([[], ["/writer"], "saved"])
+      })
+
+      it("claims the game again before the next write", async () => {
+        respond = saving
+        suspect(3)
+        await settle()
+
+        expect(writes()).toEqual(["/writer", "/writer", "/events"])
+      })
+    })
+
+    it("does not claim again when the claim on its way went through", async () => {
+      const claiming = deferred()
+      await mount({ writer: released })
+      respond = () => claiming.promise
+      suspect(2)
+      undo()
+      claiming.resolve(new Response("{}", { status: 200 }))
+      await settle()
+      respond = saving
+      suspect(3)
+      await settle()
+
+      expect(writes()).toEqual(["/writer", "/events"])
+    })
+
+    it("stays on the page when the action was a finish", async () => {
+      const claiming = deferred()
+      window.location.hash = ""
+      await mount({ writer: released })
+      controller.element.dataset.liveProtocolAfterFinishUrlValue = "#form"
+      respond = () => claiming.promise
+      finish()
+      undo()
+      claiming.resolve(new Response("{}", { status: 200 }))
+      await settle()
+
+      expect([queued(), controller.connection, window.location.hash]).toEqual([[], "saved", ""])
+    })
+
+    it("claims before the next write when the claim came from an earlier visit", async () => {
+      window.localStorage.setItem(queueKey, JSON.stringify([{ type: "claim" }, ...JSON.parse(oldQueue())]))
+      respond = () => json(422)
+      await mount({ writer: released })
+      await settle()
+      undo()
+      await settle()
+      respond = saving
+      suspect(3)
+      await settle()
+
+      expect([writes(), queued()]).toEqual([["/writer", "/writer", "/events"], []])
+    })
+
+    describe("a finish the finished game refused", () => {
+      beforeEach(async () => {
+        window.location.hash = ""
+        await mount({ writer: released })
+        controller.element.dataset.liveProtocolAfterFinishUrlValue = "#form"
+        respond = (url) => (url === "/journal" ? new Promise(() => {}) : json(409))
+        finish()
+        await settle()
+      })
+
+      it("leaves nothing to send and stays on the page", () => {
+        expect([queued(), writes(), controller.connection, window.location.hash]).toEqual([[], ["/writer"], "rejected", ""])
+      })
+
+      it("claims the game again before the next write, once the result is reset", async () => {
+        respond = (url) => json(200, url === "/journal" ? { players, events, writer: released, finished: false } : {})
+        cable.callbacks.received({ scope: "journal", finished: false })
+        await settle()
+        suspect(3)
+        await settle()
+
+        expect(writes()).toEqual(["/writer", "/writer", "/events"])
+      })
+    })
+  })
+
+  describe("on a finished game, with a claim left alone by an earlier visit", () => {
+    beforeEach(async () => {
+      window.localStorage.setItem(queueKey, JSON.stringify([{ type: "claim" }]))
+      respond = () => json(409)
+      await mount({ list: partway, finished: true })
+      await flushPromises()
+      await tick()
+    })
+
+    it("sends nothing and shows no refusal", () => {
+      expect([calls, document.querySelector(".lp-status").textContent]).toEqual([[], "connection.saved"])
+    })
+  })
+
   describe("on a game another writer released, undoing first", () => {
     beforeEach(async () => {
       await mount({ writer: { ...mafhost, released_at: "2026-12-02T16:00:00.000Z" } })

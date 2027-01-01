@@ -16,9 +16,10 @@ export class PermanentError extends Error {
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
 
 export class SendQueue {
-  constructor({ post, remove, claim, storage, storageKey, onStatus, sleep = wait }) {
-    Object.assign(this, { post, remove, claim, storage, storageKey, onStatus, sleep })
+  constructor({ post, remove, claim, storage, storageKey, onStatus, onClaimDropped, sleep = wait }) {
+    Object.assign(this, { post, remove, claim, storage, storageKey, onStatus, onClaimDropped, sleep })
     this.items = this.load()
+    this.dropLoneClaim()
     this.current = null
     this.draining = null
     this.failures = 0
@@ -54,6 +55,7 @@ export class SendQueue {
     this.items = this.items
       .map((item) => (item.type === "post" ? { ...item, events: item.events.filter((event) => event.kind !== "game_finished") } : item))
       .filter((item) => item.type !== "post" || item.events.length > 0)
+    this.dropLoneClaim()
     this.persist()
   }
 
@@ -71,7 +73,16 @@ export class SendQueue {
     this.items = this.items
       .map((item) => (inQueue(item) ? { ...item, events: item.events.filter((event) => event.action_id !== actionId) } : item))
       .filter((item) => item.type !== "post" || item.events.length > 0)
+    this.dropLoneClaim()
     return true
+  }
+
+  // A claim is only for the writes after it: left alone it could be refused on every reload. One on its way goes too,
+  // and is not repeated. The page is told, since its next write needs a claim again.
+  dropLoneClaim() {
+    if (this.items.at(-1)?.type !== "claim") return
+    this.items.pop()
+    this.onClaimDropped()
   }
 
   async drain() {
