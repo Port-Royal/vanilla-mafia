@@ -10,4 +10,11 @@ class TableOverlaysController < ApplicationController
     game = Game.current_at_table(@table)
     load_game_overlay(game) if game
   end
+
+  private
+
+  # The table's current game is the one of the site's day, as TableOverlayChannel announces it, whoever opens the page.
+  def resolve_time_zone
+    SetPreferences::DEFAULT_TIME_ZONE
+  end
 end

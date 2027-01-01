@@ -54,11 +54,7 @@ RSpec.describe GameOverlayState do
       "a role" => -> { seated.update!(role_code: "don") },
       "a status" => -> { seated.update!(status: "voted_out") },
       "a best move" => -> { seated.update!(best_move_seats: [ 3 ]) },
-      "the phase" => -> { create(:game_protocol_event, game:, kind: "note", phase: "day", day_number: 1) },
-      "the host's phase" => -> { host_state.update!(phase: "pause") },
-      "the speaker" => -> { host_state.update!(speaker_seat: 2) },
-      "the host's timer" => -> { host_state.update!(timer: { "mode" => "speech", "remaining_ms" => 1, "total_ms" => 2, "running" => true }) },
-      "when the host's state came" => -> { host_state.update!(received_at: 1.minute.from_now) }
+      "the phase" => -> { create(:game_protocol_event, game:, kind: "note", phase: "day", day_number: 1) }
     }.each do |what, change|
       it "follows #{what}" do
         expect { instance_exec(&change) }.to change(&version)
@@ -98,7 +94,6 @@ RSpec.describe GameOverlayState do
         "the game's name" => -> { game.update!(name: "Финал") },
         "the competition's other fields" => -> { competition.update!(updated_at: 1.minute.from_now) },
         "a player's other fields" => -> { player.update!(position: 99) },
-        "the host's own clock" => -> { host_state.update!(sent_at: 1.minute.from_now) },
         "the judge's notes on a player" => -> { seated.update!(notes: "Заметка") },
         "a player without a seat" => -> { unseated.update!(role_code: "don", status: "voted_out") }
       }.each do |what, change|
@@ -106,6 +101,11 @@ RSpec.describe GameOverlayState do
           expect { instance_exec(&change) }.not_to change(&version)
         end
       end
+    end
+
+    # MafHost repeats its state every 30 s: a page must not reload for that.
+    it "ignores the host state, which the page gets beside the version" do
+      expect { host_state.update!(phase: "pause", speaker_seat: nil, received_at: 1.minute.from_now) }.not_to change(&version)
     end
 
     # Anyone may ask for the version while the game runs, and could try out every role against a digest holding them.
@@ -127,6 +127,28 @@ RSpec.describe GameOverlayState do
       it "still follows a status" do
         expect { seated.update!(status: "voted_out") }.to change(&version)
       end
+    end
+  end
+
+  describe "#host_state" do
+    subject(:payload) { described_class.new(Game.find(shown_game.id)).host_state }
+
+    before { freeze_time }
+
+    context "with a state the host reported" do
+      let(:shown_game) { game }
+
+      before { host_state.update!(received_at: 5.seconds.ago) }
+
+      it "is what viewers get, with its age" do
+        expect(payload).to eq(phase: "day", timer: nil, speaker_seat: 1, age_ms: 5000)
+      end
+    end
+
+    context "without one" do
+      let(:shown_game) { create(:game) }
+
+      it { is_expected.to eq({}) }
     end
   end
 end

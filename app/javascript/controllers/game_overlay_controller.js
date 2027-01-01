@@ -44,11 +44,11 @@ export default class extends Controller {
     if (document.fonts) document.fonts.ready.then(() => this.fitNames())
     this.startSceneSwitching()
     this.connectedOnce = false
+    this.hostStateHeard = false
     this.subscription = createConsumer().subscriptions.create(
       { channel: "GameProtocolChannel", game_id: this.gameIdValue },
       {
         connected: () => this.connected(),
-        rejected: () => this.rejected(),
         received: (data) => this.handleUpdate(data)
       }
     )
@@ -65,9 +65,11 @@ export default class extends Controller {
     this.connectedOnce = true
   }
 
-  // Viewers may not subscribe to a finished game: a page that shows the game going on has missed its finish.
-  rejected() {
-    if (this.phase !== "finished") this.catchUpWith(null)
+  // The answer to report_version. A page that is behind gets the host state with the reload. One that is not takes it
+  // from the answer, unless it has heard one live: the answer may be older.
+  receiveVersion({ version, host_state: hostState }) {
+    if (version === this.versionValue && hostState && !this.hostStateHeard) this.receiveHostState(hostState, hostState.age_ms || 0)
+    this.catchUpWith(version)
   }
 
   catchUpWith(version) {
@@ -106,9 +108,13 @@ export default class extends Controller {
       this.phase = data.phase
       this.renderHostState()
     } else if (data.scope === "host_state") {
+      this.hostStateHeard = true
       this.receiveHostState(data, 0)
     } else if (data.scope === "version") {
-      this.catchUpWith(data.version)
+      this.receiveVersion(data)
+    } else if (data.scope === "finished" && this.phase !== "finished") {
+      // The subscription was refused, and the page still shows the game going on.
+      this.catchUpWith(null)
     }
   }
 

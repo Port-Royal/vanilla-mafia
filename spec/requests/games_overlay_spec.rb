@@ -494,15 +494,35 @@ RSpec.describe "Games#overlay" do
     end
   end
 
+  # The page is drawn in the viewer's language and time zone, the channel answers in the site's.
   describe "the version the page was drawn with" do
-    before do
-      create(:game_host_state, game:)
-      get overlay_game_path(game)
+    let_it_be(:host_state) { create(:game_host_state, game:) }
+
+    let(:drawn_version) { response.parsed_body.at_css("#game-overlay")["data-game-overlay-version-value"] }
+    let(:reported_version) { I18n.with_locale(:ru) { Time.use_zone("UTC") { GameOverlayState.new(Game.find(game.id)).version } } }
+
+    context "with a viewer without preferences" do
+      before { get overlay_game_path(game) }
+
+      it "is the one the channel reports while nothing changes" do
+        expect(drawn_version).to eq(reported_version)
+      end
     end
 
-    it "is the one the channel reports while nothing changes" do
-      expect(response.parsed_body.at_css("#game-overlay")["data-game-overlay-version-value"])
-        .to eq(GameOverlayState.new(Game.find(game.id)).version)
+    context "with a viewer of another language and time zone" do
+      before do
+        cookies[:tz] = "Pacific/Kiritimati"
+        cookies[:locale] = "en"
+        get overlay_game_path(game)
+      end
+
+      it "draws the page in the viewer's language" do
+        expect(response.parsed_body.at_css("html")["lang"]).to eq("en")
+      end
+
+      it "is still the one the channel reports" do
+        expect(drawn_version).to eq(reported_version)
+      end
     end
   end
 

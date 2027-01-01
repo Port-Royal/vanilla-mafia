@@ -11,13 +11,15 @@ class GameOverlayState
     @shots = game.public_shots
     @fouls = game.public_fouls
     @phase = game.overlay_phase
-    @host_state = game.game_host_state
+    @host_state = game.game_host_state ? game.game_host_state.overlay_payload(Time.current) : {}
   end
 
   # Changes whenever anything the overlay shows does. Viewers get it, so it holds only what the page itself gives away:
-  # a digest with a hidden role in it could be tried against every guess. Something new on the overlay belongs here too.
+  # a digest with a hidden role in it could be tried against every guess. Something new on the overlay belongs here too,
+  # as a value that is the same in every language and time zone: the page is drawn in the viewer's, the channel has none.
+  # The host state stays out: it is sent again every 30 s, so the page takes it in place instead of reloading.
   def version
-    Digest::SHA256.hexdigest([ game_fields, seats, nominees, checks, shots, fouls, phase, host_fields ].to_json)
+    Digest::SHA256.hexdigest([ game_fields, seats, nominees, checks, shots, fouls, phase ].to_json)
   end
 
   private
@@ -33,10 +35,5 @@ class GameOverlayState
       [ seat, player.name, (player.photo.blob.id if player.photo.attached?), participation.status, participation.best_move_seats,
         (participation.role_code if @game.roles_public?) ]
     end
-  end
-
-  # The time it came in, not its age: the age differs on every read.
-  def host_fields
-    [ host_state.public_payload, host_state.received_at ] if host_state
   end
 end

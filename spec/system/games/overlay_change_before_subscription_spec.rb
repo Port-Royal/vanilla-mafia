@@ -40,6 +40,30 @@ RSpec.describe "Overlay change before the first subscription" do
     end
   end
 
+  context "with the overlay of a game when the host's state arrives" do
+    let(:path) { overlay_game_path(game) }
+    let(:change) { -> { create(:game_host_state, game:, phase: "pause") } }
+
+    it "shows it" do
+      expect(page).to have_css("#overlay-host-state", text: /техническая пауза/i, wait: StimulusHelpers::CONNECT_WAIT)
+    end
+
+    context "with the host state hidden" do
+      let_it_be(:game) { create(:game, hide_host_state: true) }
+
+      # The answer has come once the controller holds the state; only then does the hidden plate mean anything.
+      let(:host_phase) do
+        'window.Stimulus.getControllerForElementAndIdentifier(document.getElementById("game-overlay"), "game-overlay").hostPhase'
+      end
+
+      before { Timeout.timeout(StimulusHelpers::CONNECT_WAIT) { sleep 0.05 until page.evaluate_script(host_phase) == "pause" } }
+
+      it "keeps it hidden" do
+        expect(page).to have_no_css("#overlay-host-state")
+      end
+    end
+  end
+
   context "with the overlay of a table when its next game starts" do
     let(:path) { table_overlay_path(number: 3) }
     let(:change) { -> { create(:game, table_number: 3, played_on: Date.current, judge: "Третий") } }

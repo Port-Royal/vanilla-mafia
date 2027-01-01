@@ -5,14 +5,18 @@ class GameProtocolChannel < ApplicationCable::Channel
     if game && authorized?(game)
       stream_for game
     else
+      # Viewers may not follow a finished game, but a page that still shows it going on needs to know. A deleted game gets
+      # no word: its page has nothing to reload to.
+      transmit({ scope: "finished" }) if game
       reject
     end
   end
 
   # An open overlay asks once it is subscribed: a change saved after the page was drawn and before that never reached it.
-  # Only the version of what the public page shows goes out, see GameOverlayState.
+  # Only what the public page gives away goes out: the version, see GameOverlayState, and the host state.
   def report_version
-    transmit({ scope: "version", version: GameOverlayState.new(Game.find(params[:game_id])).version })
+    state = GameOverlayState.new(Game.find(params[:game_id]))
+    transmit({ scope: "version", version: state.version, host_state: state.host_state })
   end
 
   private
