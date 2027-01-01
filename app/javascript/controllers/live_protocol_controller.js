@@ -49,6 +49,7 @@ export default class extends Controller {
     this.elsewhere = false
     this.behind = false
     this.readAt = 0
+    this.events = []
     this.heard = false
     this.confirming = false
     this.taking = false
@@ -64,7 +65,7 @@ export default class extends Controller {
       onStatus: (status, refusal) => this.connectionChanged(status, refusal),
       onClaimDropped: () => { this.claimFirst = true },
       onTaken: () => this.yieldToTab(),
-      shown: () => ({ players: this.players, events: this.events }),
+      shown: () => this.shownToTabs,
       sleep: (delay) => this.waitToRepeat(delay),
       ready: () => this.readBeforeSending()
     })
@@ -144,6 +145,12 @@ export default class extends Controller {
     this.players = restorePlayers(players, removed)
     this.events = events
     this.queue.persist()
+  }
+
+  // What another tab goes on from with no connection: nothing once the game is finished and all of it is saved.
+  get shownToTabs() {
+    const finished = this.finished || this.events.some((event) => event.kind === "game_finished")
+    return finished && this.queue.items.length === 0 ? null : { players: this.players, events: this.events }
   }
 
   // A (re)subscription hears nothing of what changed before it, so the page reads the journal again.

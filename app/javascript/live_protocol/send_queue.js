@@ -4,9 +4,13 @@
 // game, when the page needs one before writing, goes through the queue too, ahead of the writes.
 // All tabs of a browser share the storage, so one tab has the queue at a time: the last to open the game or to take the
 // queue. It marks the storage with its own id. Another tab neither sends nor stores anything from then on. Beside the
-// queue lies what its tab shows (`shown`), for the tab that takes the queue with no connection.
+// queue lies what its tab shows (`shown`), for the tab that takes the queue with no connection. That
+// copy is large, tens of KB for a game, so it goes once the game is saved, and copies left by other games go in time.
 
 const RETRY_DELAYS = [1000, 2000, 5000]
+const COPY = /^live_protocol_queue_.+_shown$/
+// Longer than any game. A tab that still records stores its copy again with the next action.
+const COPY_KEPT = 12 * 60 * 60 * 1000
 
 export class PermanentError extends Error {
   constructor(status, body = null) {
@@ -26,6 +30,7 @@ export class SendQueue {
     this.tabKey = `${storageKey}_tab`
     this.shownKey = `${storageKey}_shown`
     this.tab = crypto.randomUUID()
+    this.removeOldCopies()
     this.claimStorage()
     this.current = null
     this.draining = null
@@ -48,12 +53,8 @@ export class SendQueue {
 
   // The old mark goes first: a full storage refuses a new one, and this tab must not be left without the queue.
   claimStorage() {
-    try {
-      this.storage.removeItem(this.tabKey)
-      this.storage.setItem(this.tabKey, this.tab)
-    } catch {
-      // Storage can be full or blocked.
-    }
+    this.attempt(() => this.storage.removeItem(this.tabKey))
+    this.write(this.tabKey, this.tab)
     this.items = this.load()
     // Whether the page has added to what it loaded.
     this.added = false
@@ -223,11 +224,44 @@ export class SendQueue {
 
   persist() {
     if (!this.owned) return
+    this.write(this.storageKey, JSON.stringify(this.items))
+    this.copyShown()
+  }
+
+  // The old copy goes first: one that the new one does not replace, in a full storage, would be outdated.
+  copyShown() {
+    const shown = this.shown()
+    this.attempt(() => this.storage.removeItem(this.shownKey))
+    if (shown) this.attempt(() => this.storage.setItem(this.shownKey, JSON.stringify({ at: Date.now(), shown })))
+  }
+
+  // The unsent actions matter more than any copy.
+  write(key, value) {
+    if (this.attempt(() => this.storage.setItem(key, value))) return
+    this.removeCopies(() => true)
+    this.attempt(() => this.storage.setItem(key, value))
+  }
+
+  // Of games nobody records any more: nothing of theirs is unsent.
+  removeOldCopies() {
+    const kept = Date.now() - COPY_KEPT
+    this.removeCopies((key) => !(this.read(key)?.at > kept) && !this.read(key.replace(/_shown$/, ""))?.length)
+  }
+
+  removeCopies(chosen) {
+    this.attempt(() => {
+      const keys = Array.from({ length: this.storage.length }, (_, index) => this.storage.key(index))
+      keys.filter((key) => COPY.test(key) && chosen(key)).forEach((key) => this.storage.removeItem(key))
+    })
+  }
+
+  // Storage can be full or blocked. The queue still works until the page closes.
+  attempt(change) {
     try {
-      this.storage.setItem(this.storageKey, JSON.stringify(this.items))
-      this.storage.setItem(this.shownKey, JSON.stringify({ at: Date.now(), shown: this.shown() }))
+      change()
+      return true
     } catch {
-      // Storage can be full or blocked. The queue still works until the page closes.
+      return false
     }
   }
 }

@@ -26,6 +26,7 @@ texts.writer = {
   read_only_api: "mafhost leads", read_only_hint: "view only", take_over_finished: "finished", take_over: "take over", take_back: "take back",
   confirm_title: "sure?", confirm_text: "%{writer} stops", cancel: "cancel", taking_over: "taking", name_api: "%{device}", name_web: "%{user}",
   lost: "lost to %{writer}", dropped_one: "%{count} dropped", dropped_other: "%{count} dropped",
+  discard: "delete", discard_title: "delete?", discard_text_one: "%{count} goes", discard_text_other: "%{count} go", discard_confirm: "yes",
   take_over_offline: "offline", take_over_failed: "failed", take_over_unread: "unread",
   here: { lost: "changed in another tab", moved: "moved to another tab", take_back: "continue here" }
 }
@@ -117,6 +118,7 @@ describe("LiveProtocolController in two tabs of one browser", () => {
     window.localStorage.clear()
     application.controllers.forEach((controller) => controller.queue.discard())
     teardown(application)
+    window.location.hash = ""
     vi.restoreAllMocks()
     vi.useRealTimers()
     vi.unstubAllGlobals()
@@ -591,6 +593,50 @@ describe("LiveProtocolController in two tabs of one browser", () => {
     await settle()
 
     expect([shown(second), records(second), title(second)]).toEqual([[3, 4], true, undefined])
+  })
+
+  describe("the copy of the screen for other tabs", () => {
+    const copied = () => window.localStorage.getItem(`${QUEUE}_shown`) !== null
+
+    it("stays while the game goes on, with nothing unsent too", async () => {
+      speak(first, 3)
+      await settle()
+
+      expect([stored(), copied()]).toEqual([[], true])
+    })
+
+    it("goes once the finish is saved", async () => {
+      server.online = false
+      first.perform({ type: "finish_game", result: "draw" })
+      const unsent = copied()
+      server.online = true
+      await settle(9000)
+
+      expect([unsent, copied()]).toEqual([true, false])
+    })
+
+    it("goes once the game is finished elsewhere and comes back with its reset", async () => {
+      server.finished = true
+      first.channel.received({ scope: "journal", finished: true })
+      await settle()
+      const finished = copied()
+      server.finished = false
+      first.channel.received({ scope: "journal" })
+      await settle()
+
+      expect([finished, copied()]).toEqual([false, true])
+    })
+
+    it("stays with actions the finished game refused until the judge deletes them", async () => {
+      server.finished = true
+      speak(first, 3)
+      await settle()
+      const refused = copied()
+      press(first, "[data-writer='ask_discard']")
+      press(first, "[data-writer='discard']")
+
+      expect([refused, copied()]).toEqual([true, false])
+    })
   })
 
   describe("when the finish of the first tab is on its way as the second opens", () => {

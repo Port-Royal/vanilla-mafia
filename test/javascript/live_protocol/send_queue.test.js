@@ -5,7 +5,7 @@ const event = (client_id, action_id = client_id) => ({ client_id, action_id })
 
 function memoryStorage(initial = {}) {
   const data = { ...initial }
-  return { getItem: (key) => data[key] ?? null, setItem: (key, value) => { data[key] = value }, removeItem: (key) => { delete data[key] }, data }
+  return { getItem: (key) => data[key] ?? null, setItem: (key, value) => { data[key] = value }, removeItem: (key) => { delete data[key] }, key: (index) => Object.keys(data)[index] ?? null, get length() { return Object.keys(data).length }, data }
 }
 
 function deferred() {
@@ -17,6 +17,7 @@ function deferred() {
 
 describe("SendQueue", () => {
   let taken
+  let shown
   let posted
   let removed
   let statuses
@@ -37,12 +38,13 @@ describe("SendQueue", () => {
     onStatus: (status) => statuses.push(status),
     onClaimDropped: () => { claimsDropped += 1 },
     onTaken: () => { taken += 1 },
-    shown: () => "the screen",
+    shown: () => shown,
     sleep: (ms) => { delays.push(ms); return Promise.resolve() }
   })
 
   beforeEach(() => {
     taken = 0
+    shown = "the screen"
     posted = []
     removed = []
     statuses = []
@@ -367,6 +369,72 @@ describe("SendQueue", () => {
       second.take()
 
       expect(second.items).toBe(items)
+    })
+  })
+
+  describe("the copies of what the tabs show", () => {
+    const HOUR = 3600000
+    const now = 1000 * HOUR
+    const copy = (hours) => JSON.stringify({ at: now - hours * HOUR, shown: "a screen" })
+    const unsent = JSON.stringify([{ type: "post", events: [event("a")] }])
+    // Refuses what would make the storage longer than its limit, as a browser does.
+    const limit = (size) => {
+      const { setItem } = storage
+      storage.setItem = (key, value) => {
+        const rest = Object.entries(storage.data).filter(([name]) => name !== key).flat().join("")
+        if (rest.length + key.length + value.length > size) throw new Error("quota")
+        setItem(key, value)
+      }
+    }
+
+    beforeEach(() => {
+      vi.spyOn(Date, "now").mockReturnValue(now)
+      post = vi.fn(() => new Promise(() => {}))
+    })
+
+    afterEach(() => { vi.restoreAllMocks() })
+
+    it("removes its own once nobody needs it", () => {
+      const queue = build()
+      queue.discard()
+      const before = "queue_shown" in storage.data
+      shown = null
+      queue.discard()
+
+      expect([before, "queue_shown" in storage.data]).toEqual([true, false])
+    })
+
+    it("removes the old ones of other games when a page opens, and nothing else", () => {
+      storage = memoryStorage({
+        live_protocol_queue_12_shown: copy(12), live_protocol_queue_12: "[]", live_protocol_queue_12_tab: "x", live_protocol_queue_2_shown: "{broken",
+        live_protocol_queue_3_shown: copy(11), live_protocol_queue_3: "[]", live_protocol_queue_4_shown: copy(99), live_protocol_queue_4: unsent, my_live_protocol_queue_5_shown: copy(99), live_protocol_queue_5_shown_too: copy(99)
+      })
+      build()
+
+      expect(Object.keys(storage.data).sort()).toEqual([
+        "live_protocol_queue_12", "live_protocol_queue_12_tab", "live_protocol_queue_3", "live_protocol_queue_3_shown",
+        "live_protocol_queue_4", "live_protocol_queue_4_shown", "live_protocol_queue_5_shown_too", "my_live_protocol_queue_5_shown", "queue_tab"
+      ])
+    })
+
+    it("gives their place to the queue in a full storage", () => {
+      const queue = build()
+      storage.data.live_protocol_queue_3_shown = copy(1)
+      storage.data.other = "kept"
+      limit(JSON.stringify(storage.data).length)
+      queue.enqueue([event("a")])
+
+      expect([JSON.parse(storage.data.queue), "live_protocol_queue_3_shown" in storage.data, storage.data.other]).toEqual([[{ type: "post", events: [event("a")] }], false, "kept"])
+    })
+
+    it("keeps no outdated copy when the new one does not fit", () => {
+      const queue = build()
+      queue.enqueue([event("a")])
+      limit(JSON.stringify(storage.data).length)
+      shown = "a longer screen".repeat(50)
+      queue.discard()
+
+      expect([storage.data.queue, queue.shownSince(0)]).toEqual(["[]", null])
     })
   })
 
