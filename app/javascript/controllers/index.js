@@ -1,4 +1,9 @@
 // Import and register all your controllers from the importmap via controllers/**/*_controller
 import { application } from "controllers/application"
+import { reloadForTimeZone } from "controllers/time_zone_controller"
 import { eagerLoadControllersFrom } from "@hotwired/stimulus-loading"
-eagerLoadControllersFrom("controllers", application)
+
+// A page about to reload for the time zone connects no controller: a change it accepted would be lost in the reload,
+// or saved after the new page was rendered without it.
+const reloading = document.body.matches("[data-controller~='time-zone']") && reloadForTimeZone()
+if (!reloading) eagerLoadControllersFrom("controllers", application)
