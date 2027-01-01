@@ -41,13 +41,14 @@ RSpec.describe "API v1: game events" do
       expect(response.headers["Cache-Control"]).to eq("private, no-store")
     end
 
-    it "carries an ETag built from the rules version, the result and the client ids in order" do
-      key = ActiveSupport::Cache.expand_cache_key([ GameProtocolEvent::RULES_VERSION, "in_progress", %w[9b4e8c1e 2e8d 1d7c].to_json ])
+    it "carries an ETag built from the rules version, the result, the number of finishes and the client ids in order" do
+      key = ActiveSupport::Cache.expand_cache_key([ GameProtocolEvent::RULES_VERSION, "in_progress", 0, %w[9b4e8c1e 2e8d 1d7c].to_json ])
       expect(response.headers["ETag"]).to eq(%(W/"#{ActiveSupport::Digest.hexdigest(key)}"))
     end
 
-    it "returns the rules version, the result and the game's journal by position" do
-      expect(json.except("events")).to eq("rules_version" => GameProtocolEvent::RULES_VERSION, "result" => "in_progress")
+    it "returns the rules version, the result and the number of finishes beside the journal" do
+      expect(json.except("events"))
+        .to eq("rules_version" => GameProtocolEvent::RULES_VERSION, "result" => "in_progress", "finishes_count" => 0)
     end
 
     it "orders the game's events by position" do
@@ -73,6 +74,14 @@ RSpec.describe "API v1: game events" do
     it "describes an event with an actor and no metadata" do
       expect(json["events"].last).to include("position" => 3, "actor_seat" => 4, "target_seats" => [], "metadata" => {},
                                              "created_at" => "2026-12-02T18:10:00.000Z")
+    end
+  end
+
+  context "with a number of finishes, which only a write takes" do
+    before { get events_api_v1_game_path(slug, finishes_count: "one"), headers: }
+
+    it "ignores it" do
+      expect(response).to have_http_status(:ok)
     end
   end
 
@@ -117,7 +126,7 @@ RSpec.describe "API v1: game events" do
     before { request!(headers) }
 
     it "returns an empty journal" do
-      expect(json).to eq("rules_version" => GameProtocolEvent::RULES_VERSION, "result" => "draw", "events" => [])
+      expect(json).to eq("rules_version" => GameProtocolEvent::RULES_VERSION, "result" => "draw", "finishes_count" => 0, "events" => [])
     end
   end
 
@@ -211,6 +220,17 @@ RSpec.describe "API v1: game events" do
 
       it "answers 200 with a new ETag" do
         expect([ response.status, response.headers["ETag"] == etag ]).to eq([ 200, false ])
+      end
+    end
+
+    context "when the game was finished and its result reset" do
+      before do
+        %w[mafia_victory in_progress].each { |result| game.update!(result:) }
+        request!(headers.merge("If-None-Match" => etag))
+      end
+
+      it "answers 200 with the new number of finishes" do
+        expect([ response.status, json.slice("result", "finishes_count") ]).to eq([ 200, { "result" => "in_progress", "finishes_count" => 1 } ])
       end
     end
 
