@@ -76,9 +76,9 @@ class ProtocolJournalService
     return if fresh.empty?
 
     check_writable!
+    @overlay.journal_changed
     destroy_old_finish
     fresh.each { |attrs, index| save_event(attrs, index) }
-    announce_journal_change
   end
 
   def new_events(events)
@@ -110,12 +110,12 @@ class ProtocolJournalService
     return if action.empty?
 
     check_writable!
+    @overlay.journal_changed
     destroy_old_finish
     events = action.to_a
     raise ActionNotRemovable.new("depended_on", "action cannot be deleted") unless events.empty? || GameProtocolEvent.removable_group?(events)
 
     events.reverse_each { |event| destroy_event(event) }
-    announce_journal_change
   end
 
   # Only a game in progress is written, so a finish in its journal is from before the result was reset. Nobody reads it
@@ -137,10 +137,6 @@ class ProtocolJournalService
     raise GameFinished unless @game.in_progress?
 
     GameWriterService.new(@game, @sender).claim_for_write!
-  end
-
-  def announce_journal_change
-    ActiveRecord.after_all_transactions_commit { LiveProtocolChannel.journal_changed(@game) }
   end
 
   # The outcomes note the seats they change; the lists the overlay shows are compared before and after the write.
