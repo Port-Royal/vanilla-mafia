@@ -1394,6 +1394,12 @@ describe("GameOverlayController host state", () => {
       expect(clock()).toBe("0:30")
     })
 
+    it("counts from when the server received the state when the message says how long ago", () => {
+      receive({ scope: "host_state", ...speech, age_ms: 2500 })
+
+      expect(clock()).toBe("0:40")
+    })
+
     it("keeps one ticker for many states", () => {
       receive({ scope: "host_state", ...speech })
 

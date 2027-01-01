@@ -57,7 +57,7 @@ class GameHostState < ApplicationRecord
     public_payload.merge(sent_at:, received_at:)
   end
 
-  # The overlay page counts the timer down from when the server received the state, on its own clock.
+  # The overlay counts the timer down from when the server received the state, on its own clock.
   def overlay_payload(now)
     public_payload.merge(age_ms: ((now - received_at) * 1000).round)
   end

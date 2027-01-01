@@ -59,5 +59,71 @@ RSpec.describe GameHostStateService do
         expect(GameHostState.where(game:).pluck(:id, :phase)).to eq([ [ stored_id, "night" ] ])
       end
     end
+
+    # The writer signal goes out after the commit and before the overlay's message: what another request does in between
+    # happens there.
+    context "when something happens between the commit and the overlay's message" do
+      let(:reports) { [] }
+      let(:newer) { first.merge(phase: "night", sent_at: "2026-12-02T18:20:01.000Z") }
+
+      before do
+        freeze_time
+        allow(LiveProtocolChannel).to receive(:broadcast_to) { meanwhile.call }
+        reports << service.report(first)
+      end
+
+      context "when a newer state is stored and sent" do
+        let(:meanwhile) do
+          lambda do
+            described_class.new(Game.find(game.id), sender: GameWriter::Sender.api(token), rules_version: GameProtocolEvent::RULES_VERSION).report(newer)
+          end
+        end
+
+        it "does not send the older state after it" do
+          expect(viewers.pluck(:phase)).to eq(%w[night night])
+        end
+
+        it "answers with the state this request stored" do
+          expect(reports.map { |result| [ result.applied, result.host_state.phase ] }).to eq([ [ true, "day" ] ])
+        end
+      end
+
+      context "when time passes" do
+        let(:meanwhile) { -> { travel 2.seconds } }
+
+        it "tells the overlay how old the state is" do
+          expect(viewers).to eq([ { scope: "host_state", phase: "day", timer: nil, speaker_seat: 3, age_ms: 2000 } ])
+        end
+      end
+
+      context "when the state is removed" do
+        let(:meanwhile) { -> { GameHostState.where(game:).delete_all } }
+
+        it "tells the overlay nothing" do
+          expect(viewers).to be_empty
+        end
+      end
+    end
+
+    describe "the lock the overlay's message is sent under" do
+      let(:depths) { [] }
+      let!(:depth) { Game.connection.open_transactions }
+
+      before do
+        allow(GameProtocolChannel).to receive(:broadcast_to) { depths << Game.connection.open_transactions }
+        service.report(first)
+        allow(game).to receive(:with_stored_state)
+      end
+
+      it "is held for the message" do
+        expect(depths).to eq([ depth + 1 ])
+      end
+
+      it "is not taken by a retry, which changes nothing" do
+        service.report(first)
+
+        expect(game).not_to have_received(:with_stored_state)
+      end
+    end
   end
 end
