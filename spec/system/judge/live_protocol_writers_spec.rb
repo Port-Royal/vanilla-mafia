@@ -168,6 +168,40 @@ RSpec.describe "Live protocol: one writer per game" do
     end
   end
 
+  context "when a second tab of this browser opens the game while the first has an unsent action" do
+    let(:second_tab) { open_new_window }
+
+    before do
+      expect_controller_connected("#live-protocol[data-live-protocol-subscribed] #lp-work")
+      start_game.call
+      page.execute_script("window.onlineFetch = window.fetch; window.fetch = () => Promise.reject(new TypeError('offline'))")
+      press_keys("n", "5")
+      expect(page).to have_css(".lp-status--bad")
+      within_window(second_tab) do
+        visit live_judge_protocol_path(game)
+        expect_controller_connected("#live-protocol[data-live-protocol-subscribed] #lp-work")
+        expect(page).to have_css(".lp-status", exact_text: saved_text, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+      end
+    end
+
+    after { second_tab.close }
+
+    it "records in the second tab only, with the action of the first, until the judge goes on in the first" do
+      expect(page).to have_css(".lp-writer[role='status'] .lp-writer-title", exact_text: texts[:here][:moved], wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+      expect(page).to have_no_css("#lp-work")
+      within_window(second_tab) { expect(page).to have_css(".lp-chip", text: "5") }
+      expect(journal_kinds.call).to eq(%w[deal roles nominate])
+
+      page.execute_script("window.fetch = window.onlineFetch")
+      click_button texts[:here][:take_back]
+      expect(page).to have_css("#lp-work", wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+      expect(page).to have_css(".lp-chip", text: "5")
+      within_window(second_tab) do
+        expect(page).to have_css(".lp-writer-title", exact_text: texts[:here][:moved], wait: StimulusHelpers::SERVER_ANSWER_WAIT)
+      end
+    end
+  end
+
   context "when the web leads and the game is finished on the protocol form" do
     before do
       expect_controller_connected("#live-protocol[data-live-protocol-subscribed] #lp-work")

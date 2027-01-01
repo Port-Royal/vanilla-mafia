@@ -1,6 +1,6 @@
 // One writer per game: the journal is written by one browser or one MafHost device at a time. A browser is
 // known by a random id kept per game in localStorage, next to the send queue it owns, so a reload or another
-// tab of the same browser is the same writer. The writer comes from the server as
+// tab of the same browser is the same writer. Of those tabs only the one that has the queue writes. The writer comes from the server as
 // { kind: "web" | "api_token", device?, user, claimed_at, released_at?, web_id?, user_id? }.
 import { escapeHtml, fill } from "live_protocol/html"
 
@@ -73,6 +73,14 @@ function readOnlyBanner(writer, texts, options, taking) {
 const finishedBanner = (texts) =>
   `<div class="lp-writer" role="status"><span class="lp-writer-title">${escapeHtml(texts.take_over_finished)}</span></div>`
 
+// Another tab of this browser has the recording: nothing is lost by going on here, so the button asks nothing.
+function elsewhereBanner(texts, taking) {
+  return `<div class="lp-writer" role="status">
+    <div class="lp-writer-text"><span class="lp-writer-title">${escapeHtml(texts.here.moved)}</span><span class="lp-writer-hint">${escapeHtml(texts.read_only_hint)}</span></div>
+    <button type="button" class="vm-btn vm-btn--primary" data-writer="here"${taking ? " disabled" : ""}>${escapeHtml(texts.here.take_back)}</button>
+  </div>`
+}
+
 function countText(name, count, texts, locale) {
   const form = texts[`${name}_${new Intl.PluralRules(locale).select(count)}`] ?? texts[`${name}_other`]
   return fill(form, { count })
@@ -112,18 +120,19 @@ export function discardDialog(count, texts, locale) {
   </div></div>`
 }
 
-function bannerHtml({ writer, finished, lost, taking }, texts, options) {
+function bannerHtml({ writer, finished, lost, elsewhere, taking }, texts, options) {
   if (lost) return lostBanner(lost, texts, options, { taking, finished })
-  return finished ? finishedBanner(texts) : readOnlyBanner(writer, texts, options, taking)
+  if (finished) return finishedBanner(texts)
+  return elsewhere ? elsewhereBanner(texts, taking) : readOnlyBanner(writer, texts, options, taking)
 }
 
 // What the page shows above the console: nothing while it writes or reviews a finished game; who leads while it only shows; the alert
-// after another writer took the game from it; that the game is finished; and the confirmation of a take over,
+// after another writer took the game from it; that another tab records (`elsewhere`); that the game is finished; and the confirmation of a take over,
 // busy while it is on its way (`taking`) and with the reason it failed (`error`: offline, finished, failed or
 // unread), as an alert only when `announce`: a screen reader would read the failure again on every rebuild.
-export function writerHtml({ writer, readOnly, finished = false, review = false, lost, confirming, taking = false, error = null, announce = true }, texts, options) {
+export function writerHtml({ writer, readOnly, finished = false, review = false, lost, elsewhere = false, confirming, taking = false, error = null, announce = true }, texts, options) {
   if (!readOnly || (review && !lost)) return ""
   // The game is still this browser's: another tab changed the journal, so nobody took it.
   const said = lost?.here ? { ...texts, ...texts.here } : texts
-  return bannerHtml({ writer, finished, lost, taking }, said, options) + (confirming ? takeOverDialog(writer, said, { taking, error, announce }) : "")
+  return bannerHtml({ writer, finished, lost, elsewhere, taking }, said, options) + (confirming ? takeOverDialog(writer, said, { taking, error, announce }) : "")
 }

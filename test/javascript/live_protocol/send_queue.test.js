@@ -5,7 +5,7 @@ const event = (client_id, action_id = client_id) => ({ client_id, action_id })
 
 function memoryStorage(initial = {}) {
   const data = { ...initial }
-  return { getItem: (key) => data[key] ?? null, setItem: (key, value) => { data[key] = value }, data }
+  return { getItem: (key) => data[key] ?? null, setItem: (key, value) => { data[key] = value }, removeItem: (key) => { delete data[key] }, data }
 }
 
 function deferred() {
@@ -16,6 +16,7 @@ function deferred() {
 }
 
 describe("SendQueue", () => {
+  let taken
   let posted
   let removed
   let statuses
@@ -35,10 +36,12 @@ describe("SendQueue", () => {
     storageKey: "queue",
     onStatus: (status) => statuses.push(status),
     onClaimDropped: () => { claimsDropped += 1 },
+    onTaken: () => { taken += 1 },
     sleep: (ms) => { delays.push(ms); return Promise.resolve() }
   })
 
   beforeEach(() => {
+    taken = 0
     posted = []
     removed = []
     statuses = []
@@ -248,6 +251,72 @@ describe("SendQueue", () => {
     storage = memoryStorage({ queue: stored })
 
     expect(build().items).toEqual([])
+  })
+
+  describe("when another tab opens the same storage", () => {
+    let first
+    let second
+    let release
+
+    beforeEach(() => {
+      post = vi.fn(() => new Promise((_resolve, reject) => { release = () => reject(new Error("offline")) }))
+      first = build()
+      first.enqueue([event("a")])
+      first.enqueue([event("b")])
+      second = build()
+    })
+
+    it("gives it the queue with what was not sent", () => {
+      expect([first.owned, second.owned, second.items]).toEqual([false, true, first.items])
+    })
+
+    it("stores nothing of the first tab any more", () => {
+      first.discard()
+
+      expect(JSON.parse(storage.data.queue)).toEqual(second.items)
+    })
+
+    it("stops the first tab before its next request and says so", async () => {
+      release()
+      await first.flush()
+
+      expect([post.mock.calls.length, first.items, taken, statuses]).toEqual([1, [], 1, ["saving", "offline", "saving"]])
+    })
+
+    it("gives the queue back with what the second tab added", () => {
+      second.enqueue([event("c")])
+      first.take()
+
+      expect([first.owned, second.owned, first.items.flatMap((item) => item.events)]).toEqual([true, false, [event("a"), event("b"), event("c")]])
+    })
+
+    it("drops a claim left alone when it takes the queue", () => {
+      storage.data.queue = JSON.stringify([{ type: "claim" }])
+      first.take()
+
+      expect([first.items, claimsDropped]).toEqual([[], 1])
+    })
+
+    it("leaves the queue as it is when it has it already", () => {
+      const { items } = second
+      second.take()
+
+      expect(second.items).toBe(items)
+    })
+  })
+
+  it("has the queue in a full storage that holds the mark of an earlier tab", () => {
+    storage = memoryStorage({ queue_tab: "earlier", queue: JSON.stringify([{ type: "post", events: [event("a")] }]) })
+    storage.setItem = () => { throw new Error("quota") }
+
+    expect([build().owned, build().items.length]).toEqual([true, 1])
+  })
+
+  it("has the queue when the storage is blocked", () => {
+    const blocked = () => { throw new Error("blocked") }
+    storage = { getItem: blocked, setItem: blocked, removeItem: blocked }
+
+    expect(build().owned).toBe(true)
   })
 
   it("keeps working when the storage refuses to write", async () => {

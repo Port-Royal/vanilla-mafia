@@ -2,6 +2,8 @@
 // time. An item stays in storage until the server has answered, so a lost connection or a reload
 // loses nothing. Sending again is safe: the server recognises events by client_id. A claim of the
 // game, when the page needs one before writing, goes through the queue too, ahead of the writes.
+// All tabs of a browser share the storage, so one tab has the queue at a time: the last to open the game or to take the
+// queue. It marks the storage with its own id. Another tab neither sends nor stores anything from then on.
 
 const RETRY_DELAYS = [1000, 2000, 5000]
 
@@ -18,13 +20,40 @@ const isFinish = (event) => event.kind === "game_finished"
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
 
 export class SendQueue {
-  constructor({ post, remove, claim, storage, storageKey, onStatus, onClaimDropped, sleep = wait, ready = () => null }) {
-    Object.assign(this, { post, remove, claim, storage, storageKey, onStatus, onClaimDropped, sleep, ready })
-    this.items = this.load()
-    this.dropLoneClaim()
+  constructor({ post, remove, claim, storage, storageKey, onStatus, onClaimDropped, onTaken = () => {}, sleep = wait, ready = () => null }) {
+    Object.assign(this, { post, remove, claim, storage, storageKey, onStatus, onClaimDropped, onTaken, sleep, ready })
+    this.tabKey = `${storageKey}_tab`
+    this.tab = crypto.randomUUID()
+    this.claimStorage()
     this.current = null
     this.draining = null
     this.failures = 0
+  }
+
+  // With no mark to read, as in a blocked storage, every tab keeps a queue of its own.
+  get owned() {
+    try {
+      return [this.tab, null].includes(this.storage.getItem(this.tabKey))
+    } catch {
+      return true
+    }
+  }
+
+  // Takes the queue from another tab, with what that tab has not sent.
+  take() {
+    if (!this.owned) this.claimStorage()
+  }
+
+  // The old mark goes first: a full storage refuses a new one, and this tab must not be left without the queue.
+  claimStorage() {
+    try {
+      this.storage.removeItem(this.tabKey)
+      this.storage.setItem(this.tabKey, this.tab)
+    } catch {
+      // Storage can be full or blocked.
+    }
+    this.items = this.load()
+    this.dropLoneClaim()
   }
 
   // `finishesCount`: how many finishes of the game the page knew of when the judge made the events.
@@ -115,6 +144,11 @@ export class SendQueue {
       // The page may have to read the journal first. An item waiting for that is not on its way: it may be dropped.
       const waiting = this.ready()
       if (waiting) await waiting
+      if (!this.owned) {
+        this.items = []
+        this.onTaken()
+        return
+      }
       if (this.items.length === 0) break
       const stop = await this.sendFirst()
       if (stop) return
@@ -163,6 +197,7 @@ export class SendQueue {
   }
 
   persist() {
+    if (!this.owned) return
     try {
       this.storage.setItem(this.storageKey, JSON.stringify(this.items))
     } catch {
