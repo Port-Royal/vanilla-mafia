@@ -55,7 +55,7 @@ describe("LiveProtocolController in two tabs of one browser", () => {
   }
   const answer = (status, body = {}) => new Response(JSON.stringify(body), { status })
   const respond = (url, method, body) => {
-    if (url === "/journal") return answer(200, { players, events: server.events, writer: server.writer, finished: server.finished, finishes_count: 0 })
+    if (url === "/journal") return answer(200, { players: server.players, events: server.events, writer: server.writer, finished: server.finished, finishes_count: 0 })
     if (url === "/writer") {
       server.writer = me
       return answer(200, { writer: me })
@@ -71,7 +71,7 @@ describe("LiveProtocolController in two tabs of one browser", () => {
   // `rendered`: what the page shows of the server, if that changed between the render and the start of the page.
   const open = async (rendered = {}) => {
     const element = document.createElement("div")
-    const values = { players, events: server.events, writer: server.writer, finished: server.finished, "game-id": 1, "user-id": 7, "finishes-count": 0, ...rendered, "events-url": "/events", "journal-url": "/journal", "writer-url": "/writer", "after-finish-url": "#form" }
+    const values = { players: server.players, events: server.events, writer: server.writer, finished: server.finished, "game-id": 1, "user-id": 7, "finishes-count": 0, ...rendered, "events-url": "/events", "journal-url": "/journal", "writer-url": "/writer", "after-finish-url": "#form" }
     Object.entries(values).forEach(([name, value]) => { element.setAttribute(`data-live-protocol-${name}-value`, typeof value === "string" ? value : JSON.stringify(value)) })
     element.dataset.controller = "live-protocol"
     document.body.append(element)
@@ -101,7 +101,7 @@ describe("LiveProtocolController in two tabs of one browser", () => {
     window.localStorage.clear()
     window.localStorage.setItem("live_protocol_writer_1", "my-browser")
     channels.length = 0
-    server = { events: journal, deleted: [], writer: me, finished: false, online: true, requests: [] }
+    server = { players, events: journal, deleted: [], writer: me, finished: false, online: true, requests: [] }
     vi.stubGlobal("fetch", vi.fn(async (url, { method = "GET", body } = {}) => {
       if (!server.online || url === server.down) throw new TypeError("offline")
       server.requests.push(`${method} ${url}`)
@@ -953,6 +953,93 @@ describe("LiveProtocolController in two tabs of one browser", () => {
     second = await open({ events: journal, players: renamed })
 
     expect([shown(second), second.players]).toEqual([[3], players.map((player) => ({ ...player, name: `new ${player.seat}` }))])
+  })
+
+  it("leaves the text being typed alone when it takes the players of the journal after the copy", async () => {
+    speak(first, 3)
+    await settle()
+    second = await open({ events: journal })
+    server.players = players.map((player) => ({ ...player, name: `new ${player.seat}` }))
+    second.ui = { ...second.ui, pending: { type: "note", mode: "text", seats: [] } }
+    second.render("pending_text")
+    const field = document.activeElement
+    field.value = "typed"
+    second.channel.connected()
+    await settle()
+
+    expect([field.id, field.isConnected, document.activeElement === field, second.players[0].name]).toEqual(["lp-pending-text", true, true, "new 1"])
+  })
+
+  // Before the roles are assigned in the journal, they are those of the protocol form.
+  describe("when a page goes on from the copy after a role was changed on the protocol form", () => {
+    const changed = players.map((player) => ({ ...player, role_code: player.seat === 5 ? "sheriff" : null }))
+    const assign = { type: "assign_roles", seats: [1, 3, 4, 2] }
+    const role = (tab, seat) => tab.state.players[seat].role
+    const kinds = (events) => events.map((event) => event.kind)
+    const read = async (tab) => {
+      tab.channel.connected()
+      await settle()
+    }
+
+    beforeEach(async () => {
+      server.events = []
+      first.element.remove()
+      window.localStorage.removeItem(`${QUEUE}_shown`)
+      first = await open()
+      first.perform({ type: "finish_deal", mode: "static", seats: [5], text: "план" })
+      await settle()
+      server.players = changed
+      second = await open({ events: [] })
+    })
+
+    it("shows the role once it reads the journal and keeps the seats chosen so far", async () => {
+      second.ui = { ...second.ui, reveal: true, marks: [7] }
+      await read(second)
+
+      expect([second.element.querySelector("[data-role]")?.dataset.role, second.ui.marks, kinds(second.events)]).toEqual(["sheriff", [7], ["deal"]])
+    })
+
+    it("takes the role after a reload too", async () => {
+      second.element.remove()
+      second = await open({ events: [] })
+      await read(second)
+
+      expect([role(second, 5), kinds(second.events)]).toEqual(["sheriff", ["deal"]])
+    })
+
+    it("does not draw the screen again on later reads, nor on any in a page opened with its own journal", async () => {
+      await read(second)
+      const reloaded = await open()
+      const screens = [second, reloaded].map((tab) => tab.element.querySelector("#lp-work"))
+      second.queue.take()
+      await read(second)
+      const kept = screens[0].isConnected
+      reloaded.queue.take()
+      await read(reloaded)
+
+      expect([kept, screens[1].isConnected]).toEqual([true, true])
+    })
+
+    it("keeps the roles that an unsent action has assigned", async () => {
+      server.down = "/events"
+      second.perform(assign)
+      await read(second)
+
+      expect([role(second, 1), role(second, 5), kinds(second.events), second.queue.items.length]).toEqual(["don", "peace", ["deal", "roles"], 1])
+    })
+
+    it("does not bring back the roles of an action undone and still unsent", async () => {
+      second.perform(assign)
+      await settle()
+      const assigned = server.events.at(-1)
+      server.players = players.map((player) => ({ ...player, role_code: assigned.metadata.roles[player.seat] }))
+      server.down = `/events/${assigned.action_id}`
+      second.undo()
+      second = await open({ events: [] })
+      await read(second)
+
+      expect([role(second, 1), kinds(second.events), second.queue.items.length]).toEqual([null, ["deal"], 1])
+    })
   })
 
   it("shows the players as the page has them when the journal is the same", async () => {

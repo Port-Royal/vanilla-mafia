@@ -48,6 +48,7 @@ export default class extends Controller {
     this.lost = null
     this.elsewhere = false
     this.behind = false
+    this.copied = false
     this.readAt = 0
     this.events = []
     this.heard = false
@@ -150,14 +151,16 @@ export default class extends Controller {
 
   // The page may be rendered before the last changes of the tab that recorded were saved. Taken for changes of others
   // later, they would cost the judge the unsent actions, so a page that writes goes on from what that tab showed, with the
-  // names the page has. A finish in the copy counts only while it is unsent: the page shows a game in progress, so a saved
-  // one is gone with the result.
+  // names the page has. The copied roles may be older than the protocol form: the next journal read brings them. A
+  // finish in the copy counts only while it is unsent: the page shows a game in progress, so a saved one is gone with the
+  // result.
   openingJournal(copy) {
     const rendered = { players: this.playersValue, events: this.eventsValue }
     if (!copy || this.readOnly || this.mayBeOlder(copy)) return rendered
     const ids = (events) => applyQueued(events, this.queue.items).events.map((event) => event.client_id).join()
     const events = copy.events.filter((event) => event.kind !== "game_finished")
     if (ids(events) === ids(rendered.events)) return rendered
+    this.copied = true
     const roles = Object.fromEntries(copy.players.map((player) => [player.seat, player.role_code]))
     return { players: restorePlayers(rendered.players, [{ metadata: { previous_roles: roles } }]), events }
   }
@@ -329,9 +332,10 @@ export default class extends Controller {
   }
 
   // A page that writes knows its own changes: it reads the journal only to stop once the game is finished or, after a
-  // (re)subscription, was taken by another writer, and again when more news comes before that answer, or after a refusal,
-  // which may be a reset of the result. A finish heard of while this page's own is not on its way ends the game here too,
-  // even if the journal cannot be read: it is another's, or this page's own, saved before its retry was refused.
+  // (re)subscription, was taken by another writer, and again when more news comes before that answer, after a refusal,
+  // which may be a reset of the result, or on a claim it did not know of, its own first one too. A finish heard of
+  // while this page's own is not on its way ends the game here too, even if the journal cannot be read: it is another's, or
+  // this page's own, saved before its retry was refused.
   received(data) {
     if (data.scope === "writer") this.writerChanged(data.writer)
     else if (data.scope === "journal" && data.finished && this.queue.finishWaiting) this.refusedByFinished()
@@ -475,7 +479,10 @@ export default class extends Controller {
     else if (outdated) this.queue.discard()
     if (!this.readOnly) {
       if (journal.finished ? this.finishedHere(journal) : !this.refused && !movedOn && !this.finishOutdated) {
-        if (!this.claiming) this.writer = journal.writer
+        if (!this.claiming) {
+          this.writer = journal.writer
+          if (this.copied) this.takePlayers(journal)
+        }
         this.queue.persist()
         return true
       }
@@ -505,6 +512,14 @@ export default class extends Controller {
     // report as saved either: after a refused finish that would open the protocol form.
     if (!this.readOnly && this.queue.items.length > 0) this.queue.flush()
     return true
+  }
+
+  // The page shows this very journal already, but opened with the roles of a copy. What the judge has entered stays: with a
+  // text field on the screen the change shows with the next key, as a new screen would clear the field.
+  takePlayers(journal) {
+    this.copied = false
+    this.showJournal(journal.players, journal.events)
+    if (!this.element.querySelector("input")) this.render()
   }
 
   // This page's own finish reached the journal: it opens the protocol form once the answer comes, so the console stays
