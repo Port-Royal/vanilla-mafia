@@ -4,7 +4,9 @@
 # applied, whatever the game, the rules version or the writer are by now; anything else needs the current rules
 # version, a game in progress and the writer claim (GameWriterService#claim_for_write!), then valid values. The server
 # stamps the receipt time, and the overlay hears of the new state on the public GameProtocolChannel once it commits:
-# the phase, the timer and the speaker, which the room sees anyway.
+# the phase, the timer and the speaker, which the room sees anyway, and the state's age. Another request may store a
+# newer state between the commit and the message, so the message carries the state stored when it goes out: the last one
+# is never out of date.
 class GameHostStateService
   Result = Data.define(:applied, :host_state)
 
@@ -41,8 +43,16 @@ class GameHostStateService
     state.assign_attributes(attributes.except(:sent_at).merge(sent_at_text: attributes[:sent_at], api_token: @sender.api_token, received_at: Time.current))
     raise Invalid, state unless state.save
 
-    ActiveRecord.after_all_transactions_commit { GameProtocolChannel.broadcast_to(@game, { scope: "host_state" }.merge(state.public_payload)) }
+    ActiveRecord.after_all_transactions_commit { broadcast }
     Result.new(applied: true, host_state: state)
+  end
+
+  # A state removed meanwhile, with the token that sent it, sends nothing, as its removal does.
+  def broadcast
+    @game.with_stored_state do |stored|
+      state = stored.game_host_state
+      GameProtocolChannel.broadcast_to(stored, { scope: "host_state" }.merge(state.overlay_payload(Time.current))) if state
+    end
   end
 
   def check_writable!

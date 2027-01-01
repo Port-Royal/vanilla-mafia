@@ -172,18 +172,19 @@ RSpec.describe GameProtocolChannel do
     end
 
     before do
+      freeze_time
       in_progress_game.update!(hide_roles: true)
       stub_connection(current_user: nil)
       subscribe(game_id: in_progress_game.id)
     end
 
-    it "receives the phase, the timer and the speaker seat" do
+    it "receives the phase, the timer, the speaker seat and the state's age" do
       expect { report.call }.to have_broadcasted_to(in_progress_game).from_channel(described_class)
-        .with(scope: "host_state", phase: "day", timer:, speaker_seat: 7)
+        .with(scope: "host_state", phase: "day", timer:, speaker_seat: 7, age_ms: 0)
     end
 
     it "receives that message only, with no role, journal or writer" do
-      expect(broadcasts).to eq([ { scope: "host_state", phase: "day", timer:, speaker_seat: 7 } ])
+      expect(broadcasts).to eq([ { scope: "host_state", phase: "day", timer:, speaker_seat: 7, age_ms: 0 } ])
     end
 
     # At night the seat could be whom the host attends to while the don or the sheriff checks.
@@ -196,7 +197,7 @@ RSpec.describe GameProtocolChannel do
       end
 
       it "receives no seat" do
-        expect(broadcasts).to eq([ { scope: "host_state", phase: "night", timer: nil, speaker_seat: nil } ])
+        expect(broadcasts).to eq([ { scope: "host_state", phase: "night", timer: nil, speaker_seat: nil, age_ms: 0 } ])
       end
     end
   end
