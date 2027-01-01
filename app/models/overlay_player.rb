@@ -3,8 +3,9 @@
 class OverlayPlayer
   PHOTO_SIZE = [ 300, 400 ].freeze
 
-  # The name and the photo go out in one message, so a tile never shows one player's name under another's photo. A player
-  # without a photo has none in the message, and the overlay shows its default one.
+  # The name and the photo go out in one message, so both are always of the same player. The overlay shows the name at
+  # once, and the old photo until the new one has loaded. A player without a photo has none in the message, and the
+  # overlay shows its default one.
   def self.payload(player)
     { field: "player_name", value: player.name, photo: photo_path(player) }.compact
   end

@@ -11,15 +11,20 @@ RSpec.describe BroadcastOverlayPlayerService do
   before do
     participation
     allow(GameProtocolChannel).to receive(:broadcast_to)
+    allow(Sentry).to receive(:capture_exception)
   end
 
   context "when the player has no seat" do
     let(:seat) { nil }
 
-    it "sends nothing" do
-      described_class.call(player:)
+    before { described_class.call(player:) }
 
+    it "sends nothing" do
       expect(GameProtocolChannel).not_to have_received(:broadcast_to)
+    end
+
+    it "reports no error" do
+      expect(Sentry).not_to have_received(:capture_exception)
     end
   end
 

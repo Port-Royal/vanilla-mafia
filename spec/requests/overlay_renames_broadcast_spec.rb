@@ -148,4 +148,52 @@ RSpec.describe "Overlay broadcasts of renames and new photos" do
       expect(sent).to be_empty
     end
   end
+
+  # The save is committed by then, so it must not look refused.
+  context "when the broadcast fails" do
+    let(:error) { ActiveRecord::StatementTimeout.new("locked") }
+
+    before do
+      allow(GameProtocolChannel).to receive(:broadcast_to).and_raise(error)
+      allow(Sentry).to receive(:capture_exception)
+    end
+
+    context "with a player's profile saved" do
+      let(:user) { create(:user, player:) }
+
+      before do
+        sign_in user
+        patch profile_path, params: { player: { name: "Алиса Новая" } }
+      end
+
+      it "saves the profile as usual" do
+        expect([ response.location, player.reload.name ]).to eq([ player_url(player), "Алиса Новая" ])
+      end
+
+      it "reports the error" do
+        expect(Sentry).to have_received(:capture_exception).with(error).once
+      end
+    end
+
+    context "with a photo deleted" do
+      let(:player) { create(:player, :with_photo, name: "Алиса") }
+      let!(:blob) { player.photo.blob }
+
+      it "still has the file purged" do
+        expect { player.photo.purge_later }.to have_enqueued_job(ActiveStorage::PurgeJob).with(blob)
+      end
+    end
+
+    context "with a competition renamed" do
+      before { patch "/avo/resources/competitions/#{competition.slug}", params: { competition: { name: "Зима" } } }
+
+      it "saves it as usual" do
+        expect([ response.status, competition.reload.name ]).to eq([ 302, "Зима" ])
+      end
+
+      it "reports the error" do
+        expect(Sentry).to have_received(:capture_exception).with(error).once
+      end
+    end
+  end
 end
