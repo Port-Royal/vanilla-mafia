@@ -431,6 +431,114 @@ RSpec.describe "GameProtocol broadcasting" do
     end
   end
 
+  # The Save button stores the whole form: the game's own fields go out like the autosaved ones, if the save changed them.
+  describe "the game's fields a saved form sends" do
+    let_it_be(:stage) { create(:competition, :round, parent: competition, name: "Финал") }
+
+    let(:game) { create(:game, game_number: 6, games_total: 9, table_number: 2, judge: "Судья", competition:, hide_roles: true) }
+    let(:sent) { [] }
+    let(:game_message) { ->(field, value) { { scope: "game", field:, value: } } }
+    let(:seats) { { "1" => { player_name: player.name, role_code: "don_broadcast" } } }
+    let(:save_form) do
+      lambda do |**fields|
+        stored = { game_number: 6, games_total: 9, table_number: 2, judge: "Судья", competition_id: competition.id, hide_roles: "1" }
+        patch judge_protocol_path(game), params: { game: { **stored, **fields }, participations: seats }
+      end
+    end
+
+    before do
+      create(:game_participation, game:, player:, seat: 1, role_code: role.code)
+      allow(GameProtocolChannel).to receive(:broadcast_to) { |_target, payload| sent << payload }
+    end
+
+    {
+      "game_number" => "7", "games_total" => "10", "table_number" => "3", "judge" => "Другой ведущий",
+      "hide_game_info" => "1", "hide_table_info" => "1", "hide_host_state" => "1"
+    }.each do |field, value|
+      context "when the form changes #{field}" do
+        before { save_form.call(field.to_sym => value) }
+
+        it "is that field alone" do
+          expect(sent).to eq([ game_message.call(field, value) ])
+        end
+      end
+    end
+
+    context "when the form picks a stage" do
+      before { save_form.call(stage_id: stage.id) }
+
+      it "is the name of the stage" do
+        expect(sent).to eq([ game_message.call("competition", "Финал") ])
+      end
+    end
+
+    context "when the form adds a stage" do
+      before { save_form.call(new_stage_name: "Полуфинал") }
+
+      it "is the name of the new stage" do
+        expect(sent).to eq([ game_message.call("competition", "Полуфинал") ])
+      end
+    end
+
+    context "when the form changes what the overlay does not show" do
+      before { save_form.call(name: "Финал вечера", played_on: "2026-12-01") }
+
+      it "is nothing" do
+        expect(sent).to be_empty
+      end
+
+      it "saves the fields" do
+        expect(game.reload).to have_attributes(name: "Финал вечера", played_on: Date.new(2026, 12, 1))
+      end
+    end
+
+    context "when the form changes nothing" do
+      before { save_form.call }
+
+      it "is nothing" do
+        expect(sent).to be_empty
+      end
+    end
+
+    # The game is written before its seats, and rolled back with them.
+    context "when a seat fails to save" do
+      let(:seats) { { "1" => { player_name: player.name, role_code: "don_broadcast", minus: "-1" } } }
+
+      before { save_form.call(judge: "Другой ведущий") }
+
+      it "refuses the form" do
+        expect(response).to have_http_status(:unprocessable_content)
+      end
+
+      it "is nothing" do
+        expect(sent).to be_empty
+      end
+    end
+
+    context "when another judge saves a newer value" do
+      before do
+        allow(SaveGameProtocolService).to receive(:call).and_wrap_original do |save, **args|
+          save.call(**args).tap { Game.where(id: game.id).update_all(judge: "Второй") }
+        end
+        save_form.call(judge: "Первый")
+      end
+
+      it "is the newer one" do
+        expect(sent).to eq([ game_message.call("judge", "Второй") ])
+      end
+    end
+
+    context "when the form also shows the roles and changes a seat" do
+      let(:seats) { { "1" => { player_name: player.name, role_code: "don_broadcast", status: "voted_out" } } }
+
+      before { save_form.call(hide_roles: "0", judge: "Другой ведущий") }
+
+      it "comes after the roles and before the seat" do
+        expect(sent.pluck(:field)).to eq([ "hide_roles", "role_code", nil, "judge", "status" ])
+      end
+    end
+  end
+
   # The overlay switches OBS scenes on the phase; a result set or cleared on the paper form moves it too. The judges'
   # pages watching the live protocol read the journal again, since it says whether the game is finished.
   describe "the phase for the overlay and the signal for the live protocol pages" do
