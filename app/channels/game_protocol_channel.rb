@@ -9,6 +9,12 @@ class GameProtocolChannel < ApplicationCable::Channel
     end
   end
 
+  # An open overlay asks once it is subscribed: a change saved after the page was drawn and before that never reached it.
+  # Only the version of what the public page shows goes out, see GameOverlayState.
+  def report_version
+    transmit({ scope: "version", version: GameOverlayState.new(Game.find(params[:game_id])).version })
+  end
+
   private
 
   def authorized?(game)

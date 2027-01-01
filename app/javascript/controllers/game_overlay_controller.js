@@ -2,6 +2,7 @@ import { Controller } from "@hotwired/stimulus"
 import { createConsumer } from "@rails/actioncable"
 import { ObsSceneSwitcher, rememberedPhase, sceneMapping } from "overlay/obs_scenes"
 import { freshHostPhase, hostStateView } from "overlay/host_state"
+import { catchUp } from "overlay/catch_up"
 
 // Mirrors Game::TEAMS.
 const TEAMS = { don: "black", mafia: "black", sheriff: "red", peace: "red" }
@@ -17,6 +18,7 @@ const HOST_STATE_TICK_MS = 250
 export default class extends Controller {
   static values = {
     gameId: Number,
+    version: String,
     roleBadges: Object,
     defaultPhoto: String,
     seatRoles: Object,
@@ -46,6 +48,7 @@ export default class extends Controller {
       { channel: "GameProtocolChannel", game_id: this.gameIdValue },
       {
         connected: () => this.connected(),
+        rejected: () => this.rejected(),
         received: (data) => this.handleUpdate(data)
       }
     )
@@ -55,9 +58,20 @@ export default class extends Controller {
 
   // Like the table overlay: an update may have been missed while the connection was down, the
   // phase included, so the page reloads on reconnect. The remembered phase keeps the scene.
+  // The first time, it asks for the current version: an update may have been missed since the page was drawn.
   connected() {
     if (this.connectedOnce) this.reload()
+    else this.subscription.perform("report_version")
     this.connectedOnce = true
+  }
+
+  // Viewers may not subscribe to a finished game: a page that shows the game going on has missed its finish.
+  rejected() {
+    if (this.phase !== "finished") this.catchUpWith(null)
+  }
+
+  catchUpWith(version) {
+    catchUp({ key: `game:${this.gameIdValue}`, drawn: this.versionValue, current: version, reload: () => this.reload() })
   }
 
   reload() {
@@ -93,6 +107,8 @@ export default class extends Controller {
       this.renderHostState()
     } else if (data.scope === "host_state") {
       this.receiveHostState(data, 0)
+    } else if (data.scope === "version") {
+      this.catchUpWith(data.version)
     }
   }
 

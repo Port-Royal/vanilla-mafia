@@ -6,8 +6,12 @@ class TableOverlayChannel < ApplicationCable::Channel
   end
 
   def self.broadcast_current(table)
+    ActionCable.server.broadcast(stream_name(table), { game_id: current_game_id(table) })
+  end
+
+  def self.current_game_id(table)
     game = Game.current_at_table(table)
-    ActionCable.server.broadcast(stream_name(table), { game_id: game ? game.id : nil })
+    game.id if game
   end
 
   def subscribed
@@ -15,5 +19,10 @@ class TableOverlayChannel < ApplicationCable::Channel
     return reject unless table.match?(/\A[1-9]\d*\z/)
 
     stream_from self.class.stream_name(table)
+  end
+
+  # The page asks once it is subscribed: an announcement made before that never reached it.
+  def report_current
+    transmit({ game_id: self.class.current_game_id(params[:table].to_i), answer: true })
   end
 end

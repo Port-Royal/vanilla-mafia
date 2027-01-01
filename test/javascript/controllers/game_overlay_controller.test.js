@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { stopApplication, teardown } from "../support/stimulus.js"
 import GameOverlayController from "../../../app/javascript/controllers/game_overlay_controller.js"
 
-const cable = vi.hoisted(() => ({ params: null, callbacks: null }))
+const cable = vi.hoisted(() => ({ params: null, callbacks: null, perform: vi.fn() }))
 
 vi.mock("@rails/actioncable", () => ({
   createConsumer: () => ({
@@ -11,7 +11,7 @@ vi.mock("@rails/actioncable", () => ({
       create: (params, callbacks) => {
         cable.params = params
         cable.callbacks = callbacks
-        return { unsubscribe() {} }
+        return { unsubscribe() {}, perform: cable.perform }
       }
     }
   })
@@ -1012,6 +1012,104 @@ describe("GameOverlayController reconnection", () => {
     cable.callbacks.received({ scope: "fouls", fouls: {} })
 
     expect([controller.handleUpdate.mock.calls, controller.reload.mock.calls.length]).toEqual([[[{ scope: "fouls", fouls: {} }]], 0])
+  })
+})
+
+describe("GameOverlayController change before the first subscription", () => {
+  let application
+  let controller
+
+  const draw = async ({ gameId = 7, version = "v1", phase = "day" } = {}) => {
+    teardown(application)
+    document.body.innerHTML = `
+      <div id="game-overlay" data-controller="game-overlay" data-game-overlay-game-id-value="${gameId}"
+           data-game-overlay-version-value="${version}" data-game-overlay-phase-value="${phase}"></div>`
+    application = Application.start()
+    application.register("game-overlay", GameOverlayController)
+    await Promise.resolve()
+    controller = application.getControllerForElementAndIdentifier(document.getElementById("game-overlay"), "game-overlay")
+    controller.reload = vi.fn()
+  }
+
+  const answer = (version) => cable.callbacks.received({ scope: "version", version })
+
+  beforeEach(async () => {
+    window.sessionStorage.clear()
+    cable.perform.mockClear()
+    await draw()
+  })
+
+  afterEach(() => {
+    teardown(application)
+  })
+
+  it("asks for the current version only once it is subscribed", () => {
+    const askedBefore = cable.perform.mock.calls.length
+    cable.callbacks.connected()
+
+    expect([askedBefore, cable.perform.mock.calls]).toEqual([0, [["report_version"]]])
+  })
+
+  it("does not ask on a reconnect, which reloads anyway", () => {
+    cable.callbacks.connected()
+    cable.callbacks.connected()
+
+    expect(cable.perform).toHaveBeenCalledOnce()
+  })
+
+  it("stays when the version is the one it was drawn with", () => {
+    answer("v1")
+
+    expect(controller.reload).not.toHaveBeenCalled()
+  })
+
+  it("reloads when the version is another one", () => {
+    answer("v2")
+
+    expect(controller.reload).toHaveBeenCalledOnce()
+  })
+
+  it("does not reload again when the reload drew the same version", async () => {
+    answer("v2")
+    await draw()
+    answer("v2")
+
+    expect(controller.reload).not.toHaveBeenCalled()
+  })
+
+  it("still reloads the overlay of another game", async () => {
+    answer("v2")
+    await draw({ gameId: 8 })
+    answer("v2")
+
+    expect(controller.reload).toHaveBeenCalledOnce()
+  })
+
+  it("ignores a message it does not know", () => {
+    cable.callbacks.received({ scope: "unknown" })
+
+    expect(controller.reload).not.toHaveBeenCalled()
+  })
+
+  it("reloads when its subscription is refused, since the game has finished", () => {
+    cable.callbacks.rejected()
+
+    expect(controller.reload).toHaveBeenCalledOnce()
+  })
+
+  it("does not reload again when the next subscription is refused too", async () => {
+    cable.callbacks.rejected()
+    await draw()
+    cable.callbacks.rejected()
+
+    expect(controller.reload).not.toHaveBeenCalled()
+  })
+
+  it("stays when a finished game's subscription is refused", async () => {
+    await draw({ phase: "finished" })
+    cable.callbacks.rejected()
+
+    expect(controller.reload).not.toHaveBeenCalled()
   })
 })
 

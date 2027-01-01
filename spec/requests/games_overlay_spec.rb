@@ -494,6 +494,18 @@ RSpec.describe "Games#overlay" do
     end
   end
 
+  describe "the version the page was drawn with" do
+    before do
+      create(:game_host_state, game:)
+      get overlay_game_path(game)
+    end
+
+    it "is the one the channel reports while nothing changes" do
+      expect(response.parsed_body.at_css("#game-overlay")["data-game-overlay-version-value"])
+        .to eq(GameOverlayState.new(Game.find(game.id)).version)
+    end
+  end
+
   describe "with no nominees" do
     before { get overlay_game_path(game) }
 

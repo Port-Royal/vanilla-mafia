@@ -74,6 +74,22 @@ RSpec.describe GameProtocolChannel do
       end
     end
   end
+
+  describe "#report_version" do
+    let_it_be(:judged_game) { create(:game, competition:, judge: "Первый") }
+
+    before do
+      stub_connection(current_user: nil)
+      subscribe(game_id: judged_game.id)
+      Game.find(judged_game.id).update!(judge: "Второй")
+      perform(:report_version)
+    end
+
+    it "sends the version of the game as stored now, and nothing else" do
+      expect(transmissions.last).to eq("scope" => "version", "version" => GameOverlayState.new(Game.find(judged_game.id)).version)
+    end
+  end
+
   # The writer claim and the journal are judge information: they go to LiveProtocolChannel only, never to this
   # channel, which admits anyone while the game is in progress.
   describe "what a public subscriber hears" do
