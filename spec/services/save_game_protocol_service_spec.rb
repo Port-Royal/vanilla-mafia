@@ -412,12 +412,14 @@ RSpec.describe SaveGameProtocolService do
         ActionController::Parameters.new("1" => { player_name: "Алексей" }, "2" => { player_name: "" }).permit!
       end
 
-      before do
-        described_class.call(game: game_to_update, game_params: {}, participations_params: participations_params)
-      end
+      let!(:result) { described_class.call(game: game_to_update, game_params: {}, participations_params: participations_params) }
 
       it "removes only the cleared seat" do
         expect(game_to_update.game_participations.reload).to contain_exactly(kept)
+      end
+
+      it "returns the participation it saved and the one it removed" do
+        expect(result.participations).to match([ kept, have_attributes(id: cleared.id, destroyed?: true) ])
       end
     end
 
@@ -430,7 +432,7 @@ RSpec.describe SaveGameProtocolService do
       end
 
       it "returns a failure with the error message" do
-        expect(result).to have_attributes(success: false, errors: [ "duplicate player" ])
+        expect(result).to have_attributes(success: false, errors: [ "duplicate player" ], participations: [])
       end
 
       it "rolls back the game" do
@@ -448,7 +450,7 @@ RSpec.describe SaveGameProtocolService do
       end
 
       it "asks the judge to reload" do
-        expect(result).to have_attributes(success: false, game: game, errors: [ I18n.t("game_protocols.stale_data") ])
+        expect(result).to have_attributes(success: false, game: game, errors: [ I18n.t("game_protocols.stale_data") ], participations: [])
       end
 
       it "rolls back the game" do

@@ -1,5 +1,6 @@
-# Tells the overlay what the admin's save or delete of a participation did to the seats it shows. The admin can also move
-# a participation to another seat or game, so every seat it left or took goes out, each as it is stored now.
+# Tells the overlay what a save or delete of a participation, in the admin or with the whole protocol form, did to the
+# seats it shows. The admin can also move a participation to another seat or game, so every seat it left or took goes out,
+# each as it is stored now.
 class BroadcastOverlayParticipationService
   # Each column with the field the overlay knows it by. A seat that changed hands gets all of them.
   FIELDS = { "player_id" => "player_name", "role_code" => "role_code", "status" => "status", "best_move_seats" => "best_move_seats" }.freeze

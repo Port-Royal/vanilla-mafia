@@ -94,6 +94,23 @@ describe("GameOverlayController role hiding", () => {
     })
   })
 
+  describe("when a role comes while roles are hidden", () => {
+    beforeEach(() => {
+      controller.handleUpdate({ scope: "game", field: "hide_roles", value: "1" })
+      controller.handleUpdate({ scope: "participation", seat: 2, field: "role_code", value: "don" })
+    })
+
+    it("shows neither the badge nor the colour", () => {
+      expect([badge(2), colour()]).toEqual(["", "neutral"])
+    })
+
+    it("still takes the best move", () => {
+      controller.handleUpdate({ scope: "participation", seat: 1, field: "best_move_seats", value: [7] })
+
+      expect(document.querySelector("[data-named-seat]").textContent).toBe("7")
+    })
+  })
+
   describe("when roles are sent after hiding is lifted", () => {
     beforeEach(() => {
       controller.handleUpdate({ scope: "game", field: "hide_roles", value: "1" })
@@ -328,7 +345,7 @@ describe("GameOverlayController night block", () => {
 
   beforeEach(async () => {
     document.body.innerHTML = `
-      <div id="game-overlay" data-controller="game-overlay">
+      <div id="game-overlay" data-controller="game-overlay" data-game-overlay-seat-roles-value='{"5":"peace","6":"mafia"}'>
         <div id="overlay-night" data-game-overlay-target="night" hidden>
           <div data-row="nights"><span data-game-overlay-target="nightNumbers"></span></div>
           <div data-row="shots" data-game-overlay-target="shotsRow"><span data-game-overlay-target="shotsCells"></span></div>
@@ -362,9 +379,9 @@ describe("GameOverlayController night block", () => {
   })
 
   it("keeps the rows aligned by night", () => {
-    controller.handleUpdate({ scope: "shots", shots: [{ night: 2, target_seat: 5, team: null }] })
+    controller.handleUpdate({ scope: "shots", shots: [{ night: 2, target_seat: 5, team: "red" }] })
 
-    expect(cells("shots")).toEqual([["", "none", null], ["5", "neutral", null]])
+    expect(cells("shots")).toEqual([["", "none", null], ["5", "red", null]])
   })
 
   it("splits the checks into the don's row and the sheriff's row", () => {
@@ -377,15 +394,15 @@ describe("GameOverlayController night block", () => {
   })
 
   it("shows a don's check that is not the sheriff in the target's colour", () => {
-    controller.handleUpdate({ scope: "checks", checks: [{ night: 1, kind: "don", target_seat: 7, result: "not_sheriff", team: "red" }] })
+    controller.handleUpdate({ scope: "checks", checks: [{ night: 1, kind: "don", target_seat: 5, result: "not_sheriff", team: "red" }] })
 
-    expect(cells("don")).toEqual([["7", "red", null]])
+    expect(cells("don")).toEqual([["5", "red", null]])
   })
 
   it("shows the don checking his own mafia in black", () => {
-    controller.handleUpdate({ scope: "checks", checks: [{ night: 1, kind: "don", target_seat: 3, result: "not_sheriff", team: "black" }] })
+    controller.handleUpdate({ scope: "checks", checks: [{ night: 1, kind: "don", target_seat: 6, result: "not_sheriff", team: "black" }] })
 
-    expect(cells("don")).toEqual([["3", "black", null]])
+    expect(cells("don")).toEqual([["6", "black", null]])
   })
 
   it("falls back to a neutral colour when the target's team is unknown", () => {
@@ -408,7 +425,7 @@ describe("GameOverlayController night block", () => {
   })
 
   it("keeps the shots when roles are hidden and drops the checks", () => {
-    controller.handleUpdate({ scope: "shots", shots: [{ night: 1, target_seat: 5, team: null }] })
+    controller.handleUpdate({ scope: "shots", shots: [{ night: 1, target_seat: 5, team: "red" }] })
     controller.handleUpdate({ scope: "checks", checks })
     controller.handleUpdate({ scope: "game", field: "hide_roles", value: "1" })
 
@@ -417,14 +434,63 @@ describe("GameOverlayController night block", () => {
 
   it("starts from what the page rendered", async () => {
     stopApplication(application)
-    document.getElementById("game-overlay").dataset.gameOverlayShotsValue = JSON.stringify([{ night: 1, target_seat: 5, team: null }])
+    document.getElementById("game-overlay").dataset.gameOverlayShotsValue = JSON.stringify([{ night: 1, target_seat: 5, team: "red" }])
     application = Application.start()
     application.register("game-overlay", GameOverlayController)
     await Promise.resolve()
     controller = application.getControllerForElementAndIdentifier(document.getElementById("game-overlay"), "game-overlay")
     controller.handleUpdate({ scope: "checks", checks: [{ night: 2, kind: "sheriff", target_seat: 4, result: "red" }] })
 
-    expect(cells("shots")).toEqual([["5", "neutral", null], ["", "none", null]])
+    expect(cells("shots")).toEqual([["5", "red", null], ["", "none", null]])
+  })
+
+  describe("when a role changes", () => {
+    beforeEach(() => {
+      controller.handleUpdate({ scope: "shots", shots: [{ night: 1, target_seat: 5, team: "red" }] })
+      controller.handleUpdate({ scope: "checks", checks: [{ night: 1, kind: "don", target_seat: 5, result: "not_sheriff", team: "red" }] })
+      controller.handleUpdate({ scope: "participation", seat: 5, field: "role_code", value: "mafia" })
+    })
+
+    it("recolours the shots and the don's checks naming the seat", () => {
+      expect([cells("shots"), cells("don")]).toEqual([[["5", "black", null]], [["5", "black", null]]])
+    })
+
+    it("turns them neutral once the seat is emptied", () => {
+      controller.handleUpdate({ scope: "participation", seat: 5, field: "player_name", value: "" })
+
+      expect([cells("shots"), cells("don")]).toEqual([[["5", "neutral", null]], [["5", "neutral", null]]])
+    })
+  })
+
+  describe("while roles are hidden", () => {
+    beforeEach(() => controller.handleUpdate({ scope: "game", field: "hide_roles", value: "1" }))
+
+    it("shows a shot that comes with a team in a neutral colour", () => {
+      controller.handleUpdate({ scope: "shots", shots: [{ night: 1, target_seat: 6, team: "black" }] })
+
+      expect(cells("shots")).toEqual([["6", "neutral", null]])
+    })
+
+    it("takes no role", () => {
+      controller.handleUpdate({ scope: "shots", shots: [{ night: 1, target_seat: 6, team: null }] })
+      controller.handleUpdate({ scope: "participation", seat: 6, field: "role_code", value: "mafia" })
+
+      expect(cells("shots")).toEqual([["6", "neutral", null]])
+    })
+
+    it("takes no checks", () => {
+      controller.handleUpdate({ scope: "checks", checks })
+
+      expect([cells("don"), cells("sheriff"), block().hidden]).toEqual([[], [], true])
+    })
+
+    it("colours the shots it has once roles are shown again", () => {
+      controller.handleUpdate({ scope: "shots", shots: [{ night: 1, target_seat: 6, team: null }] })
+      controller.handleUpdate({ scope: "game", field: "hide_roles", value: "0" })
+      controller.handleUpdate({ scope: "participation", seat: 6, field: "role_code", value: "mafia" })
+
+      expect(cells("shots")).toEqual([["6", "black", null]])
+    })
   })
 })
 
