@@ -140,6 +140,27 @@ RSpec.describe "Live protocol send queue" do
       reopen.call
     end
 
+    it "lets the judge delete the refused actions for good, after a question" do
+      click_button I18n.t("live_protocols.screen.writer.discard"), wait: StimulusHelpers::SERVER_ANSWER_WAIT
+      within("[role='dialog']", text: I18n.t("live_protocols.screen.writer.discard_text_one", count: 1)) do
+        expect(page).to have_button(I18n.t("live_protocols.screen.writer.cancel"), focused: true)
+      end
+      press_keys(:escape)
+      expect(page).to have_no_css("[role='dialog']")
+      expect(page).to have_button(I18n.t("live_protocols.screen.writer.discard"), focused: true)
+
+      press_keys(:return, :tab, :return)
+      expect(page).to have_css(".lp-status", exact_text: saved_text)
+      expect(page).to have_css(".lp-log .lp-entry", count: 2)
+      expect(page).to have_current_path(live_judge_protocol_path(game))
+
+      game.update!(result: "in_progress")
+      reopen.call
+      expect(page).to have_css("#live-protocol[data-live-protocol-subscribed] #lp-work .lp-act", wait: StimulusHelpers::CONNECT_WAIT)
+      expect(page).to have_css(".lp-status", exact_text: saved_text)
+      expect(journal_kinds.call).to eq(%w[deal roles])
+    end
+
     it "says the game is finished and sends the actions once the result is reset" do
       expect(page).to have_css(".lp-status--bad", exact_text: finished_text, wait: StimulusHelpers::SERVER_ANSWER_WAIT)
       expect(journal_kinds.call).to eq(%w[deal roles])

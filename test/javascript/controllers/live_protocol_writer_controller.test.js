@@ -2691,6 +2691,269 @@ describe("LiveProtocolController and the writer of the game", () => {
     })
   })
 
+  describe("deleting the actions a finished game refused", () => {
+    const note = { client_id: "n", action_id: "n", kind: "note", phase: "day", day_number: 1, actor_seat: null, target_seats: [], text: "x", metadata: {} }
+    const unsent = [{ type: "post", events: [note] }, { type: "delete", actionId: "a4" }]
+    const control = () => document.querySelector(".lp-top [data-writer='ask_discard']")
+    const dialog = () => document.querySelector("[role='dialog']")
+    const button = (action) => document.querySelector(`[data-writer='${action}']`)
+    const status = () => document.querySelector(".lp-status").textContent
+    const settle = async () => {
+      await flushPromises()
+      await tick()
+    }
+    const answer = (journalBody, write) => { respond = (url) => (url === "/journal" ? json(200, { players, writer: null, finished: true, ...journalBody }) : write()) }
+    const news = async (data) => {
+      cable.callbacks.received({ scope: "journal", ...data })
+      await settle()
+    }
+    const ask = () => {
+      control().focus()
+      control().click()
+    }
+
+    beforeEach(() => { window.location.hash = "" })
+
+    afterEach(() => { window.location.hash = "" })
+
+    describe("on a page opened on the finished game", () => {
+      const open = async () => {
+        window.localStorage.setItem(queueKey, JSON.stringify(unsent))
+        await mount({ list: partway, finished: true })
+        controller.element.dataset.liveProtocolAfterFinishUrlValue = "#form"
+        await settle()
+      }
+
+      beforeEach(async () => {
+        answer({ events: partway }, () => json(409))
+        await open()
+      })
+
+      it("offers it beside the status, with no question yet", () => {
+        expect([status(), control().textContent, dialog()]).toEqual(["connection.rejected_finished", "writer.discard", null])
+      })
+
+      it("asks first, naming how many actions go, with the focus on the way out", () => {
+        ask()
+
+        expect([dialog().querySelector("p").textContent, document.activeElement, queued()]).toEqual(["writer.discard_text_other", button("keep"), unsent])
+      })
+
+      it("keeps the actions on Cancel and gives the focus back", () => {
+        ask()
+        button("keep").click()
+
+        expect([dialog(), document.activeElement, queued(), status()]).toEqual([null, control(), unsent, "connection.rejected_finished"])
+      })
+
+      it("keeps them on Escape and gives the focus back", () => {
+        ask()
+        press("Escape")
+
+        expect([dialog(), document.activeElement, queued()]).toEqual([null, control(), unsent])
+      })
+
+      it("keeps the keys of the review off while it asks", () => {
+        ask()
+        press("Digit2")
+        const during = [controller.ui.filter, dialog() !== null]
+        press("Escape")
+        press("Digit2")
+
+        expect([during, controller.ui.filter]).toEqual([[null, true], 2])
+      })
+
+      it("leaves the keys to the buttons of the question", () => {
+        ask()
+
+        expect([press("Enter"), press("Space"), press("Tab")]).toEqual([true, true, true])
+      })
+
+      it("keeps the question and its focus when the journal is read again", async () => {
+        ask()
+        await news({ finished: true })
+
+        expect([dialog() !== null, document.activeElement]).toEqual([true, button("keep")])
+      })
+
+      it("deletes them for good and shows the server's journal, without leaving the page", async () => {
+        ask()
+        const before = calls.length
+        button("discard").click()
+        await settle()
+
+        expect([queued(), controller.events, status(), control(), dialog(), calls.length - before, window.location.hash])
+          .toEqual([[], partway, "connection.saved", null, null, 0, ""])
+      })
+
+      it("has nothing to say or send on the next visit", async () => {
+        ask()
+        button("discard").click()
+        teardown(application)
+        calls = []
+        await mount({ list: partway, finished: true })
+        await settle()
+
+        expect([calls, status(), control()]).toEqual([[], "connection.saved", null])
+      })
+
+      it("sends nothing once the result is reset after that", async () => {
+        ask()
+        button("discard").click()
+        const before = sent("/events").length
+        answer({ events: partway, writer: me, finished: false }, () => json(200, { saved: [] }))
+        await news({ finished: false })
+
+        expect([sent("/events").length - before, controller.events, work() !== null, status()]).toEqual([0, partway, true, "connection.saved"])
+      })
+
+      describe("with the result reset while it asks", () => {
+        beforeEach(async () => {
+          ask()
+          answer({ events: partway, writer: me, finished: false }, () => json(200, { saved: [] }))
+          await news({ finished: false })
+        })
+
+        it("closes the question and sends the actions", () => {
+          expect([dialog(), control(), queued(), status()]).toEqual([null, null, [], "connection.saved"])
+        })
+
+        it("gives the keys back", () => {
+          press("KeyS")
+
+          expect(controller.ui.pending.type).toBe("suspect")
+        })
+
+        it("does not ask again by itself once the game is finished and refuses another action", async () => {
+          answer({ events: partway }, () => json(409))
+          suspect(2)
+          await settle()
+
+          expect([control() !== null, dialog()]).toEqual([true, null])
+        })
+      })
+
+      it("closes the question when another writer leads after the reset", async () => {
+        ask()
+        answer({ events: partway, writer: mafhost, finished: false }, () => json(409))
+        await news({ finished: false })
+
+        expect([dialog(), control(), document.querySelector(".lp-writer--lost") !== null]).toEqual([null, null, true])
+      })
+    })
+
+    it("offers it on a finished game even when the journal cannot be read again", async () => {
+      window.localStorage.setItem(queueKey, JSON.stringify(unsent))
+      respond = (url) => json(url === "/journal" ? 500 : 409)
+      await mount({ list: partway, finished: true })
+      await settle()
+
+      expect([status(), control() !== null]).toEqual(["connection.rejected_finished", true])
+    })
+
+    it("does not rebuild the screen of a running game when only the status changes", async () => {
+      await mount({ writer: me })
+      const top = document.querySelector(".lp-top")
+      controller.connectionChanged("offline")
+
+      expect([document.querySelector(".lp-top") === top, status(), controller.element.firstChild === top]).toEqual([true, "connection.offline", true])
+    })
+
+    describe("on the page that was writing", () => {
+      beforeEach(async () => {
+        await mount({ writer: me })
+        controller.element.dataset.liveProtocolAfterFinishUrlValue = "#form"
+        answer({ events: partway }, () => json(409))
+        suspect(2)
+        await settle()
+      })
+
+      it("offers it beside the status", () => {
+        expect([status(), control() !== null, work()]).toEqual(["connection.rejected_finished", true, null])
+      })
+
+      it("closes the question on Escape", () => {
+        ask()
+        press("Escape")
+
+        expect([dialog(), queued().length]).toEqual([null, 1])
+      })
+
+      it("shows the finished game without them and with no status", () => {
+        ask()
+        button("discard").click()
+
+        expect([queued(), controller.events, status(), control(), dialog(), banner().textContent.trim(), window.location.hash])
+          .toEqual([[], partway, "", null, null, "writer.take_over_finished", ""])
+      })
+    })
+
+    it("shows the players as the server has them once an undo of the roles is deleted", async () => {
+      const withRoles = players.map((player) => ({ ...player, role_code: "peace" }))
+      const undone = events.map((event) => (event.kind === "roles" ? { ...event, metadata: { ...event.metadata, previous_roles: { 1: "don" } } } : event))
+      window.localStorage.setItem(queueKey, JSON.stringify([{ type: "delete", actionId: "a1" }]))
+      answer({ players: withRoles, events: undone }, () => json(409))
+      await mount({ list: undone, finished: true })
+      await settle()
+      const before = controller.players[0].role_code
+      ask()
+      button("discard").click()
+
+      expect([before, controller.players[0].role_code, controller.events]).toEqual(["don", "peace", undone])
+    })
+
+    describe("is not offered", () => {
+      it.each([
+        ["while the connection is lost", () => Promise.reject(new TypeError("offline")), "connection.offline"],
+        ["while the actions are on their way", () => new Promise(() => {}), "connection.saving"],
+        ["when the server refuses them for another reason", () => json(422), "connection.rejected"]
+      ])("%s", async (_name, write, shown) => {
+        window.localStorage.setItem(queueKey, JSON.stringify(unsent))
+        answer({ events }, write)
+        await mount({ list: events, finished: true })
+        await settle()
+
+        expect([status(), control()]).toEqual([shown, null])
+      })
+
+      it("in a running game that refused an action", async () => {
+        await mount({ writer: me })
+        respond = () => json(422)
+        suspect(2)
+        await settle()
+
+        expect([status(), control()]).toEqual(["connection.rejected", null])
+      })
+
+      it("until the journal shows the game finished", async () => {
+        await mount({ writer: me })
+        respond = (url) => (url === "/journal" ? json(500) : json(409))
+        suspect(2)
+        await settle()
+
+        expect([status(), control()]).toEqual(["connection.rejected_finished", null])
+      })
+
+      it("when another writer took the game", async () => {
+        await mount({ writer: me })
+        answer({ events, writer: mafhost, finished: false }, () => json(409, { writer: mafhost }))
+        suspect(2)
+        await settle()
+
+        expect([document.querySelector(".lp-writer--lost") !== null, control()]).toEqual([true, null])
+      })
+
+      it("when only a finish was refused", async () => {
+        await mount({ writer: me })
+        answer({ events: over }, () => json(409))
+        press("KeyD", { shiftKey: true })
+        await settle()
+
+        expect([queued(), control()]).toEqual([[], null])
+      })
+    })
+  })
+
   describe("on disconnect", () => {
     beforeEach(async () => {
       await mount()
