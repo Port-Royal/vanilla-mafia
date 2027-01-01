@@ -119,8 +119,8 @@ RSpec.describe ProtocolJournalService do
       context "with a finish made before that" do
         let(:finishes_count) { 0 }
 
-        it "refuses the finish as a finished game does" do
-          expect { service.write([ finish ]) }.to raise_error(described_class::GameFinished)
+        it "refuses the finish as outdated, a kind of finished game" do
+          expect { service.write([ finish ]) }.to raise_error(described_class::FinishOutdated) { |error| expect(error).to be_a(described_class::GameFinished) }
         end
 
         it "saves nothing of its batch and tells nobody" do
