@@ -1255,14 +1255,27 @@ describe("LiveProtocolController and the writer of the game", () => {
   })
 
   describe("when a writing page's channel (re)subscribes", () => {
-    beforeEach(async () => {
-      await mount({ writer: me })
+    const resubscribe = async (answer) => {
+      respond = (url) => (url === "/journal" ? json(200, { players, events: deal, writer: me, ...answer }) : new Promise(() => {}))
       cable.callbacks.connected()
       await flushPromises()
+    }
+
+    beforeEach(async () => {
+      await mount({ writer: me })
+      press("KeyS")
     })
 
-    it("reads nothing: its own journal is ahead of the server's", () => {
-      expect(sent("/journal")).toEqual([])
+    it("keeps its own journal, ahead of the server's, and the keys pressed", async () => {
+      await resubscribe({ finished: false })
+
+      expect([controller.events, controller.ui.pending.type, work() !== null]).toEqual([events, "suspect", true])
+    })
+
+    it("stops writing when the game was finished meanwhile", async () => {
+      await resubscribe({ writer: null, finished: true })
+
+      expect([controller.events, banner().textContent.trim(), work()]).toEqual([deal, "writer.take_over_finished", null])
     })
   })
 
@@ -1270,7 +1283,7 @@ describe("LiveProtocolController and the writer of the game", () => {
     beforeEach(async () => {
       await mount({ writer: me })
       cable.callbacks.received({ scope: "writer", writer: me })
-      cable.callbacks.received({ scope: "journal" })
+      cable.callbacks.received({ scope: "journal", finished: false })
       await flushPromises()
     })
 
@@ -1361,16 +1374,179 @@ describe("LiveProtocolController and the writer of the game", () => {
   })
 
   describe("when the game is finished elsewhere", () => {
-    beforeEach(async () => {
-      await mount({ writer: me })
-      respond = () => json(409)
-      suspect(2)
+    const finished = { players, events, writer: null, finished: true }
+    const reset = { players, events, writer: me, finished: false }
+    const status = () => document.querySelector(".lp-status")
+    const settle = async () => {
       await flushPromises()
       await tick()
+    }
+    const answer = (journalBody, write) => { respond = (url) => (url === "/journal" ? json(200, journalBody) : write()) }
+    const signal = async (isFinished) => {
+      cable.callbacks.received({ scope: "journal", finished: isFinished })
+      await settle()
+    }
+
+    beforeEach(() => mount({ writer: me }))
+
+    describe("and the journal cannot be read after the refusal", () => {
+      beforeEach(async () => {
+        respond = () => json(409)
+        suspect(2)
+        await settle()
+      })
+
+      it("shows the refusal and no writer alert", () => {
+        expect([document.querySelector(".lp-status--bad").textContent, banner()]).toEqual(["connection.rejected", null])
+      })
     })
 
-    it("shows the refusal and no writer alert", () => {
-      expect([document.querySelector(".lp-status--bad").textContent, banner()]).toEqual(["connection.rejected", null])
+    describe("and the channel says so", () => {
+      beforeEach(async () => {
+        click('[data-tab="sheet"]')
+        press("KeyS")
+        controller.hint = "old hint"
+        answer(finished, () => json(409))
+        await signal(true)
+      })
+
+      it("shows the finished game with nothing to write or take over", () => {
+        suspect(2)
+
+        expect([banner().textContent.trim(), document.querySelector("[data-writer]"), work(), status().textContent, sent("/events")])
+          .toEqual(["writer.take_over_finished", null, null, "", []])
+      })
+
+      it("drops the half-typed move and the hint and keeps the open tab", () => {
+        expect([controller.ui.pending, document.querySelector(".lp-flash"), document.querySelector(".lp-sheet") !== null]).toEqual([null, null, true])
+      })
+
+      it("writes again once the result is reset", async () => {
+        answer(reset, () => json(200, { saved: [] }))
+        await signal(false)
+        suspect(2)
+        await settle()
+
+        expect([banner(), controller.events.at(-1).kind, sent("/events").length, status().textContent]).toEqual([null, "suspect", 1, "connection.saved"])
+      })
+    })
+
+    describe("and the channel says so while an action is on its way", () => {
+      let write
+
+      beforeEach(async () => {
+        write = deferred()
+        answer(finished, () => write.promise)
+        suspect(2)
+        await signal(true)
+      })
+
+      it("keeps showing the action and how it is doing", () => {
+        expect([controller.events.at(-1).kind, work(), status().textContent, status().classList.contains("lp-status--bad")]).toEqual(["suspect", null, "connection.saving", false])
+      })
+
+      it("has nothing left to say once the server has it", async () => {
+        write.resolve(new Response("{}", { status: 200 }))
+        await settle()
+
+        expect([queued(), status().textContent]).toEqual([[], ""])
+      })
+
+      it("says that the server refused it, keeps it, and sends it once the result is reset", async () => {
+        write.resolve(new Response("", { status: 409 }))
+        await settle()
+        const refused = [status().textContent, status().classList.contains("lp-status--bad"), queued().length]
+        answer(reset, () => json(200, { saved: [] }))
+        await signal(false)
+
+        expect([refused, queued(), sent("/events").length, status().textContent]).toEqual([["connection.rejected", true, 1], [], 2, "connection.saved"])
+      })
+    })
+
+    describe("and only a refused write tells of it", () => {
+      beforeEach(async () => {
+        answer(finished, () => json(409))
+        suspect(2)
+        await settle()
+      })
+
+      it("stops writing and still says the action was refused", () => {
+        expect([banner().textContent.trim(), work(), status().textContent, queued().length]).toEqual(["writer.take_over_finished", null, "connection.rejected", 1])
+      })
+    })
+
+    describe("and its result is reset before the refused page reads the journal", () => {
+      const refuse = async (journalAnswer) => {
+        let refusals = 1
+        respond = (url) => {
+          if (url === "/journal") return journalAnswer()
+          refusals -= 1
+          return refusals < 0 ? json(200, { saved: [] }) : json(409)
+        }
+        suspect(2)
+        await settle()
+      }
+
+      it("sends the refused action again", async () => {
+        await refuse(() => json(200, reset))
+
+        expect([queued(), sent("/events").length, status().textContent, controller.events.at(-1).kind]).toEqual([[], 2, "connection.saved", "suspect"])
+      })
+
+      it("keeps the keys pressed meanwhile", async () => {
+        const read = deferred()
+        await refuse(() => read.promise)
+        press("KeyS")
+        read.resolve(new Response(JSON.stringify(reset), { status: 200 }))
+        await settle()
+
+        expect([controller.ui.pending.type, queued()]).toEqual(["suspect", []])
+      })
+
+      it("sends it on the news of the reset when the journal could not be read before", async () => {
+        await refuse(() => json(500))
+        const before = [queued().length, status().textContent]
+        answer(reset, () => json(200, { saved: [] }))
+        await signal(false)
+
+        expect([before, queued(), status().textContent]).toEqual([[1, "connection.rejected"], [], "connection.saved"])
+      })
+
+      it("keeps an action saved while an older journal is on its way, and then reads no more", async () => {
+        const older = deferred()
+        const answers = [older.promise]
+        await refuse(() => answers.shift() ?? json(200, { ...reset, events: partway }))
+        suspect(3)
+        await settle()
+        older.resolve(new Response(JSON.stringify(reset), { status: 200 }))
+        await settle()
+        const reads = sent("/journal").length
+        await signal(false)
+
+        expect([queued(), controller.events, reads >= 2, sent("/journal").length - reads]).toEqual([[], partway, true, 0])
+      })
+    })
+
+    describe("and its result is reset before the journal is read", () => {
+      beforeEach(async () => {
+        const first = deferred()
+        const answers = [first.promise, json(200, reset)]
+        respond = () => answers.shift()
+        cable.callbacks.received({ scope: "journal", finished: true })
+        cable.callbacks.received({ scope: "journal", finished: false })
+        first.resolve(new Response(JSON.stringify(finished), { status: 200 }))
+        await settle()
+      })
+
+      it("keeps writing", () => {
+        expect([banner(), work() !== null]).toEqual([null, true])
+      })
+
+      it("reads nothing more on its next own change", async () => {
+        await signal(false)
+
+        expect(sent("/journal")).toHaveLength(2)
+      })
     })
   })
 
@@ -1394,6 +1570,76 @@ describe("LiveProtocolController and the writer of the game", () => {
       await finish()
 
       expect(window.location.hash).toBe("#form")
+    })
+
+    it("keeps its screen when the channel tells of its own finish before the answer, then opens the form", async () => {
+      const write = deferred()
+      respond = (url) => (url === "/journal" ? json(200, { players, events: over, writer: null, finished: true }) : write.promise)
+      await finish()
+      cable.callbacks.received({ scope: "journal", finished: true })
+      await flushPromises()
+      const before = [banner(), work() !== null, window.location.hash]
+      write.resolve(new Response("{}", { status: 200 }))
+      await flushPromises()
+      await tick()
+
+      expect([before, banner(), window.location.hash]).toEqual([[null, true, ""], null, "#form"])
+    })
+
+    it("hears of a finish elsewhere after its own finish was undone", async () => {
+      await finish()
+      press("KeyZ", { ctrlKey: true })
+      respond = () => json(200, { players, events, writer: null, finished: true })
+      cable.callbacks.received({ scope: "journal", finished: true })
+      await flushPromises()
+
+      expect([banner().textContent.trim(), work()]).toEqual(["writer.take_over_finished", null])
+    })
+
+    it("leaves the finished stage when its finish was refused and the result is reset already", async () => {
+      respond = (url) => (url === "/journal" ? json(200, { players, events, writer: me, finished: false }) : json(409))
+      await finish()
+
+      expect([controller.state.stage, work() !== null, queued(), document.querySelector(".lp-status").textContent, window.location.hash])
+        .toEqual(["speech", true, [], "connection.saved", ""])
+    })
+
+    it("hears of a finish elsewhere while its own waits behind a refused action", async () => {
+      respond = (url) => (url === "/journal" ? json(200, { players, events, writer: null, finished: true }) : json(422))
+      suspect(2)
+      await flushPromises()
+      await tick()
+      await finish()
+      cable.callbacks.received({ scope: "journal", finished: true })
+      await flushPromises()
+
+      expect([banner().textContent.trim(), work()]).toEqual(["writer.take_over_finished", null])
+    })
+
+    describe("after another judge did", () => {
+      beforeEach(async () => {
+        const write = deferred()
+        respond = (url) => (url === "/journal" ? json(200, { players, events, writer: null, finished: true }) : write.promise)
+        suspect(2)
+        await finish()
+        write.resolve(new Response("", { status: 409 }))
+        await flushPromises()
+        await tick()
+      })
+
+      it("shows the finished game and drops its own finish", () => {
+        expect([banner().textContent.trim(), work(), controller.state.stage, queued().flatMap((item) => item.events.map((event) => event.kind))])
+          .toEqual(["writer.take_over_finished", null, "speech", ["suspect"]])
+      })
+
+      it("stays on the page when the rest is sent after a reset", async () => {
+        respond = (url) => (url === "/journal" ? json(200, { players, events, writer: me, finished: false }) : json(200, { saved: [] }))
+        cable.callbacks.received({ scope: "journal", finished: false })
+        await flushPromises()
+        await tick()
+
+        expect([queued(), work() !== null, window.location.hash]).toEqual([[], true, ""])
+      })
     })
 
     it("stays when the finish is lost to another writer and the game is taken back", async () => {

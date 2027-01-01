@@ -72,8 +72,20 @@ RSpec.describe LiveProtocolChannel do
   end
 
   describe ".journal_changed" do
-    it "tells the judges to read the journal again" do
-      expect { described_class.journal_changed(game) }.to have_broadcasted_to(game).from_channel(described_class).with(scope: "journal")
+    context "with a game in progress" do
+      it "tells the judges that the journal changed and the game goes on" do
+        expect { described_class.journal_changed(game) }
+          .to have_broadcasted_to(game).from_channel(described_class).with(scope: "journal", finished: false)
+      end
+    end
+
+    context "with a finished game" do
+      let_it_be(:finished_game) { create(:game, game_number: 2, result: "draw") }
+
+      it "tells the judges that the game is finished" do
+        expect { described_class.journal_changed(finished_game) }
+          .to have_broadcasted_to(finished_game).from_channel(described_class).with(scope: "journal", finished: true)
+      end
     end
   end
 end
