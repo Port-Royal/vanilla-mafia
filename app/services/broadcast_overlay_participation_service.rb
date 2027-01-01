@@ -23,7 +23,7 @@ class BroadcastOverlayParticipationService
     return if @fields.empty?
 
     places.each do |game_id, seat|
-      Game.find(game_id).with_stored_state { |stored| broadcast_seat(stored, seat) } if seat
+      Game.find(game_id).with_stored_state { |stored| BroadcastOverlaySeatService.call(stored:, seat:, fields: @fields) } if seat
     end
   end
 
@@ -34,19 +34,5 @@ class BroadcastOverlayParticipationService
     return [ now ] unless @moved
 
     [ [ @participation.game_id_before_last_save, @participation.seat_before_last_save ], now ]
-  end
-
-  def broadcast_seat(game, seat)
-    BroadcastOverlaySeatService.call(stored: game, seat:, fields: @fields)
-    broadcast_night_block(game, seat) if @fields.include?("role_code") && game.roles_public?
-  end
-
-  # Shots and checks carry the team of the seat they name, which comes from its role.
-  def broadcast_night_block(game, seat)
-    { "shots" => game.public_shots, "checks" => game.public_checks }.each do |scope, entries|
-      next if entries.none? { |entry| entry[:target_seat] == seat }
-
-      GameProtocolChannel.broadcast_to(game, { scope:, scope.to_sym => entries })
-    end
   end
 end

@@ -111,68 +111,17 @@ RSpec.describe "Avo game participation broadcasts" do
     context "with the role changed" do
       before { save_participation.call(role_code: "don") }
 
-      it "sends the shots and the checks with the new team after the role" do
-        expect(sent).to eq([
-          seat_message.call(3, "role_code", "don"),
-          [ game, { scope: "shots", shots: [ { night: 1, target_seat: 3, team: "black" } ] } ],
-          [ game, { scope: "checks", checks: [ { night: 1, kind: "don", target_seat: 3, result: "not_sheriff", team: "black" } ] } ]
-        ])
-      end
-    end
-
-    context "with the role changed while roles are hidden" do
-      let(:hide_roles) { true }
-
-      before { save_participation.call(role_code: "don") }
-
-      it "sends nothing" do
-        expect(sent).to be_empty
-      end
-    end
-
-    context "with only the player changed" do
-      before { save_participation.call(player_id: new_player.id) }
-
-      it "sends the name only" do
-        expect(sent).to eq([ seat_message.call(3, "player_name", "Борис") ])
+      it "sends the role only: the overlay colours the block by it" do
+        expect(sent).to eq([ seat_message.call(3, "role_code", "don") ])
       end
     end
 
     context "with the participation deleted" do
       before { delete participation_path }
 
-      it "sends them without the team" do
-        expect(sent).to eq([
-          seat_message.call(3, "player_name", ""),
-          [ game, { scope: "shots", shots: [ { night: 1, target_seat: 3, team: nil } ] } ],
-          [ game, { scope: "checks", checks: [ { night: 1, kind: "don", target_seat: 3, result: "not_sheriff", team: nil } ] } ]
-        ])
+      it "clears the seat only" do
+        expect(sent).to eq([ seat_message.call(3, "player_name", "") ])
       end
-    end
-
-    context "with the role of another seat changed" do
-      let(:other) { create(:game_participation, game:, seat: 4, role_code: "peace") }
-
-      before { patch "/avo/resources/game_participations/#{other.id}", params: { game_participation: { role_code: "don" } } }
-
-      it "sends that role only" do
-        expect(sent).to eq([ seat_message.call(4, "role_code", "don") ])
-      end
-    end
-  end
-
-  context "when only a check names the seat" do
-    before do
-      create(:game_protocol_event, game:, position: 1, kind: "don_check", phase: "night", day_number: 0, target_seats: [ 3 ],
-                                   metadata: { "result" => "not_sheriff" })
-      save_participation.call(role_code: "don")
-    end
-
-    it "sends the checks without the shots" do
-      expect(sent).to eq([
-        seat_message.call(3, "role_code", "don"),
-        [ game, { scope: "checks", checks: [ { night: 1, kind: "don", target_seat: 3, result: "not_sheriff", team: "black" } ] } ]
-      ])
     end
   end
 

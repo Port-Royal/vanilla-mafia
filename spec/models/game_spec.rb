@@ -381,39 +381,21 @@ RSpec.describe Game, type: :model do
     let(:night_event) { ->(position, kind, day, targets, metadata = {}) { create(:game_protocol_event, game: shot_game, position:, kind:, phase: "night", day_number: day, target_seats: targets, metadata:) } }
 
     before do
-      create(:role, code: "mafia") unless Role.exists?(code: "mafia")
-      create(:game_participation, game: shot_game, seat: 5, role_code: "mafia")
       night_event.call(3, "shot", 1, [ 5 ])
       night_event.call(1, "miss_shot", 0, [ 7 ], { "miss" => nil })
       night_event.call(2, "miss_shot", 0, [], { "miss" => "no_shot" })
       create(:game_protocol_event, kind: "shot", phase: "night", day_number: 0, target_seats: [ 9 ])
     end
 
-    it "gives one entry per night of this game, a miss with no seat, the target's team" do
-      expect(shot_game.public_shots).to eq([ { night: 1, target_seat: nil, team: nil }, { night: 2, target_seat: 5, team: "black" } ])
-    end
-
-    it "gives a target with a role outside the game's four no team" do
-      create(:role, code: "maf") unless Role.exists?(code: "maf")
-      create(:game_participation, game: shot_game, seat: 6, role_code: "maf")
-      night_event.call(4, "shot", 2, [ 6 ])
-
-      expect(shot_game.public_shots.last).to eq(night: 3, target_seat: 6, team: nil)
-    end
-
-    it "gives a civilian target the red team" do
-      create(:role, code: "peace") unless Role.exists?(code: "peace")
-      create(:game_participation, game: shot_game, seat: 6, role_code: "peace")
-      night_event.call(4, "shot", 2, [ 6 ])
-
-      expect(shot_game.public_shots.last).to eq(night: 3, target_seat: 6, team: "red")
+    it "gives one entry per night of this game, a miss with no seat" do
+      expect(shot_game.public_shots).to eq([ { night: 1, target_seat: nil }, { night: 2, target_seat: 5 } ])
     end
 
     context "when roles are hidden" do
       let(:hide_roles) { true }
 
-      it "still gives the shots, since a kill is public, without the team" do
-        expect(shot_game.public_shots).to eq([ { night: 1, target_seat: nil, team: nil }, { night: 2, target_seat: 5, team: nil } ])
+      it "still gives the shots, since a kill is public" do
+        expect(shot_game.public_shots).to eq([ { night: 1, target_seat: nil }, { night: 2, target_seat: 5 } ])
       end
     end
   end
@@ -430,16 +412,11 @@ RSpec.describe Game, type: :model do
       create(:game_protocol_event, position: 1, kind: "don_check", phase: "night", day_number: 0, target_seats: [ 5 ], metadata: { "result" => "not_sheriff" })
     end
 
-    before do
-      create(:role, code: "mafia") unless Role.exists?(code: "mafia")
-      create(:game_participation, game: checked_game, seat: 4, role_code: "mafia")
-    end
-
-    it "lists the checks of this game in order, a skipped check with no seat, with the target's team" do
+    it "lists the checks of this game in order, a skipped check with no seat" do
       expect(checked_game.public_checks).to eq([
-        { night: 1, kind: "don", target_seat: 2, result: "sheriff", team: nil },
-        { night: 2, kind: "don", target_seat: nil, result: nil, team: nil },
-        { night: 2, kind: "sheriff", target_seat: 4, result: "black", team: "black" }
+        { night: 1, kind: "don", target_seat: 2, result: "sheriff" },
+        { night: 2, kind: "don", target_seat: nil, result: nil },
+        { night: 2, kind: "sheriff", target_seat: 4, result: "black" }
       ])
     end
 

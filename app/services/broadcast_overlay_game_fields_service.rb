@@ -1,5 +1,5 @@
 # Tells the overlay which fields of its info block and which display settings a save of the game wrote, by the protocol
-# form's autosave or in the admin. The result and hide_roles go through BroadcastGameStateService.
+# form, autosaved or saved whole, or in the admin. The result and hide_roles go through BroadcastGameStateService.
 class BroadcastOverlayGameFieldsService
   # Each column with the field the overlay knows it by and its value there: text, which
   # game_overlay_controller.js trims, and "1" or "0" for a setting.

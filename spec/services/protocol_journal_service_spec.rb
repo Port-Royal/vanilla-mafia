@@ -394,8 +394,8 @@ RSpec.describe ProtocolJournalService do
   end
 
   # The writer's message is the first to go out after the commit, so what happens then falls between the commit and the
-  # overlay's messages.
-  describe "a change another request makes between the commit and the overlay's messages" do
+  # other messages.
+  describe "a change another request makes between the commit and the messages" do
     let_it_be(:role_sheriff) { create(:role, code: "sheriff") }
 
     let(:hide_roles) { false }
@@ -408,11 +408,15 @@ RSpec.describe ProtocolJournalService do
     let(:change_game) { ->(changes) { Game.where(id: game.id).update_all(changes) } }
     let(:change_seat) { ->(changes) { GameParticipation.where(id: seat_two.id).update_all(changes) } }
     let(:role_message) { ->(seat, value) { { scope: "participation", seat:, field: "role_code", value: } } }
-    let(:shots_message) { ->(team) { { scope: "shots", shots: [ { night: 2, target_seat: 3, team: } ] } } }
+    let(:shots_message) { { scope: "shots", shots: [ { night: 2, target_seat: 3 } ] } }
     let(:role_fields) { sent.pluck(:field) & %w[role_code hide_roles] }
+    let(:finished_signals) { judges.select { |payload| payload[:scope] == "journal" }.pluck(:finished) }
 
     before do
-      allow(LiveProtocolChannel).to receive(:broadcast_to) { |_target, payload| meanwhile.call if payload[:scope] == "writer" }
+      allow(LiveProtocolChannel).to receive(:broadcast_to) do |_target, payload|
+        judges << payload
+        meanwhile.call if payload[:scope] == "writer"
+      end
       service.write(events)
     end
 
@@ -424,8 +428,8 @@ RSpec.describe ProtocolJournalService do
         expect(role_fields).to be_empty
       end
 
-      it "sends the shots without a team" do
-        expect(sent).to include(shots_message.call(nil))
+      it "still sends the shots" do
+        expect(sent).to include(shots_message)
       end
 
       it "sends no check" do
@@ -447,13 +451,37 @@ RSpec.describe ProtocolJournalService do
       end
     end
 
+    context "when it sets the game the write finished back in progress and tells the judges" do
+      let(:other_game) { Game.find(game.id) }
+      let(:meanwhile) do
+        lambda do
+          other_game.update!(result: "in_progress")
+          BroadcastGameStateService.call(game: other_game)
+        end
+      end
+      let(:events) { [ finish ] }
+
+      it "does not tell the judges after it that the game is finished" do
+        expect(finished_signals).to eq([ false, false ])
+      end
+    end
+
+    context "when it finishes the game the write left in progress" do
+      let(:meanwhile) { -> { change_game.call(result: "draw") } }
+      let(:events) { [ note ] }
+
+      it "tells the judges that the game is finished" do
+        expect(finished_signals).to eq([ true ])
+      end
+    end
+
     context "when it reveals the roles" do
       let(:hide_roles) { true }
       let(:meanwhile) { -> { change_game.call(hide_roles: false) } }
       let(:events) { [ deal, shot ] }
 
-      it "sends the written role and the team of the shot" do
-        expect(sent).to include(role_message.call(2, "sheriff"), shots_message.call("black"))
+      it "sends the written role and the shot" do
+        expect(sent).to include(role_message.call(2, "sheriff"), shots_message)
       end
     end
 
@@ -471,19 +499,20 @@ RSpec.describe ProtocolJournalService do
       let(:events) { [ deal, left, shot ] }
 
       it "sends nothing for the seat, and the rest" do
-        expect([ sent.pluck(:scope), sent ]).to match([ %w[shots phase], include(shots_message.call("black")) ])
+        expect([ sent.pluck(:scope), sent ]).to match([ %w[shots phase], include(shots_message) ])
       end
     end
   end
 
-  describe "the lock the overlay's messages are sent under" do
+  describe "the lock the messages are sent under" do
     let(:seen) { [] }
     let(:events) { [ left, note.merge(client_id: "c3", kind: "foul", target_seats: [ 2 ]) ] }
     let!(:depth) { Game.connection.open_transactions }
 
     before do
       allow(game).to receive(:with_stored_state).and_call_original
-      allow(GameProtocolChannel).to receive(:broadcast_to) { seen << Game.connection.open_transactions }
+      allow(GameProtocolChannel).to receive(:broadcast_to) { |_target, payload| seen << [ payload[:scope], Game.connection.open_transactions ] }
+      allow(LiveProtocolChannel).to receive(:broadcast_to) { |_target, payload| seen << [ payload[:scope], Game.connection.open_transactions ] }
     end
 
     it "is taken once for the whole write" do
@@ -492,15 +521,23 @@ RSpec.describe ProtocolJournalService do
       expect(game).to have_received(:with_stored_state).once
     end
 
-    it "is held for every message" do
+    it "is held for the judges' journal signal, then every message of the overlay" do
       service.write(events)
 
-      expect(seen).to eq([ depth + 1 ] * 3)
+      expect(seen).to eq([ [ "writer", depth ], *%w[journal participation fouls phase].map { |scope| [ scope, depth + 1 ] } ])
     end
 
-    it "is not taken when the overlay shows nothing new" do
+    it "is held for the journal signal when the overlay shows nothing new" do
       service.write([ note ])
+      seen.clear
       service.write([ note.merge(client_id: "c9") ])
+
+      expect(seen).to eq([ [ "journal", depth + 1 ] ])
+    end
+
+    it "is not taken by a retry, which changes nothing" do
+      service.write([ note ])
+      service.write([ note ])
 
       expect(game).to have_received(:with_stored_state).once
     end
