@@ -48,7 +48,6 @@ export default class extends Controller {
     this.lost = null
     this.elsewhere = false
     this.behind = false
-    this.copied = false
     this.readAt = 0
     this.events = []
     this.heard = false
@@ -150,19 +149,18 @@ export default class extends Controller {
   }
 
   // The page may be rendered before the last changes of the tab that recorded were saved. Taken for changes of others
-  // later, they would cost the judge the unsent actions, so a page that writes goes on from what that tab showed, with the
-  // names the page has. The copied roles may be older than the protocol form: the next journal read brings them. A
-  // finish in the copy counts only while it is unsent: the page shows a game in progress, so a saved one is gone with the
-  // result.
+  // later, they would cost the judge the unsent actions, so a page that writes goes on from what that tab showed. The
+  // players stay those of the page, newer than the copy's if the protocol form changed them, without the roles of an
+  // assignment undone since. A finish in the copy counts only while it is unsent: the page shows a game in progress, so a
+  // saved one is gone with the result.
   openingJournal(copy) {
     const rendered = { players: this.playersValue, events: this.eventsValue }
     if (!copy || this.readOnly || this.mayBeOlder(copy)) return rendered
     const ids = (events) => applyQueued(events, this.queue.items).events.map((event) => event.client_id).join()
     const events = copy.events.filter((event) => event.kind !== "game_finished")
     if (ids(events) === ids(rendered.events)) return rendered
-    this.copied = true
-    const roles = Object.fromEntries(copy.players.map((player) => [player.seat, player.role_code]))
-    return { players: restorePlayers(rendered.players, [{ metadata: { previous_roles: roles } }]), events }
+    const kept = new Set(events.map((event) => event.client_id))
+    return { players: restorePlayers(rendered.players, rendered.events.filter((event) => !kept.has(event.client_id))), events }
   }
 
   // The server's journal with the unsent actions on top.
@@ -479,10 +477,7 @@ export default class extends Controller {
     else if (outdated) this.queue.discard()
     if (!this.readOnly) {
       if (journal.finished ? this.finishedHere(journal) : !this.refused && !movedOn && !this.finishOutdated) {
-        if (!this.claiming) {
-          this.writer = journal.writer
-          if (this.copied) this.takePlayers(journal)
-        }
+        if (!this.claiming) this.writer = journal.writer
         this.queue.persist()
         return true
       }
@@ -512,14 +507,6 @@ export default class extends Controller {
     // report as saved either: after a refused finish that would open the protocol form.
     if (!this.readOnly && this.queue.items.length > 0) this.queue.flush()
     return true
-  }
-
-  // The page shows this very journal already, but opened with the roles of a copy. What the judge has entered stays: with a
-  // text field on the screen the change shows with the next key, as a new screen would clear the field.
-  takePlayers(journal) {
-    this.copied = false
-    this.showJournal(journal.players, journal.events)
-    if (!this.element.querySelector("input")) this.render()
   }
 
   // This page's own finish reached the journal: it opens the protocol form once the answer comes, so the console stays

@@ -946,28 +946,13 @@ describe("LiveProtocolController in two tabs of one browser", () => {
     expect([shown(second), records(second)]).toEqual([[8], true])
   })
 
-  it("shows the names as the page has them, with the roles of the copied journal", async () => {
-    const renamed = players.map((player) => ({ ...player, name: `new ${player.seat}`, role_code: "stale" }))
+  it("shows the players as the page has them on the copied journal", async () => {
+    const renamed = players.map((player) => ({ ...player, name: `new ${player.seat}`, role_code: "sheriff" }))
     speak(first, 3)
     await settle()
     second = await open({ events: journal, players: renamed })
 
-    expect([shown(second), second.players]).toEqual([[3], players.map((player) => ({ ...player, name: `new ${player.seat}` }))])
-  })
-
-  it("leaves the text being typed alone when it takes the players of the journal after the copy", async () => {
-    speak(first, 3)
-    await settle()
-    second = await open({ events: journal })
-    server.players = players.map((player) => ({ ...player, name: `new ${player.seat}` }))
-    second.ui = { ...second.ui, pending: { type: "note", mode: "text", seats: [] } }
-    second.render("pending_text")
-    const field = document.activeElement
-    field.value = "typed"
-    second.channel.connected()
-    await settle()
-
-    expect([field.id, field.isConnected, document.activeElement === field, second.players[0].name]).toEqual(["lp-pending-text", true, true, "new 1"])
+    expect([shown(second), second.players]).toEqual([[3], renamed])
   })
 
   // Before the roles are assigned in the journal, they are those of the protocol form.
@@ -1007,17 +992,61 @@ describe("LiveProtocolController in two tabs of one browser", () => {
       expect([role(second, 5), kinds(second.events)]).toEqual(["sheriff", ["deal"]])
     })
 
-    it("does not draw the screen again on later reads, nor on any in a page opened with its own journal", async () => {
+    it("keeps the role when the roles are assigned before the journal is read and undone after it", async () => {
+      second.perform(assign)
       await read(second)
-      const reloaded = await open()
-      const screens = [second, reloaded].map((tab) => tab.element.querySelector("#lp-work"))
-      second.queue.take()
-      await read(second)
-      const kept = screens[0].isConnected
-      reloaded.queue.take()
-      await read(reloaded)
+      second.undo()
 
-      expect([kept, screens[1].isConnected]).toEqual([true, true])
+      expect([role(second, 5), kinds(second.events)]).toEqual(["sheriff", ["deal"]])
+    })
+
+    it("shows the assigned roles when the page was rendered before the assignment was saved", async () => {
+      second.perform(assign)
+      await settle()
+      const reloaded = await open({ events: [] })
+
+      expect([role(reloaded, 1), role(reloaded, 5), kinds(reloaded.events)]).toEqual(["don", "peace", ["deal", "roles"]])
+    })
+
+    it("keeps a role changed on the form after the assignment", async () => {
+      second.perform(assign)
+      await settle()
+      const { events } = server
+      speak(second, 3)
+      await settle()
+      const edited = players.map((player) => ({ ...player, role_code: player.seat === 6 ? "sheriff" : "peace" }))
+      const reloaded = await open({ events, players: edited })
+
+      expect([reloaded.players, kinds(reloaded.events)]).toEqual([edited, ["deal", "roles", "speaker"]])
+    })
+
+    it("shows no assigned roles when the page was rendered before their undo was saved", async () => {
+      second.perform(assign)
+      await settle()
+      const { events } = server
+      const assigned = players.map((player) => ({ ...player, role_code: events.at(-1).metadata.roles[player.seat] }))
+      second.undo()
+      await settle()
+      const reloaded = await open({ events, players: assigned })
+
+      expect([role(reloaded, 1), kinds(reloaded.events)]).toEqual([null, ["deal"]])
+    })
+
+    it("takes nothing from a journal that may be older than its claim on the way", async () => {
+      const { events } = server
+      let release
+      second = await open({ events: [], writer: { ...mafhost, claimed_at: "2026-12-02T13:00:00.000Z", released_at: "2026-12-02T13:30:00.000Z" } })
+      server.held = new Promise((resolve) => { release = resolve })
+      second.perform(assign)
+      server.held = null
+      server.events = []
+      await read(second)
+      const claiming = kinds(second.events)
+      server.events = events
+      release()
+      await settle()
+
+      expect([claiming, kinds(second.events), kinds(server.events)]).toEqual([["deal", "roles"], ["deal", "roles"], ["deal", "roles"]])
     })
 
     it("keeps the roles that an unsent action has assigned", async () => {
@@ -1028,27 +1057,32 @@ describe("LiveProtocolController in two tabs of one browser", () => {
       expect([role(second, 1), role(second, 5), kinds(second.events), second.queue.items.length]).toEqual(["don", "peace", ["deal", "roles"], 1])
     })
 
-    it("does not bring back the roles of an action undone and still unsent", async () => {
+    it.each([
+      ["before the assignment was saved", { events: [], players: changed }],
+      ["after the assignment was saved", {}]
+    ])("does not bring back the roles of an action undone and still unsent in a page rendered %s", async (_name, rendered) => {
       second.perform(assign)
       await settle()
       const assigned = server.events.at(-1)
       server.players = players.map((player) => ({ ...player, role_code: assigned.metadata.roles[player.seat] }))
       server.down = `/events/${assigned.action_id}`
       second.undo()
-      second = await open({ events: [] })
+      second = await open(rendered)
+      const opened = role(second, 1)
       await read(second)
 
-      expect([role(second, 1), kinds(second.events), second.queue.items.length]).toEqual([null, ["deal"], 1])
+      expect([opened, role(second, 1), kinds(second.events), second.queue.items.length]).toEqual([null, null, ["deal"], 1])
     })
   })
 
-  it("shows the players as the page has them when the journal is the same", async () => {
+  it("shows the page as the server rendered it when the journal is the same", async () => {
     const changed = players.map((player) => ({ ...player, name: `new ${player.seat}`, role_code: "sheriff" }))
     speak(first, 3)
     await settle()
-    second = await open({ players: changed })
+    const events = server.events.map((event) => ({ ...event, position: 1 }))
+    second = await open({ events, players: changed })
 
-    expect(second.players).toEqual(changed)
+    expect([second.players, second.events]).toEqual([changed, events])
   })
 
   // Nobody led when the first tab recorded, and it never heard of a claim: others may have written since.
