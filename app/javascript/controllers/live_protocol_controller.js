@@ -69,8 +69,11 @@ export default class extends Controller {
       sleep: (delay) => this.waitToRepeat(delay),
       ready: () => this.readBeforeSending()
     })
+    // Read first: what follows stores a copy of its own.
+    const copy = this.queue.shownSince(0)
     this.follow(JSON.parse(this.writerValue || "null"), this.finishedValue)
-    this.showJournal(this.playersValue, this.eventsValue)
+    const { players, events } = this.openingJournal(copy)
+    this.showJournal(players, events)
     this.ui = emptyUi()
     this.tellDroppedFinish()
     this.scroll = {}
@@ -138,6 +141,28 @@ export default class extends Controller {
     if (unsent && readOnlyFor(writer, this.self)) this.drop(writer)
   }
 
+  // Under a claim of this browser nobody else writes, so a copy made under it has all that the page was rendered with. One
+  // made under an earlier claim, or under that of a writer who released the game since, may lack what others wrote.
+  mayBeOlder({ claimedAt = "" }) {
+    const claim = this.writer?.claimed_at ?? ""
+    return claimedAt < claim || (claimedAt === claim && claimNeeded(this.writer, this.self))
+  }
+
+  // The page may be rendered before the last changes of the tab that recorded were saved. Taken for changes of others
+  // later, they would cost the judge the unsent actions, so a page that writes goes on from what that tab showed. The
+  // players stay those of the page, newer than the copy's if the protocol form changed them, without the roles of an
+  // assignment undone since. A finish in the copy counts only while it is unsent: the page shows a game in progress, so a
+  // saved one is gone with the result.
+  openingJournal(copy) {
+    const rendered = { players: this.playersValue, events: this.eventsValue }
+    if (!copy || this.readOnly || this.mayBeOlder(copy)) return rendered
+    const ids = (events) => applyQueued(events, this.queue.items).events.map((event) => event.client_id).join()
+    const events = copy.events.filter((event) => event.kind !== "game_finished")
+    if (ids(events) === ids(rendered.events)) return rendered
+    const kept = new Set(events.map((event) => event.client_id))
+    return { players: restorePlayers(rendered.players, rendered.events.filter((event) => !kept.has(event.client_id))), events }
+  }
+
   // The server's journal with the unsent actions on top.
   showJournal(players, serverEvents) {
     this.journal = { players, events: serverEvents }
@@ -147,10 +172,12 @@ export default class extends Controller {
     this.queue.persist()
   }
 
-  // What another tab goes on from with no connection: nothing once the game is finished and all of it is saved.
+  // What another tab goes on from with no connection, or opens with: nothing once the game is finished and all of it is
+  // saved, nor between a loss of the game and the next journal read. `claimedAt`: the last claim known to the page.
   get shownToTabs() {
+    if (!this.journal) return null
     const finished = this.finished || this.events.some((event) => event.kind === "game_finished")
-    return finished && this.queue.items.length === 0 ? null : { players: this.players, events: this.events }
+    return finished && this.queue.items.length === 0 ? null : { players: this.players, events: this.events, claimedAt: this.writer?.claimed_at }
   }
 
   // A (re)subscription hears nothing of what changed before it, so the page reads the journal again.
@@ -309,9 +336,10 @@ export default class extends Controller {
   }
 
   // A page that writes knows its own changes: it reads the journal only to stop once the game is finished or, after a
-  // (re)subscription, was taken by another writer, and again when more news comes before that answer, or after a refusal,
-  // which may be a reset of the result. A finish heard of while this page's own is not on its way ends the game here too,
-  // even if the journal cannot be read: it is another's, or this page's own, saved before its retry was refused.
+  // (re)subscription, was taken by another writer, and again when more news comes before that answer, after a refusal,
+  // which may be a reset of the result, or on a claim it did not know of, its own first one too. A finish heard of
+  // while this page's own is not on its way ends the game here too, even if the journal cannot be read: it is another's, or
+  // this page's own, saved before its retry was refused.
   // News of an older finish leaves it alone.
   received(data) {
     if (data.scope === "writer") this.writerChanged(data.writer)
@@ -325,8 +353,8 @@ export default class extends Controller {
       return
     }
     if (readOnlyFor(writer, this.self)) this.lose(writer)
-    // The journal being read may be older than this news.
-    else if (this.latestRefresh?.pending) this.refresh()
+    // The journal being read may be older than this news. A claim the page did not know of may follow one it missed.
+    else if (this.latestRefresh?.pending || writer.claimed_at !== this.writer?.claimed_at) this.refresh()
   }
 
   // Another writer took the game: the page says so at once and then shows the server's journal. The
@@ -344,6 +372,8 @@ export default class extends Controller {
   drop(writer, journal = null) {
     const here = !readOnlyFor(writer, this.self) && !claimNeeded(writer, this.self)
     this.lost = { writer, dropped: droppedActions(this.queue.items, journal), here }
+    // The page still shows what is dropped: not for other tabs.
+    this.journal = null
     this.queue.discard()
     this.finishing = false
     this.writer = writer
@@ -389,7 +419,9 @@ export default class extends Controller {
     if (!read) {
       this.behind = true
       this.follow(this.writer, this.finished)
-      const { players, events } = this.queue.shownSince(this.readAt) ?? this
+      const copy = this.queue.shownSince(this.readAt)
+      // With no claim in the copy its tab had just made the first one: nothing is known to be newer.
+      const { players, events } = !copy || copy.claimedAt < this.writer?.claimed_at ? this : copy
       this.showJournal(players, events)
     }
     this.queue.flush()
@@ -453,6 +485,7 @@ export default class extends Controller {
     if (!this.readOnly) {
       if (journal.finished ? this.finishedHere(journal) : !this.refused && !movedOn && !this.finishOutdated) {
         if (!this.claiming) this.writer = journal.writer
+        this.queue.persist()
         return true
       }
       if (journal.finished || movedOn) {
