@@ -273,6 +273,55 @@ describe("LiveProtocolController and a finish made before the game was finished 
     expect([queuedKinds(), controller.finishesCount]).toEqual([["game_finished"], 2])
   })
 
+  describe("with a finish made after a finish and a reset elsewhere the page has read of, and not sent yet", () => {
+    const hear = async (news) => {
+      cable.callbacks.received({ scope: "journal", finished: true, ...news })
+      await settle()
+    }
+
+    beforeEach(async () => {
+      finishElsewhere()
+      reset()
+      await resubscribe()
+      online = false
+      await suspect(2)
+      await finish()
+    })
+
+    it("keeps the finish when the news of the old one comes late, and finishes the game with it", async () => {
+      await hear({ finishes_count: 3 })
+      const kept = [queuedKinds(), controller.state.stage]
+      await retry()
+
+      expect([kept, game.finished, window.location.hash]).toEqual([[["suspect", "game_finished"], "finished"], true, "#form"])
+    })
+
+    it.each([
+      ["of a newer finish", { finishes_count: 4 }],
+      ["that does not say which finish it is about", {}]
+    ])("drops the finish at news %s", async (_name, news) => {
+      await hear(news)
+
+      expect(queuedKinds()).toEqual(["suspect"])
+    })
+
+    it("drops a finish stored without the number", async () => {
+      delete controller.queue.finish.finishesCount
+      await hear({ finishes_count: 3 })
+
+      expect(queuedKinds()).toEqual(["suspect"])
+    })
+
+    // A game finished before the finishes were counted: its number does not tell that the finish is another one.
+    it("drops the finish when the game is finished with no newer number, once the journal says so", async () => {
+      game.finished = true
+      online = true
+      await hear({ finishes_count: 3 })
+
+      expect([queuedKinds(), document.querySelector(".lp-writer").textContent.trim()]).toEqual([["suspect"], "writer.take_over_finished"])
+    })
+  })
+
   describe("with its finish saved and only the answer lost", () => {
     beforeEach(async () => {
       vi.mocked(fetch).mockImplementationOnce((url, options) => serve(url, options).then(() => { throw new TypeError("offline") }))
@@ -355,7 +404,7 @@ describe("LiveProtocolController and a finish made before the game was finished 
       expect([writes().map((call) => call.body.finishes_count), game.finished, window.location.hash]).toEqual([[3], true, "#form"])
     })
 
-    // The page has read of the finish elsewhere and the reset already when the news of that finish comes.
+    // The page has read of the finish elsewhere and the reset already when the news of that finish comes, with no number.
     it("says nothing of its dropped finish when the judge has finished the game again before the read", async () => {
       finishElsewhere()
       reset()

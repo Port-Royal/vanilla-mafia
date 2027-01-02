@@ -94,16 +94,16 @@ RSpec.describe LiveProtocolChannel do
     context "with a game in progress" do
       it "tells the judges that the journal changed and the game goes on" do
         expect { described_class.journal_changed(game) }
-          .to have_broadcasted_to(game).from_channel(described_class).with(scope: "journal", finished: false)
+          .to have_broadcasted_to(game).from_channel(described_class).with(scope: "journal", finished: false, finishes_count: 0)
       end
     end
 
     context "with a finished game" do
-      let_it_be(:finished_game) { create(:game, game_number: 2, result: "draw") }
+      let_it_be(:finished_game) { create(:game, game_number: 2, result: "draw").tap { |game| game.update!(finishes_count: 4) } }
 
-      it "tells the judges that the game is finished" do
+      it "tells the judges that the game is finished, and which finish it is" do
         expect { described_class.journal_changed(finished_game) }
-          .to have_broadcasted_to(finished_game).from_channel(described_class).with(scope: "journal", finished: true)
+          .to have_broadcasted_to(finished_game).from_channel(described_class).with(scope: "journal", finished: true, finishes_count: 4)
       end
     end
   end

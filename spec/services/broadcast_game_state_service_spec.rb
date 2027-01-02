@@ -8,7 +8,7 @@ RSpec.describe BroadcastGameStateService do
   let(:stored_after_save) { {} }
   let(:store) { ->(changes) { Game.where(id: game.id).update_all(changes) if changes.any? } }
   let(:phase) { ->(name) { [ GameProtocolChannel, game, { scope: "phase", phase: name } ] } }
-  let(:journal_signal) { ->(finished) { [ LiveProtocolChannel, game, { scope: "journal", finished: } ] } }
+  let(:journal_signal) { ->(finished, finishes_count) { [ LiveProtocolChannel, game, { scope: "journal", finished:, finishes_count: } ] } }
   let(:role_visibility) do
     lambda do |hide_roles|
       [
@@ -33,7 +33,7 @@ RSpec.describe BroadcastGameStateService do
     let(:saved) { { result: "draw" } }
 
     it "sends the phase, the journal signal, then the roles" do
-      expect(sent).to eq([ phase.call("finished"), journal_signal.call(true), *role_visibility.call("0") ])
+      expect(sent).to eq([ phase.call("finished"), journal_signal.call(true, 1), *role_visibility.call("0") ])
     end
   end
 
@@ -67,7 +67,7 @@ RSpec.describe BroadcastGameStateService do
   context "when another request hides the roles of a game this one sets back in progress" do
     let(:loaded) { { result: "draw", hide_roles: false } }
     let(:saved) { { result: "in_progress" } }
-    let(:hidden_running_game) { [ phase.call("start"), journal_signal.call(false), *role_visibility.call("1") ] }
+    let(:hidden_running_game) { [ phase.call("start"), journal_signal.call(false, 0), *role_visibility.call("1") ] }
 
     context "with the other saved first" do
       let(:stored_before_save) { { hide_roles: true } }
@@ -126,7 +126,7 @@ RSpec.describe BroadcastGameStateService do
       let(:saved) { { result: "mafia_victory" } }
 
       it "sends the phase, the journal signal, then the roles" do
-        expect(sent).to eq([ phase.call("finished"), journal_signal.call(true), *role_visibility.call("0") ])
+        expect(sent).to eq([ phase.call("finished"), journal_signal.call(true, 1), *role_visibility.call("0") ])
       end
     end
   end

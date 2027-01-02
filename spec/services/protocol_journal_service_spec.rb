@@ -99,7 +99,7 @@ RSpec.describe ProtocolJournalService do
       it "tells the judges that the journal changed and the game is finished" do
         service.write([ note, note.merge(client_id: "c2", kind: "game_finished", metadata: { result: "draw" }) ])
 
-        expect(judges.last).to eq({ scope: "journal", finished: true })
+        expect(judges.last).to eq({ scope: "journal", finished: true, finishes_count: 1 })
       end
     end
 
@@ -589,7 +589,7 @@ RSpec.describe ProtocolJournalService do
         judges.clear
         service.delete_action("a1")
 
-        expect(judges).to eq([ { scope: "journal", finished: false } ])
+        expect(judges).to eq([ { scope: "journal", finished: false, finishes_count: 0 } ])
       end
 
       it "does not write the deleted events back on a late duplicate" do
@@ -693,7 +693,7 @@ RSpec.describe ProtocolJournalService do
       it "tells the judges" do
         service.delete_action("a2")
 
-        expect(judges).to include({ scope: "journal", finished: false })
+        expect(judges).to include({ scope: "journal", finished: false, finishes_count: 0 })
       end
 
       it "broadcasts nothing to the overlay" do
