@@ -312,6 +312,12 @@ export default class extends Controller {
     return this.queue.finish?.finishesCount < this.finishesCount
   }
 
+  // Late news of a finish the page knew of when the judge made the unsent one: that one is valid still. With no number on
+  // either side nothing tells the two apart, and the news counts.
+  oldFinish(news) {
+    return this.queue.finish.finishesCount >= news.finishes_count
+  }
+
   // A page that goes on writing says why the finish is gone. On a finished or a lost game the banner tells enough, and
   // a judge who has finished the game again since needs no telling.
   tellDroppedFinish() {
@@ -334,9 +340,10 @@ export default class extends Controller {
   // which may be a reset of the result, or on a claim it did not know of, its own first one too. A finish heard of
   // while this page's own is not on its way ends the game here too, even if the journal cannot be read: it is another's, or
   // this page's own, saved before its retry was refused.
+  // News of an older finish leaves it alone.
   received(data) {
     if (data.scope === "writer") this.writerChanged(data.writer)
-    else if (data.scope === "journal" && data.finished && this.queue.finishWaiting) this.refusedByFinished()
+    else if (data.scope === "journal" && data.finished && this.queue.finishWaiting && !this.oldFinish(data)) this.refusedByFinished()
     else if (data.scope === "journal" && (this.readOnly || data.finished || this.refused || this.latestRefresh?.pending)) this.refresh()
   }
 
