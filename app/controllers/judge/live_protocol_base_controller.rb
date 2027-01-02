@@ -9,6 +9,10 @@ class Judge::LiveProtocolBaseController < ApplicationController
     render json: { writer: GameWriterSerializer.new(error.writer).for_judges }, status: :conflict
   end
 
+  # A finished game refuses a write or a claim with the number of its finishes, as read under the lock that decided it: an
+  # answer that comes late then does not take a newer unsent finish off the page.
+  rescue_from(ProtocolJournalService::GameFinished) { render json: { finishes_count: @game.finishes_count }, status: :conflict }
+
   private
 
   def require_live_protocol_access!

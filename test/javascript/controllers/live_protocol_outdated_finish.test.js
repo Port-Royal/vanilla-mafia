@@ -70,12 +70,14 @@ describe("LiveProtocolController and a finish made before the game was finished 
   // The journal as the server sends it: a finish whose result was reset is left out, and the next write deletes it.
   const readable = () => (game.finished ? game.events : game.events.filter((event) => event.kind !== "game_finished"))
 
+  const refuse = () => json(409, { finishes_count: game.finishes_count })
+
   // The server as far as the finishes go.
   const write = (body) => {
     const fresh = body.events.filter((event) => !game.events.some((saved) => saved.client_id === event.client_id))
     const last = fresh.find((event) => event.kind === "game_finished")
     if (fresh.length === 0) return json(200, { saved: [] })
-    if (game.finished || (last && body.finishes_count !== undefined && body.finishes_count !== game.finishes_count)) return json(409)
+    if (game.finished || (last && body.finishes_count !== undefined && body.finishes_count !== game.finishes_count)) return refuse()
     game.events = [...readable(), ...fresh]
     if (last) finishElsewhere()
     return json(200, { saved: [] })
@@ -83,7 +85,10 @@ describe("LiveProtocolController and a finish made before the game was finished 
   const journal = () => ({ players, events: readable(), writer: game.finished ? null : game.writer, finished: game.finished, finishes_count: game.finishes_count })
   const serve = (url, options) => {
     if (url === "/journal") return json(200, journal())
-    return options.method === "DELETE" ? json(200, {}) : write(JSON.parse(options.body))
+    if (url === "/events") return write(JSON.parse(options.body))
+    if (game.finished) return refuse()
+    if (url === "/writer") game.writer = me
+    return json(200, {})
   }
 
   const mount = async () => {
@@ -322,6 +327,177 @@ describe("LiveProtocolController and a finish made before the game was finished 
     })
   })
 
+  describe("with a request refused by the finished game, whose answer comes only after the reset and a new finish", () => {
+    const released = { ...mafhost, released_at: "2026-12-02T15:30:00.000Z" }
+    const sent = () => calls.filter((call) => call.method !== "GET").map((call) => (call.body.events ? call.body.events.map((event) => event.kind).join() : `${call.method} ${call.url.split("/")[1]}`))
+    let answer
+    let arrive
+
+    // The server handles the next request at once, and its answer stays on the way until `arrive`.
+    const holdNext = () => vi.mocked(fetch).mockImplementationOnce((url, options) => {
+      const held = answer(url, options)
+      return new Promise((resolve) => { arrive = async () => { resolve(held); await settle() } })
+    })
+    const finishAgain = async () => {
+      reset()
+      await resubscribe()
+      await finish()
+      calls = []
+    }
+
+    beforeEach(() => { answer = serve })
+
+    describe("when it is an action", () => {
+      beforeEach(async () => {
+        finishElsewhere()
+        holdNext()
+        await suspect(2)
+      })
+
+      it.each([
+        ["has read of the reset only", () => {}],
+        ["has shown the game as finished before", resubscribe]
+      ])("sends the action again and finishes the game on a page that %s", async (_name, before) => {
+        await before()
+        await finishAgain()
+        await arrive()
+
+        expect([sent(), queued(), game.finished, window.location.hash]).toEqual([["suspect", "game_finished"], [], true, "#form"])
+      })
+
+      it("keeps both and says that the action was refused while the journal cannot be read", async () => {
+        await finishAgain()
+        online = false
+        await arrive()
+
+        expect([queuedKinds(), screen()]).toEqual([["suspect", "game_finished"], ["finished", undefined, "connection.rejected_finished", ""]])
+      })
+
+      it("drops the new finish when the game was finished elsewhere once more", async () => {
+        await finishAgain()
+        finishElsewhere()
+        await arrive()
+
+        expect([queuedKinds(), document.querySelector(".lp-writer").textContent.trim()]).toEqual([["suspect"], "writer.take_over_finished"])
+      })
+    })
+
+    it.each([
+      ["does not say which finish it is about", () => json(409)],
+      ["tells of a newer finish", () => json(409, { finishes_count: 4 })]
+    ])("drops the new finish when the refusal %s", async (_name, refusal) => {
+      finishElsewhere()
+      answer = refusal
+      holdNext()
+      await suspect(2)
+      await finishAgain()
+      await arrive()
+
+      expect([sent(), queued(), game.finished]).toEqual([["suspect"], [], false])
+    })
+
+    it("does not send a refused finish again, whatever number the refusal has", async () => {
+      answer = () => json(409, { finishes_count: 2 })
+      holdNext()
+      await finish()
+      await arrive()
+
+      expect([sent(), queued(), game.finished, screen()]).toEqual([[], [], false, ["speech", OUTDATED, "connection.saved", ""]])
+    })
+
+    it("finishes the game when it is the finish made before the reset", async () => {
+      finishElsewhere()
+      holdNext()
+      await finish()
+      await finishAgain()
+      await arrive()
+
+      expect([sent(), queued(), game.finished, window.location.hash]).toEqual([["game_finished"], [], true, "#form"])
+    })
+
+    it("finishes the game when it is the deletion of a finish that got through", async () => {
+      holdNext()
+      await finish()
+      press("KeyZ", { ctrlKey: true })
+      const saved = arrive
+      holdNext()
+      await saved()
+      await finishAgain()
+      await arrive()
+
+      expect([sent(), queued(), game.finished, window.location.hash]).toEqual([["DELETE events", "game_finished"], [], true, "#form"])
+    })
+
+    // The page reads of its own finish in the journal while the answer is on the way, and the judge finishes again.
+    describe("when the new finish is from before the reset too", () => {
+      let answerFirst
+      const refuseDeletion = async () => {
+        holdNext()
+        await answerFirst()
+      }
+
+      beforeEach(async () => {
+        holdNext()
+        await finish()
+        answerFirst = arrive
+        await resubscribe()
+        press("KeyZ", { ctrlKey: true })
+        await finish()
+        calls = []
+      })
+
+      it.each([
+        ["the refusal of the deletion comes late", async () => { await refuseDeletion(); reset(); await arrive() }],
+        ["the journal cannot be read after the refusal", async () => {
+          await refuseDeletion()
+          online = false
+          await arrive()
+          reset()
+          online = true
+          await resubscribe()
+        }],
+        ["the news of the first finish comes late", async () => {
+          reset()
+          cable.callbacks.received({ scope: "journal", finished: true, finishes_count: 3 })
+          await settle()
+          await answerFirst()
+        }]
+      ])("leaves the game in progress and tells the judge when %s", async (_name, learn) => {
+        await learn()
+
+        expect([sent(), queued(), game.finished, screen()]).toEqual([[], [], false, ["speech", OUTDATED, "connection.saved", ""]])
+      })
+
+      it("leaves the game in progress and tells the judge when the page has not heard of the reset", async () => {
+        reset()
+        await answerFirst()
+
+        expect([sent(), queued(), game.finished, screen()]).toEqual([["DELETE events", "game_finished"], [], false, ["speech", OUTDATED, "connection.saved", ""]])
+      })
+
+      it("finishes the game when the judge does it once more after the reset", async () => {
+        await refuseDeletion()
+        reset()
+        await arrive()
+        await finish()
+
+        expect([writes().map((call) => call.body.finishes_count), game.finished, window.location.hash]).toEqual([[3], true, "#form"])
+      })
+    })
+
+    it("finishes the game when it is the claim of a game another writer released", async () => {
+      game.writer = released
+      await reload()
+      finishElsewhere()
+      holdNext()
+      await suspect(2)
+      await finishAgain()
+      await arrive()
+
+      expect([sent(), queued(), game.finished, window.location.hash]).toEqual([["POST writer", "suspect", "game_finished"], [], true, "#form"])
+    })
+  })
+
   describe("with its finish saved and only the answer lost", () => {
     beforeEach(async () => {
       vi.mocked(fetch).mockImplementationOnce((url, options) => serve(url, options).then(() => { throw new TypeError("offline") }))
@@ -334,6 +510,16 @@ describe("LiveProtocolController and a finish made before the game was finished 
       await retry()
 
       expect([before, game.finished, window.location.hash]).toEqual([[["game_finished"], "finished"], true, "#form"])
+    })
+
+    it("finishes the game again after the page has read of its own finish and then of the reset", async () => {
+      await resubscribe()
+      reset()
+      await resubscribe()
+      await finish()
+      await retry()
+
+      expect([writes().at(-1).body.finishes_count, game.finished, window.location.hash]).toEqual([3, true, "#form"])
     })
 
     it("does not open the form once the result is reset", async () => {

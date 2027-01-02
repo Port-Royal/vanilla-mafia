@@ -272,7 +272,7 @@ export default class extends Controller {
 
   // A network failure or a server error is worth repeating. Anything else the server refused
   // will be refused again, so the queue stops and the screen says so. A refusal naming the writer
-  // means another writer took the game, and a bare conflict that the game is finished, or was finished and reset since
+  // means another writer took the game, and any other conflict that the game is finished, or was finished and reset since
   // the judge made the finish sent.
   async request(url, method, body = {}) {
     const response = await this.fetchJson(url, method, { ...body, writer_id: this.writerId })
@@ -288,14 +288,16 @@ export default class extends Controller {
     if (response.status !== 409) throw new PermanentError(response.status)
     const refusal = await response.json().catch(() => null)
     if (refusal && refusal.writer) this.lose(refusal.writer)
-    else this.refusedByFinished()
+    else this.refusedByFinished(refusal)
     throw new PermanentError(response.status, refusal)
   }
 
-  // Until the journal is read, the page is out of step with the server, even if the result is reset by then.
-  refusedByFinished() {
+  // Until the journal is read, the page is out of step with the server, even if the result is reset by then. A
+  // finish made after the reset stays, unless it is what was refused: it goes out once the journal shows the game in
+  // progress, after the refused action.
+  refusedByFinished(refusal) {
     this.refused = true
-    this.dropFinish()
+    if (!this.queue.finishWaiting || !this.oldFinish(refusal)) this.dropFinish()
     this.refresh()
   }
 
@@ -312,10 +314,10 @@ export default class extends Controller {
     return this.queue.finish?.finishesCount < this.finishesCount
   }
 
-  // Late news of a finish the page knew of when the judge made the unsent one: that one is valid still. With no number on
-  // either side nothing tells the two apart, and the news counts.
+  // Late news, or a late refusal, of a finish the page knew of when the judge made the unsent one: that one is valid
+  // still. With no number on either side nothing tells the two apart, and the news counts.
   oldFinish(news) {
-    return this.queue.finish.finishesCount >= news.finishes_count
+    return this.queue.finish.finishesCount >= news?.finishes_count
   }
 
   // A page that goes on writing says why the finish is gone. On a finished or a lost game the banner tells enough, and
@@ -469,7 +471,9 @@ export default class extends Controller {
     const journal = await this.fetchJournal()
     this.yieldToTab()
     if (ticket !== this.latestRefresh) return this.latestRefresh.read
-    this.finishesCount = journal?.finishes_count ?? this.finishesCount
+    // Read of its own finish, the page goes on with the old number: one made again before the page knows of a reset must
+    // not count as made after it.
+    if (journal && !this.finishedHere(journal)) this.finishesCount = journal.finishes_count ?? this.finishesCount
     // A claim on its way may be newer than this answer: once it is settled, the journal is read again.
     ticket.undecided = ticket.pending = this.claiming
     ticket.reading = false
