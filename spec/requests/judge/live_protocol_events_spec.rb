@@ -275,8 +275,8 @@ RSpec.describe "Judge live protocol" do
       context "with a finish from before" do
         let(:finishes_count) { 0 }
 
-        it "answers a bare 409, as for a finished game" do
-          expect([ response.status, response.body, game.reload.result ]).to eq([ 409, "", "in_progress" ])
+        it "answers 409 with the number of finishes, as for a finished game" do
+          expect([ response.status, response.parsed_body, game.reload.result ]).to eq([ 409, { "finishes_count" => 1 }, "in_progress" ])
         end
       end
 
@@ -320,14 +320,14 @@ RSpec.describe "Judge live protocol" do
     context "when the game finished while the request waited for the lock" do
       before do
         allow_any_instance_of(Game).to receive(:with_lock).and_wrap_original do |original, &block|
-          Game.where(id: game.id).update_all(result: "draw")
+          Game.where(id: game.id).update_all(result: "draw", finishes_count: 5)
           original.call(&block)
         end
         post_events.call(event)
       end
 
-      it "answers 409" do
-        expect(response).to have_http_status(:conflict)
+      it "answers 409 with the number of finishes as it was under the lock" do
+        expect([ response.status, response.parsed_body ]).to eq([ 409, { "finishes_count" => 5 } ])
       end
 
       it "saves nothing" do
@@ -945,8 +945,8 @@ RSpec.describe "Judge live protocol" do
         delete_action.call("a1")
       end
 
-      it "answers 409" do
-        expect(response).to have_http_status(:conflict)
+      it "answers 409 with the number of finishes" do
+        expect([ response.status, response.parsed_body ]).to eq([ 409, { "finishes_count" => 0 } ])
       end
 
       it "keeps the event" do

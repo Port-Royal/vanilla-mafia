@@ -115,8 +115,8 @@ RSpec.describe "Judge live protocol: taking over and reading the journal" do
       context "when the game is free" do
         before { take_over.call }
 
-        it "answers a bare 409 and claims nothing" do
-          expect([ response.status, response.body, game.reload.game_writer ]).to eq([ 409, "", nil ])
+        it "answers 409 with the number of finishes and claims nothing" do
+          expect([ response.status, response.parsed_body, game.reload.game_writer ]).to eq([ 409, { "finishes_count" => 0 }, nil ])
         end
       end
 
@@ -126,8 +126,8 @@ RSpec.describe "Judge live protocol: taking over and reading the journal" do
           claim.call
         end
 
-        it "answers a bare 409, not the writer" do
-          expect([ response.status, response.body ]).to eq([ 409, "" ])
+        it "answers 409 with the number of finishes, not the writer" do
+          expect([ response.status, response.parsed_body ]).to eq([ 409, { "finishes_count" => 0 } ])
         end
       end
     end
