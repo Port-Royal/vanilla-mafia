@@ -428,6 +428,63 @@ describe("LiveProtocolController and a finish made before the game was finished 
       expect([sent(), queued(), game.finished, window.location.hash]).toEqual([["DELETE events", "game_finished"], [], true, "#form"])
     })
 
+    // The page reads of its own finish in the journal while the answer is on the way, and the judge finishes again.
+    describe("when the new finish is from before the reset too", () => {
+      let answerFirst
+      const refuseDeletion = async () => {
+        holdNext()
+        await answerFirst()
+      }
+
+      beforeEach(async () => {
+        holdNext()
+        await finish()
+        answerFirst = arrive
+        await resubscribe()
+        press("KeyZ", { ctrlKey: true })
+        await finish()
+        calls = []
+      })
+
+      it.each([
+        ["the refusal of the deletion comes late", async () => { await refuseDeletion(); reset(); await arrive() }],
+        ["the journal cannot be read after the refusal", async () => {
+          await refuseDeletion()
+          online = false
+          await arrive()
+          reset()
+          online = true
+          await resubscribe()
+        }],
+        ["the news of the first finish comes late", async () => {
+          reset()
+          cable.callbacks.received({ scope: "journal", finished: true, finishes_count: 3 })
+          await settle()
+          await answerFirst()
+        }]
+      ])("leaves the game in progress and tells the judge when %s", async (_name, learn) => {
+        await learn()
+
+        expect([sent(), queued(), game.finished, screen()]).toEqual([[], [], false, ["speech", OUTDATED, "connection.saved", ""]])
+      })
+
+      it("leaves the game in progress and tells the judge when the page has not heard of the reset", async () => {
+        reset()
+        await answerFirst()
+
+        expect([sent(), queued(), game.finished, screen()]).toEqual([["DELETE events", "game_finished"], [], false, ["speech", OUTDATED, "connection.saved", ""]])
+      })
+
+      it("finishes the game when the judge does it once more after the reset", async () => {
+        await refuseDeletion()
+        reset()
+        await arrive()
+        await finish()
+
+        expect([writes().map((call) => call.body.finishes_count), game.finished, window.location.hash]).toEqual([[3], true, "#form"])
+      })
+    })
+
     it("finishes the game when it is the claim of a game another writer released", async () => {
       game.writer = released
       await reload()
@@ -453,6 +510,16 @@ describe("LiveProtocolController and a finish made before the game was finished 
       await retry()
 
       expect([before, game.finished, window.location.hash]).toEqual([[["game_finished"], "finished"], true, "#form"])
+    })
+
+    it("finishes the game again after the page has read of its own finish and then of the reset", async () => {
+      await resubscribe()
+      reset()
+      await resubscribe()
+      await finish()
+      await retry()
+
+      expect([writes().at(-1).body.finishes_count, game.finished, window.location.hash]).toEqual([3, true, "#form"])
     })
 
     it("does not open the form once the result is reset", async () => {

@@ -471,7 +471,9 @@ export default class extends Controller {
     const journal = await this.fetchJournal()
     this.yieldToTab()
     if (ticket !== this.latestRefresh) return this.latestRefresh.read
-    this.finishesCount = journal?.finishes_count ?? this.finishesCount
+    // Read of its own finish, the page goes on with the old number: one made again before the page knows of a reset must
+    // not count as made after it.
+    if (journal && !this.finishedHere(journal)) this.finishesCount = journal.finishes_count ?? this.finishesCount
     // A claim on its way may be newer than this answer: once it is settled, the journal is read again.
     ticket.undecided = ticket.pending = this.claiming
     ticket.reading = false
